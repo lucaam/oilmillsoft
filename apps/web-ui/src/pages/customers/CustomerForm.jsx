@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Box, Button, Checkbox, Fieldset, Group, List, Loader, NativeSelect, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core'
 import { IconWifiOff } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
@@ -36,6 +37,9 @@ import { loadOverview } from '../../features/cooperative/cooperativeApi'
 
 const FORM_ID = 'customer-form'
 const FORM_TAB = 'form'
+// a group's error ("at least one of") is fixed in its first field
+const GROUP_FIELD = Object.freeze({ _fiscal: 'tax_code', _phone: 'phone' })
+const fieldId = (field) => `${FORM_ID}-${field}`
 // the server already filtered the suggestions: the select must not filter them again
 const KEEP_ALL = ({ options }) => options
 const CURRENT_COMMUNE = '__current'
@@ -87,6 +91,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
   const [lookupError, setLookupError] = useState({})
   const communeTimer = useRef(null)
   const savingRef = useRef(false)
+  const formRef = useRef(null)
 
   const countryOptions = useMemo(() => getCountryOptions(i18n.language || 'it').map((option) => ({ value: option.value, label: option.text })), [i18n.language])
   const italian = isItalian(form.country_code)
@@ -247,6 +252,12 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
     setAddressSuggestions([])
   }
 
+  // the focus on the first field in error, in the order of the form, once its error is on screen
+  const focusFirstError = (keys) => {
+    const ids = new Set(keys.map((key) => fieldId(GROUP_FIELD[key] ?? key)))
+    Array.from(formRef.current?.elements ?? []).find((element) => ids.has(element.id) && !element.disabled)?.focus()
+  }
+
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (savingRef.current || saveBlocked) return
@@ -254,8 +265,11 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
     setFormError('')
     setIssues([])
     if (Object.keys(errors).length) {
-      setIssues(Object.entries(errors).map(([key, message]) => ({ key, label: label(key), text: message })))
-      setFormError(t('customers.validation.fix_errors'))
+      flushSync(() => {
+        setIssues(Object.entries(errors).map(([key, message]) => ({ key, label: label(key), text: message })))
+        setFormError(t('customers.validation.fix_errors'))
+      })
+      focusFirstError(Object.keys(errors))
       return
     }
     const payload = buildPayload(form)
@@ -281,14 +295,20 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
       if (error instanceof ApiError && FIELD_CODES[error.code]) {
         const field = error.data?.field || FIELD_CODES[error.code]
         const text = customerErrorText(error, 'customers.validation.server_generic')
-        setServerErrors({ [field]: text })
-        setIssues([{ key: field, label: label(field), text }])
-        setFormError(t('customers.validation.server_fields'))
+        flushSync(() => {
+          setServerErrors({ [field]: text })
+          setIssues([{ key: field, label: label(field), text }])
+          setFormError(t('customers.validation.server_fields'))
+        })
+        focusFirstError([field])
       } else if (error instanceof ApiError && error.status === 400 && error.data && typeof error.data === 'object') {
         const parsed = parseServerError(error.data, label)
-        setServerErrors(parsed.fields)
-        setIssues(parsed.issues)
-        setFormError(parsed.message || (parsed.issues.length ? t('customers.validation.server_fields') : t('customers.validation.server_generic')))
+        flushSync(() => {
+          setServerErrors(parsed.fields)
+          setIssues(parsed.issues)
+          setFormError(parsed.message || (parsed.issues.length ? t('customers.validation.server_fields') : t('customers.validation.server_generic')))
+        })
+        focusFirstError(Object.keys(parsed.fields))
       } else {
         setFormError(describeError(error, t('customers.validation.server_generic')))
       }
@@ -304,6 +324,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
 
   const text = (field, extra = {}) => (
     <TextInput
+      id={fieldId(field)}
       value={form[field]}
       error={err(field)}
       onBlur={() => touch(field)}
@@ -392,7 +413,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
           )}
         </ErrorAlert>
       )}
-      <Box component="form" id={FORM_ID} onSubmit={handleSubmit} noValidate hidden={Boolean(activeTab)}>
+      <Box component="form" id={FORM_ID} ref={formRef} onSubmit={handleSubmit} noValidate hidden={Boolean(activeTab)}>
         <Stack gap="md">
           <Fieldset legend={t('customers.form.registry_section')}>
             <Stack gap="sm">
@@ -401,13 +422,13 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
                 label: t('customers.form.number_label'),
                 maxLength: 32,
                 description: !editing && nextNumber ? t('customers.quality.next_number_hint', { number: nextNumber }) : t('customers.quality.auto_number_hint'),
-                placeholder: t('customers.placeholders.customer_number'),
                 onChange: (event) => set('customer_number', event.currentTarget.value.trim()),
               })}
-              {text('last_name', { label: t('customers.form.last_name'), withAsterisk: true, placeholder: t('customers.placeholders.last_name') })}
-              {text('first_name', { label: t('customers.form.first_name'), withAsterisk: !form.vat_number, placeholder: t('customers.placeholders.first_name') })}
-              {text('middle_name', { label: t('customers.form.middle_name'), placeholder: t('customers.placeholders.middle_name') })}
+              {text('last_name', { label: t('customers.form.last_name'), withAsterisk: true })}
+              {text('first_name', { label: t('customers.form.first_name'), withAsterisk: !form.vat_number })}
+              {text('middle_name', { label: t('customers.form.middle_name') })}
               <DateField
+                id={fieldId('birth_date')}
                 label={t('customers.form.birth_date')}
                 value={form.birth_date || ''}
                 error={err('birth_date')}
@@ -425,7 +446,6 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
                 label: t('customers.form.tax_code'),
                 description: italian ? t('customers.form.tax_code_hint') : t('customers.form.tax_code_hint_foreign'),
                 maxLength: italian ? 16 : 20,
-                placeholder: t('customers.placeholders.tax_code'),
                 onBlur: () => { touch('tax_code'); touch('_fiscal') },
                 onChange: (event) => set('tax_code', normalizeTaxCode(event.currentTarget.value)),
               })}
@@ -433,7 +453,6 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
                 label: t('customers.form.vat_number'),
                 description: italian ? t('customers.form.vat_hint') : t('customers.form.vat_hint_foreign'),
                 maxLength: italian ? 11 : 20,
-                placeholder: italian ? t('customers.placeholders.vat_number') : t('customers.placeholders.vat_number_foreign'),
                 onBlur: () => { touch('vat_number'); touch('_fiscal') },
                 onChange: (event) => set('vat_number', normalizeVat(event.currentTarget.value, form.country_code)),
               })}
@@ -444,14 +463,14 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
             <Stack gap="sm">
               {groupError('_phone') && <Text size="sm" c="red">{groupError('_phone')}</Text>}
               {text('phone', {
-                label: t('customers.form.phone'), type: 'tel', inputMode: 'tel', placeholder: t('customers.placeholders.phone'),
+                label: t('customers.form.phone'), type: 'tel', inputMode: 'tel',
                 onBlur: () => { touch('phone'); touch('_phone') },
               })}
               {text('mobile', {
-                label: t('customers.form.mobile'), type: 'tel', inputMode: 'tel', placeholder: t('customers.placeholders.mobile'),
+                label: t('customers.form.mobile'), type: 'tel', inputMode: 'tel',
                 onBlur: () => { touch('mobile'); touch('_phone') },
               })}
-              {text('email', { label: t('customers.form.email'), type: 'email', inputMode: 'email', placeholder: t('customers.placeholders.email') })}
+              {text('email', { label: t('customers.form.email'), type: 'email', inputMode: 'email' })}
             </Stack>
           </Fieldset>
 
@@ -463,7 +482,6 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
                 <Select
                   label={t('customers.form.address_search_label')}
                   description={lookupError.address || t('customers.form.address_search_hint')}
-                  placeholder={t('customers.form.address_search_hint')}
                   searchable
                   filter={KEEP_ALL}
                   data={addressOptions}
@@ -481,22 +499,22 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
               <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
                 <NativeSelect label={t('customers.form.street_type')} data={STREET_TYPES} value={form.street_type}
                   onChange={(event) => set('street_type', event.currentTarget.value)} data-test-subj={subj('street_type')} />
-                {text('street_name', { label: t('customers.form.street_name'), withAsterisk: true, placeholder: t('customers.placeholders.street_name') })}
+                {text('street_name', { label: t('customers.form.street_name'), withAsterisk: true })}
                 {text('street_number', {
                   label: t('customers.form.street_number'),
                   withAsterisk: true,
                   value: form.street_snc ? '' : form.street_number,
                   disabled: form.street_snc,
-                  placeholder: t('customers.placeholders.street_number'),
                 })}
               </SimpleGrid>
               <Checkbox label={t('customers.form.street_snc')} checked={form.street_snc} onChange={(event) => set('street_snc', event.currentTarget.checked)}
                 data-test-subj={subj('street_snc')} />
               <TextInput label={t('customers.form.residence')} description={t('customers.form.residence_hint')} value={form.residence}
-                onChange={(event) => set('residence', event.currentTarget.value)} placeholder={t('customers.placeholders.residence')} data-test-subj={subj('residence')} />
+                onChange={(event) => set('residence', event.currentTarget.value)} data-test-subj={subj('residence')} />
               {italian ? (
                 <>
                   <Select
+                    id={fieldId('city')}
                     label={t('customers.form.city_label')}
                     description={lookupError.commune || (online ? undefined : t('customers.form.commune_offline'))}
                     placeholder={t('customers.form.commune_placeholder')}
@@ -517,14 +535,13 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
                   <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
                     <TextInput label={t('customers.form.province_label')} description={t('customers.form.province_from_commune')} value={form.province} readOnly
                       data-test-subj={subj('province')} />
-                    <TextInput label={t('customers.form.comune_code_label')} description={t('customers.form.comune_code_from_commune')} value={form.comune_code}
-                      error={err('comune_code')} readOnly data-test-subj={subj('comune_code')} />
+                    <TextInput id={fieldId('comune_code')} label={t('customers.form.comune_code_label')} description={t('customers.form.comune_code_from_commune')}
+                      value={form.comune_code} error={err('comune_code')} readOnly data-test-subj={subj('comune_code')} />
                     {text('postal_code', {
                       label: t('customers.form.postal_code'),
                       description: t('customers.form.postal_code_hint'),
                       maxLength: 5,
                       inputMode: 'numeric',
-                      placeholder: t('customers.placeholders.postal_code'),
                       onChange: (event) => set('postal_code', event.currentTarget.value.replace(/\D/g, '')),
                     })}
                   </SimpleGrid>
@@ -553,6 +570,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
             <Stack gap="sm">
               <TextInput label={t('customers.form.badge')} value={form.badge} onChange={(event) => set('badge', event.currentTarget.value)} data-test-subj={subj('badge')} />
               <NativeSelect
+                id={fieldId('conferitore')}
                 label={t('customers.form.conferitore')}
                 data={[
                   { value: '', label: '—' },
@@ -565,7 +583,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
                 onChange={(event) => set('conferitore', event.currentTarget.value)}
                 data-test-subj={subj('conferitore')}
               />
-              <Switch label={t('customers.form.is_member')} checked={form.is_member} onChange={(event) => set('is_member', event.currentTarget.checked)}
+              <Switch id={fieldId('is_member')} label={t('customers.form.is_member')} checked={form.is_member} onChange={(event) => set('is_member', event.currentTarget.checked)}
                 disabled={memberBook || !online}
                 description={memberBook ? t('customers.form.is_member_book') : !online ? t('customers.form.is_member_offline') : undefined}
                 error={err('is_member')} data-test-subj={subj('is_member')} />

@@ -134,6 +134,12 @@ async function openEdit(number = 'C0007') {
 const field = (container, name) => container.querySelector(`[data-test-subj="customer-form-${name}"]`)
 const type = typeInto
 const saveButton = (container) => within(container).queryByText('Salva cliente')
+// a click of a person: the focus moves to the button first
+const clickSave = (container) => {
+  const button = saveButton(container).closest('button')
+  button.focus()
+  fireEvent.click(button)
+}
 
 beforeEach(() => {
   accountTab.mockReset().mockReturnValue(null)
@@ -157,7 +163,7 @@ describe('customer edit flyout and the Phase 2 tabs', () => {
     const panel = await openEdit()
     expect(accountTab).toHaveBeenCalledWith(expect.objectContaining({ user: OFFICE, customer: expect.objectContaining({ id: 7 }) }))
     expect(panel.querySelector('[role="tablist"]')).toBeNull()
-    expect(within(panel).getByPlaceholderText('Rossi')).toHaveValue('Rossi')
+    expect(within(panel).getByRole('textbox', { name: /^Cognome \/ Ragione sociale/ })).toHaveValue('Rossi')
     expect(saveButton(panel)).toBeInTheDocument()
   })
 
@@ -173,7 +179,7 @@ describe('customer edit flyout and the Phase 2 tabs', () => {
 
     fireEvent.click(within(panel).getByTestId('customer-form-tab'))
     expect(within(panel).queryByTestId('account-panel')).not.toBeInTheDocument()
-    expect(within(panel).getByPlaceholderText('Rossi')).toBeVisible()
+    expect(within(panel).getByRole('textbox', { name: /^Cognome \/ Ragione sociale/ })).toBeVisible()
     expect(saveButton(panel)).toBeInTheDocument()
   })
 
@@ -394,10 +400,54 @@ describe('saving', () => {
     renderPage()
     const panel = await openEdit()
     type(field(panel, 'tax_code'), 'RSSMRA80A01H501')
-    fireEvent.click(saveButton(panel))
+    type(field(panel, 'email'), 'mario@example.com')
+    clickSave(panel)
     expect(await within(panel).findByTestId('customer-form-error')).toHaveTextContent('Codice fiscale')
     expect(writes()).toEqual([])
     expect(flyout()).not.toBeNull()
+    expect(field(panel, 'tax_code')).toHaveFocus()
+  })
+
+  it('a new customer\'s fields show no example data: the formats are in the hints', async () => {
+    renderPage()
+    await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(screen.getByTestId('customers-new'))
+    const panel = await waitFor(() => {
+      expect(flyout()).not.toBeNull()
+      return flyout()
+    })
+    expect(await within(panel).findByText('Vuoto = assegnato automaticamente (il prossimo è C0009)')).toBeInTheDocument()
+    for (const example of ['C0001', 'Rossi', 'Mario', 'Carlo', 'RSSMRA80A01H501U', '01234567890', '+39 02 1234567', '+39 333 1234567',
+      'mario.rossi@email.it', 'Garibaldi', '12 oppure 12/A', 'Via Roma 1, 00100 Roma', '10093', 'Es. Via Roma 1, Collegno']) {
+      expect(within(panel).queryByPlaceholderText(example)).toBeNull()
+    }
+    expect(within(panel).getByText('16 caratteri (persona) o 11 cifre (società)')).toBeInTheDocument()
+    expect(within(panel).getByText('5 cifre')).toBeInTheDocument()
+  })
+
+  it('an empty new customer puts the focus on its first field in error, under the list of what to fix', async () => {
+    renderPage()
+    await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(screen.getByTestId('customers-new'))
+    const panel = await waitFor(() => {
+      expect(flyout()).not.toBeNull()
+      return flyout()
+    })
+    clickSave(panel)
+    expect(within(panel).getByTestId('customer-form-error')).toHaveTextContent('Cognome / Ragione sociale: Campo obbligatorio')
+    // the number comes before it in the form, but an empty number is allowed
+    expect(field(panel, 'last_name')).toHaveFocus()
+    expect(writes()).toEqual([])
+  })
+
+  it('a missing phone of an edit puts the focus on the phone, the first field of its group', async () => {
+    renderPage()
+    const panel = await openEdit()
+    type(field(panel, 'phone'), '')
+    type(field(panel, 'email'), 'mario@example.com')
+    clickSave(panel)
+    expect(within(panel).getByTestId('customer-form-error')).toHaveTextContent('Contatti')
+    expect(field(panel, 'phone')).toHaveFocus()
   })
 
   it('a new customer goes without its empty fields; the undo deletes it', async () => {
@@ -449,10 +499,11 @@ describe('saving', () => {
     renderPage()
     const panel = await openEdit()
     type(field(panel, 'email'), 'mario@example.com')
-    fireEvent.click(saveButton(panel))
+    clickSave(panel)
     expect(await within(panel).findByTestId('customer-form-error')).toHaveTextContent('Inserisci un indirizzo email valido.')
     expect(undoStore.getLastAction()).toBeNull()
     expect(flyout()).not.toBeNull()
+    expect(field(panel, 'email')).toHaveFocus()
   })
 
   it('a cell sends its field with If-Match; a wrong phone is refused before any request', async () => {
