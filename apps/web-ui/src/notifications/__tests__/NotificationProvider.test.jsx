@@ -82,7 +82,7 @@ describe('NotificationProvider realtime (fase-2-ux-offline.md §3.2)', () => {
     act(() => socket.emit('open'))
     const payload = { event: 'weighing.created', id: 7, customer_number: '123', net_kg: '412.500', actor_id: 2 }
     act(() => socket.emit('message', { data: JSON.stringify(payload) }))
-    expect(await findByText('Nuova pesata per cliente 123: 412,5 kg')).toBeInTheDocument()
+    expect(await findByText('Nuova pesata per il cliente 123: 412,5 kg')).toBeInTheDocument()
     unmount()
   })
 })
@@ -354,6 +354,23 @@ describe('NotificationProvider events and the latest render', () => {
     await waitFor(() => expect(toastTexts()).toHaveLength(1))
     expect(toastTexts()[0]).toContain('Partita n. 5 creata, conto proprio')
     expect(toastTexts()[0]).not.toContain('cliente')
+    unmount()
+  })
+
+  it('names a customer by its code and a weighing by «n.», with or without its customer', async () => {
+    const created = '2026-11-25T10:00:00+01:00'
+    const { send, unmount } = renderWith(office({ notification_preferences: ['customer.created', 'customer.updated', 'weighing.updated'] }))
+    send('/ws/operations/', { event: 'customer.created', id: 4, customer_number: 'C0042', created_at: created, actor_id: 8 })
+    send('/ws/operations/', { event: 'customer.updated', id: 4, customer_number: 'C0042', created_at: created, actor_id: 8 })
+    send('/ws/operations/', { event: 'weighing.updated', id: 9, customer_number: 'C0042', occurred_at: created, net_kg: '300.000', movement_type: 'in', actor_id: 8 })
+    send('/ws/operations/', { event: 'weighing.updated', id: 10, customer_number: null, occurred_at: created, net_kg: '120.500', movement_type: 'in', actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(4))
+    const texts = toastTexts().join(' | ')
+    expect(texts).toContain('Cliente C0042 aggiunto')
+    expect(texts).toContain('Cliente C0042 aggiornato')
+    expect(texts).toContain('Pesata n. 9 aggiornata per il cliente C0042: 300 kg')
+    expect(texts).toContain('Pesata n. 10 aggiornata: 120,5 kg')
+    expect(texts).not.toContain('#')
     unmount()
   })
 
