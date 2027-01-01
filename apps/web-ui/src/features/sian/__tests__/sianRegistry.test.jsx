@@ -1033,24 +1033,31 @@ describe('SianRegistryPage: the deadline in words', () => {
 describe('SianRegistryPage: the lines on a phone', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('titles a card with its subject, shows the code as a badge and opens the line on a tap, with «Apri» in its corner', async () => {
+  it('titles a card with its subject, shows the code as a badge and makes the whole card «Apri»', async () => {
     vi.stubGlobal('innerWidth', 412)
     server([
       [/^GET \/sian\/operations\/11\//, detail()],
       [/^GET \/sian\/operations\/\?/, page([line()])],
       ...COMMON,
     ])
-    renderPage(office)
+    renderPage(admin)
     const card = await screen.findByTestId('sian-op-row-11')
     expect(within(screen.getByTestId('data-table-cards')).getByTestId('sian-op-row-11')).toBe(card)
     expect(card.querySelector('div')).toHaveTextContent(/^F2ADM401 · Fase Collaudo A/)
     expect(within(card).getByTestId('sian-code-11')).toHaveClass('mantine-Badge-root')
     expect(within(card).getByTestId('sian-code-11')).toHaveTextContent('T0A')
-    // no full-width button per card: «Apri» is the icon of the card, named for the screen readers
-    expect(within(card).getByTestId('sian-op-open')).toHaveAccessibleName('Apri')
-    expect(within(card).getByTestId('sian-op-open')).toHaveTextContent(/^$/)
-    // a tap anywhere on the card, here on its checks badge
-    fireEvent.click(within(card).getByTestId('sian-checks-11'))
+    // no button per card: «Apri» is the card itself, a button under its content named for the
+    // screen readers and described by the subject
+    const open = within(card).getByTestId('sian-op-open')
+    expect(within(card).getAllByRole('button')).toEqual([open])
+    expect(open).toHaveAccessibleName('Apri')
+    expect(open).toHaveAccessibleDescription('F2ADM401 · Fase Collaudo A')
+    expect(open).toHaveTextContent(/^$/)
+    // choosing the line for a bulk action does not open it
+    fireEvent.click(within(card).getByTestId('checkboxSelectRow-11'))
+    expect(within(card).getByTestId('checkboxSelectRow-11')).toBeChecked()
+    expect(screen.queryByTestId('sian-op-flyout')).toBeNull()
+    fireEvent.click(open)
     expect(await screen.findByTestId('sian-op-flyout')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('operation=11'))
   })

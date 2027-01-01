@@ -79,7 +79,7 @@ export function MeasuredBadge({ line }) {
 // document and, outside the outcome view (`outcomeView`, ordered by date), the date of the fact
 // (the deadline orders the other tabs) and the SIAN number. Subject, place, state and SIAN number
 // wrap at their width rather than widen the table. A card on the phone is titled by the subject,
-// with the code as a badge, and opens on a tap; its "Apri" is the icon in its corner.
+// with the code as a badge, and is itself "Apri": a tap or Enter anywhere on it opens the line.
 export default function SianOperationsTable({
   tableId, items, total, loading, page, pageSize, onPage, sort, onSort, selectable, selectedIds, onSelect, onOpen, showChecks = true,
   showOutcome = false, outcomeView = false, noItemsMessage,
@@ -160,8 +160,8 @@ export default function SianOperationsTable({
       } : undefined}
       cards={cards}
       primaryAction={cards ? undefined : () => open}
-      actions={cards ? [{ ...open, isPrimary: true }] : undefined}
-      rowProps={(line) => ({ 'data-test-subj': `sian-op-row-${line.id}`, ...(cards ? { onClick: () => onOpen(line) } : {}) })}
+      cardAction={open}
+      rowProps={(line) => ({ 'data-test-subj': `sian-op-row-${line.id}` })}
       noItemsMessage={noItemsMessage}
       data-test-subj="sian-operations-table"
     />
