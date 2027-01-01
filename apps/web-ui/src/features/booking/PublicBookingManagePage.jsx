@@ -24,7 +24,7 @@ const CODE = /^\d{6}$/
 // the contact masked and, once the booking became a partita, its number and state. While the
 // booking waits for the contact's code: the code, its check and a new code; while it waits for
 // the office, it says so. The cancellation from the link until the notice of the policy. Reloads
-// every minute.
+// every minute, until a link without a token or of no booking.
 export default function PublicBookingManagePage() {
   const { t } = useTranslation()
   const token = useMemo(() => new URLSearchParams(window.location.search).get('t'), [])
@@ -59,12 +59,13 @@ export default function PublicBookingManagePage() {
   useEffect(() => {
     mounted.current = true
     load()
-    const timer = window.setInterval(load, REFRESH_MS)
-    return () => {
-      mounted.current = false
-      window.clearInterval(timer)
-    }
+    return () => { mounted.current = false }
   }, [load])
+  useEffect(() => {
+    if (final) return undefined
+    const timer = window.setInterval(load, REFRESH_MS)
+    return () => window.clearInterval(timer)
+  }, [load, final])
 
   const act = async (name, call, success) => {
     setBusy(name)

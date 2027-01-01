@@ -721,6 +721,28 @@ describe('public booking pages', () => {
     expect(screen.queryByTestId('public-manage-error-retry')).toBeNull()
   })
 
+  it("a booking's own page stops its reloads at a booking that does not exist, and keeps them after a failure on the way", async () => {
+    window.history.replaceState({}, '', '/public/booking/manage?t=tok-1')
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { fetchMock } = server([[/^GET \/public\/booking\/tok-1\//, [{ detail: 'Prenotazione non trovata.' }, 404]]])
+      const { unmount } = wrap(<PublicBookingManagePage />, '/public/booking/manage?t=tok-1')
+      await screen.findByTestId('public-manage-error')
+      await act(async () => { vi.advanceTimersByTime(3 * 60_000) })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      unmount()
+      vi.unstubAllGlobals()
+
+      const down = server([[/^GET \/public\/booking\/tok-1\//, [{ detail: 'Servizio non disponibile.' }, 503]]])
+      wrap(<PublicBookingManagePage />, '/public/booking/manage?t=tok-1')
+      await screen.findByTestId('public-manage-error')
+      await act(async () => { vi.advanceTimersByTime(60_000) })
+      await waitFor(() => expect(down.fetchMock).toHaveBeenCalledTimes(2))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("a booking's own page takes the contact's code, says a wrong one and cancels in time", async () => {
     window.history.replaceState({}, '', '/public/booking/manage?t=tok-1')
     const own = (fields = {}) => ({
