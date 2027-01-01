@@ -184,6 +184,15 @@ def test_the_footer_has_the_mill_details_when_they_are_set():
         assert text in full
 
 
+def test_the_footer_takes_the_registered_office_when_the_plant_is_not_set():
+    seat_only = _layout("Testo.", config=_config(plant_address="", registered_office="Piazza Grande 1, Bitonto"))
+    both = _layout("Testo.", config=_config(
+        plant_address="Via degli Ulivi 3, Bitonto", registered_office="Piazza Grande 1, Bitonto"))
+
+    assert "Piazza Grande 1, Bitonto</div>" in seat_only
+    assert "Via degli Ulivi 3, Bitonto</div>" in both and "Piazza Grande 1" not in both
+
+
 def test_the_email_adds_nothing_but_the_text_and_the_mill():
     html = _layout("Buongiorno Anna.", config=_config(legal_name="Oleificio Collaudo S.r.l."))
     visible = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<(title|style)\b.*?</\1>", " ", html, flags=re.S)))
