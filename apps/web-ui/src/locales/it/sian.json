@@ -27,6 +27,12 @@
       "rejected": "Respinta",
       "cancelled": "Annullata"
     },
+    "due_badge": {
+      "overdue": "Scaduta {{date}}",
+      "soon": "In scadenza {{date}}",
+      "ok": "Nei termini {{date}}",
+      "late": "In ritardo {{date}}"
+    },
     "due_states": {
       "overdue": "Scaduta: il termine di registrazione è passato.",
       "soon": "In scadenza entro i giorni di preavviso.",
@@ -404,6 +410,7 @@
       "title": "Riga SIAN",
       "load_failed": "Caricamento della riga non riuscito.",
       "derived_help": "Quantità, soggetto, botte e lotto si correggono alla sorgente.",
+      "detail_title": "Dettaglio della riga",
       "source": "Sorgente",
       "open_source": "Apri",
       "edit_title": "Campi modificabili",

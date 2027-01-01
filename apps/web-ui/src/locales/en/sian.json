@@ -27,6 +27,12 @@
       "rejected": "Rejected",
       "cancelled": "Cancelled"
     },
+    "due_badge": {
+      "overdue": "Overdue {{date}}",
+      "soon": "Due soon {{date}}",
+      "ok": "In time {{date}}",
+      "late": "Late {{date}}"
+    },
     "due_states": {
       "overdue": "Overdue: the registration deadline has passed.",
       "soon": "Due within the warning days.",
@@ -404,6 +410,7 @@
       "title": "SIAN line",
       "load_failed": "Loading the line failed.",
       "derived_help": "Quantities, subject, tank and lot are corrected at their source.",
+      "detail_title": "Line details",
       "source": "Source",
       "open_source": "Open",
       "edit_title": "Editable fields",

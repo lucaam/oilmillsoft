@@ -67,7 +67,7 @@ test.describe.serial('Registro SIAN', () => {
     const row = page.locator(`[data-test-subj="sian-op-row-${line.id}"]`)
     await expect(row).toContainText('T0A')
     await expect(row.locator(`[data-test-subj="sian-oil-${line.id}"]`)).toContainText(kgPattern('48.00'))
-    await expect(row.locator('[data-test-subj="sian-due-badge"]')).toHaveText(dayPattern(line.due_date))
+    await expect(row.locator('[data-test-subj="sian-due-badge"]')).toHaveText(new RegExp(`^(Nei termini|In time) ${dayPattern(line.due_date).source.slice(1)}`))
     await expect(row.locator(`[data-test-subj="sian-status-${line.id}"]`)).toHaveText(STATUS.draft)
 
     await row.locator('[data-test-subj="sian-op-open"]').click()
@@ -307,6 +307,7 @@ test.describe.serial('Registro SIAN', () => {
       await row.locator('[data-test-subj="sian-op-open"]').click()
       const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
       await expect(flyout.locator('[data-test-subj="sian-op-measured"]')).toContainText(kgPattern('48.00'))
+      await flyout.locator('[data-test-subj="sian-op-detail-toggle"]').click()
       await expect(flyout.locator(`[data-test-subj="sian-measured-${line.id}"]`)).toBeVisible()
     })
   })
@@ -471,6 +472,7 @@ test.describe.serial('Registro SIAN', () => {
       await row.locator(`[data-test-subj="sian-classification-line-${classification.id}"]`).click()
       const line = page.locator('[data-test-subj="sian-op-flyout"]')
       await expect(line.locator('[data-test-subj="sian-op-source"]')).toContainText(new RegExp(`(Classificazione|Classification) #${classification.id}`))
+      await line.locator('[data-test-subj="sian-op-detail-toggle"]').click()
       await expect(line.locator('[data-test-subj="sian-op-category-end-value"]')).toBeVisible()
 
       const t10 = await adm4.line(classification.operation.id)

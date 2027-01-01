@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Badge, Button, CopyButton, Divider, Group, List, Modal, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { Accordion, Badge, Button, CopyButton, Divider, Group, List, Modal, NativeSelect, Radio, Skeleton, Stack, Switch, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { IconArrowBackUp, IconCheck, IconCopy, IconEye, IconExternalLink, IconFileImport, IconLock, IconTag, IconTrash, IconUsers } from '@tabler/icons-react'
 import { can } from '../../capabilities'
 import { apiFetch, onDataChanged } from '../../lib/api'
@@ -98,9 +98,11 @@ function originText(t, line, end = false) {
 
 const auditLabel = (t, eventType) => t(`audit.types.${String(eventType).replace(/\./g, '_')}`, { defaultValue: eventType })
 
-// The flyout of a SIAN line (`sian-op-flyout`): the derived fields read-only with the link to
-// their source (they change only at the source: the oil correction, a reversal, the lot, the
-// DDT); the editable fields of a draft saved with a reason (PATCH, STAFF); the checks with their
+// The flyout of a SIAN line (`sian-op-flyout`): the editable fields of a draft saved with a reason
+// (PATCH, STAFF) first; the derived fields read-only with the link to their source (they change
+// only at the source: the oil correction, a reversal, the lot, the DDT) in a section that starts
+// closed when there is a form (`sian-op-detail`), with the source's key last and only for who
+// records by hand (the manual entry asks for it); the checks with their
 // explanation and fix; the revisions and the history; the actions of the policy
 // sian_confirm_roles. No undo: a confirmation is withdrawn, a line sent is corrected with a
 // revision. The confirmation gets the line as it was when it opened: the flyout's reloads on
@@ -123,6 +125,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   const [confirmLines, setConfirmLines] = useState(null)
   const [rettificaAction, setRettificaAction] = useState('update')
   const [actionNotice, setActionNotice] = useState('')
+  const [detailOpen, setDetailOpen] = useState(null) // null: open only when there is nothing to edit
   const sender = useIdempotentSend()
   const savingRef = useRef(false)
   const lineRef = useRef(null)
@@ -162,6 +165,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     setSaved(false)
     setSaveError('')
     setActionNotice('')
+    setDetailOpen(null)
     load(controller.signal)
     return () => controller.abort()
   }, [load])
@@ -392,6 +396,8 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     ? RETTIFICA_ACTIONS.filter((value) => line.rettifica_actions.includes(value))
     : RETTIFICA_ACTIONS
 
+  const hasForm = editable.size > 0 && Boolean(form)
+  const derivedHelp = <Text size="xs" c="dimmed" data-test-subj="sian-op-derived-help">{t('sian.flyout.derived_help')}</Text>
   const fieldError = (name) => (errorOn === name ? saveError : undefined)
   const onText = (name) => (event) => set(name)(event.currentTarget.value)
   const notice = (tone, icon, title, testSubj, children) => (
@@ -465,40 +471,12 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
             'sian-op-cancelled', line.discarded?.reason ? <Text size="sm">{line.discarded.reason}</Text> : null)}
           {['exported', 'accepted', 'accepted_with_errors'].includes(line.status) && notice('info', <IconLock size={18} />, t('sian.flyout.immutable'), 'sian-op-immutable')}
 
-          <DetailList items={derived} data-test-subj="sian-op-derived" />
-          <Text size="xs" c="dimmed" data-test-subj="sian-op-derived-help">{t('sian.flyout.derived_help')}</Text>
-          <Group gap="sm" wrap="wrap">
-            <Text size="sm" fw={600}>{t('sian.flyout.source')}</Text>
-            <Text size="sm" data-test-subj="sian-op-source">{sourceText(line.source)}</Text>
-            {sourcePath(line.source) && (
-              <Button variant="subtle" size="xs" leftSection={<IconExternalLink size={14} />} onClick={() => navigate(sourcePath(line.source))} data-test-subj="sian-op-source-open">
-                {t('sian.flyout.open_source')}
-              </Button>
-            )}
-          </Group>
-          {/* the key the register's manual entry asks for a fact (Registra a mano › Su un fatto); a
-              line with no fact behind it (manual:…) has none to give, the server refuses it there */}
-          {line.source_key && !line.source_key.startsWith('manual:') && (
-            <Group gap="xs" wrap="wrap">
-              <Text size="xs" c="dimmed">{t('sian.flyout.source_key')}</Text>
-              <Text size="xs" ff="monospace" data-test-subj="sian-op-source-key">{line.source_key}</Text>
-              <CopyButton value={line.source_key}>
-                {({ copied, copy }) => (
-                  <Button variant="subtle" size="xs" leftSection={<IconCopy size={14} />} onClick={copy} data-test-subj="sian-op-source-key-copy">
-                    {t(copied ? 'sian.flyout.source_key_copied' : 'sian.flyout.source_key_copy')}
-                  </Button>
-                )}
-              </CopyButton>
-            </Group>
-          )}
-
-          {/* the DOP/IGP fields of a line that is not edited here: read-only */}
-          {!(editable.size > 0 && form) && <SianDopSection line={line} form={null} editable={NO_FIELDS} set={set} errorOn={null} error="" />}
-
-          {editable.size > 0 && form && (
+          {hasForm && (
             <>
-              <Divider />
-              <Title order={3} size="h5">{t('sian.flyout.edit_title')}</Title>
+              <div>
+                <Title order={3} size="h5">{t('sian.flyout.edit_title')}</Title>
+                {derivedHelp}
+              </div>
               {stale && notice('warning', null, t('sian.flyout.stale'), 'sian-op-stale', (
                 <Button variant="subtle" size="xs" px={0} onClick={() => { dirtyRef.current = false; setForm(formOf(line)); setStale(false) }} data-test-subj="sian-op-stale-reload">
                   {t('sian.flyout.reload')}
@@ -577,6 +555,45 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
               </form>
             </>
           )}
+
+          <Accordion variant="contained" keepMountedMode="display-none" value={(detailOpen ?? !hasForm) ? 'detail' : null}
+            onChange={(value) => setDetailOpen(value === 'detail')} data-test-subj="sian-op-detail">
+            <Accordion.Item value="detail">
+              <Accordion.Control data-test-subj="sian-op-detail-toggle">{t('sian.flyout.detail_title')}</Accordion.Control>
+              <Accordion.Panel>
+                <Stack gap="sm">
+                  <DetailList items={derived} data-test-subj="sian-op-derived" />
+                  {!hasForm && derivedHelp}
+                  <Group gap="sm" wrap="wrap">
+                    <Text size="sm" fw={600}>{t('sian.flyout.source')}</Text>
+                    <Text size="sm" data-test-subj="sian-op-source">{sourceText(line.source)}</Text>
+                    {sourcePath(line.source) && (
+                      <Button variant="subtle" size="xs" leftSection={<IconExternalLink size={14} />} onClick={() => navigate(sourcePath(line.source))} data-test-subj="sian-op-source-open">
+                        {t('sian.flyout.open_source')}
+                      </Button>
+                    )}
+                  </Group>
+                  {/* the DOP/IGP fields of a line that is not edited here: read-only */}
+                  {!hasForm && <SianDopSection line={line} form={null} editable={NO_FIELDS} set={set} errorOn={null} error="" />}
+                  {/* the key the register's manual entry asks for a fact (Registra a mano › Su un fatto); a
+                      line with no fact behind it (manual:…) has none to give, the server refuses it there */}
+                  {canConfirm && line.source_key && !line.source_key.startsWith('manual:') && (
+                    <Group gap="xs" wrap="wrap">
+                      <Text size="xs" c="dimmed">{t('sian.flyout.source_key')}</Text>
+                      <Text size="xs" ff="monospace" data-test-subj="sian-op-source-key">{line.source_key}</Text>
+                      <CopyButton value={line.source_key}>
+                        {({ copied, copy }) => (
+                          <Button variant="subtle" size="xs" leftSection={<IconCopy size={14} />} onClick={copy} data-test-subj="sian-op-source-key-copy">
+                            {t(copied ? 'sian.flyout.source_key_copied' : 'sian.flyout.source_key_copy')}
+                          </Button>
+                        )}
+                      </CopyButton>
+                    </Group>
+                  )}
+                </Stack>
+              </Accordion.Panel>
+            </Accordion.Item>
+          </Accordion>
 
           <Divider />
           <Group justify="space-between" gap="sm">
