@@ -248,7 +248,7 @@ def public_link_unlock(request, token):
         # guesses to all pass the check). of=self: weighing.customer is a nullable join.
         link = PublicLink.objects.select_for_update(of=("self",)).select_related("weighing__customer").get(pk=link.pk)
         if link.unlock_failures >= UNLOCK_MAX_TOTAL_FAILURES:
-            return error_response("Sblocco non più disponibile per questo ticket: rivolgiti all'ufficio.", "too_many_attempts",
+            return error_response("Sblocco non più disponibile per questa ricevuta: rivolgiti all'ufficio.", "too_many_attempts",
                                   status.HTTP_429_TOO_MANY_REQUESTS, disabled=True)
         if link.unlock_locked_until is not None and link.unlock_locked_until > now:
             return error_response("Troppi tentativi: riprova più tardi.", "too_many_attempts", status.HTTP_429_TOO_MANY_REQUESTS)
