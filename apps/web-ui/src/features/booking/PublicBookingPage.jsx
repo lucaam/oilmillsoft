@@ -317,7 +317,7 @@ export default function PublicBookingPage() {
                     checked={read}
                     onChange={(event) => setRead(event.currentTarget.checked)}
                     required
-                    label={<>{t('booking.public.privacy_read', { version: info.privacy_notice?.version ?? '' })}<Text span c="var(--mantine-color-error)" aria-hidden> *</Text></>}
+                    label={<>{t('booking.public.privacy_read', { version: info.privacy_notice?.version ?? '' })}<Text span c="var(--mantine-color-error)" aria-hidden>{'\u00a0*'}</Text></>}
                     error={shown('privacy')}
                     attributes={{ error: { 'data-test-subj': 'public-booking-privacy-error' } }}
                     wrapperProps={{ 'data-test-subj': 'public-booking-privacy' }}
