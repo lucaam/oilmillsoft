@@ -270,8 +270,9 @@ Si apre la pagina **La tua prenotazione**, con il **Codice da dare all'arrivo** 
 Dalla stessa pagina il cliente annulla con **Annulla la prenotazione** fino al limite indicato in
 **Annullabile da qui fino al**. Dopo l'arrivo la pagina mostra la partita e il suo stato. Il link di
 questa pagina è l'unico accesso del cliente alla prenotazione: deve conservarlo. Se la pagina non
-si legge compare l'errore con **Riprova**; un link incompleto o di una prenotazione che non esiste
-non ha **Riprova**.
+si legge, per esempio senza rete, compare "Impossibile caricare la prenotazione." con **Riprova**.
+Un link incompleto o di una prenotazione che non esiste dice "Prenotazione non trovata.", senza
+**Riprova**.
 
 Nella pagina di prenotazione il pulsante **Prenota la molitura** è sempre attivo. Se manca qualcosa la richiesta non parte: sotto
 ogni campo incompleto compare cosa manca, per esempio **Scegli una fascia oraria.** o **Indica un

@@ -65,7 +65,7 @@ Tetto di autoconsumo, avvio della molitura senza fascicolo, resa prudente della 
 |---|---|---|
 | **Tetto del frantoio** | vuoto | Il fascicolo aziendale serve oltre 350 kg di olio per produttore e campagna (L. 9/2013). Il tetto del frantoio può solo abbassare questa soglia. Vuoto = soglia di legge. |
 | **Preavviso** | 0,80 | Frazione della soglia da cui avvisare, da 0,50 a 0,99. |
-| **Oltre la soglia, all'avvio della molitura** | **Chiedi un motivo, che va nell'audit** | Oppure **Avvisa e lascia partire** o **Blocca**. Vale anche per la molenda di un produttore senza fascicolo. |
+| **Oltre la soglia, all'avvio della molitura** | **Chiedi un motivo, che resta nel Registro attività** | Oppure **Avvisa e lascia partire** o **Blocca**. Vale anche per la molenda di un produttore senza fascicolo. |
 | **Modalità** (resa prudente) | **Dallo storico (la resa più alta)** | Oppure **Valore manuale**. La resa prudente serve solo alla previsione e non va mai al SIAN. |
 | **Resa manuale** | vuoto | Usata quando manca lo storico, o sempre con la modalità manuale. Il controllo all'avvio della molitura non usa mai una resa più bassa dello storico; se la scrivi più bassa, il salvataggio avvisa «Resa sotto lo storico». |
 | **Resa di ripiego** | 20,00 % | Usata quando mancano sia lo storico sia la resa manuale. |
