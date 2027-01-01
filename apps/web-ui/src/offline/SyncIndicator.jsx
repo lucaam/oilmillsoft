@@ -45,8 +45,9 @@ export default function SyncIndicator() {
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
           px="xs"
-          mih={36}
-          style={{ display: 'flex', alignItems: 'center', borderRadius: 'var(--mantine-radius-md)' }}
+          mih="var(--app-control-height)"
+          miw="var(--app-control-height)"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 'var(--mantine-radius-md)' }}
         >
           <Indicator disabled={conflicts === 0} label={conflicts} color="red" size={16} offset={-2}>
             <Group gap={6} wrap="nowrap">

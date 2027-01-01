@@ -57,7 +57,7 @@ export default function Page({
             // under the title on a phone they start from the left, beside it from the right
             <Flex gap="sm" align="center" justify={{ base: 'flex-start', sm: 'flex-end' }} wrap="wrap">
               {helpUrl && (
-                <Anchor href={helpUrl} target="_blank" rel="noopener" size="sm" data-test-subj="page-help">
+                <Anchor href={helpUrl} target="_blank" rel="noopener" size="sm" display="inline-flex" mih="var(--app-touch-target)" data-test-subj="page-help">
                   <Group gap={4} wrap="nowrap"><IconHelpCircle size={16} />{t('ui.help_page')}</Group>
                 </Anchor>
               )}

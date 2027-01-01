@@ -137,6 +137,8 @@ const TOUCH_COMPONENTS = {
   SegmentedControl: { vars: () => ({ root: { '--sc-padding': `${paddingFor(40)} ${rem(12)}`, '--sc-font-size': BODY_FZ } }) },
   Menu: { styles: { item: { minHeight: TOUCH_HEIGHT } } },
   Tabs: { styles: { tab: { minHeight: TOUCH_HEIGHT } } },
+  // a link drawn as a button («Imposta prezzo», a customer's name in a row)
+  Anchor: { styles: (_theme, props) => (props.component === 'button' ? { root: { minHeight: TOUCH_HEIGHT } } : {}) },
   // a control inside a field fits its section, 46 px within the border: the password's eye, and
   // the X of a field (a string size, the field's: FileInput, a clearable Select, the search box);
   // a CloseButton of its own (a drawer's, a modal's) keeps the 48 px of its default size
@@ -346,7 +348,9 @@ export function surfaceVariables(theme) {
   const darkSelection = mix(theme.colors.brand[darkShade(theme.colors.brand)], DARK[7], 0.82)
   return {
     // the height of a control in this mode (a button's): a row with and a row without one line up
-    variables: { '--app-control-height': theme.other.touch ? TOUCH_HEIGHT : rem(36) },
+    // the least size of a target no Mantine size covers (a section of the navigation, a link,
+    // a sortable header, a row's checkbox): 48 px in touch mode, its own size on a desktop
+    variables: { '--app-control-height': theme.other.touch ? TOUCH_HEIGHT : rem(36), '--app-touch-target': theme.other.touch ? TOUCH_HEIGHT : '0px' },
     light: {
       '--mantine-color-body': '#ffffff',
       '--mantine-color-text': theme.other.text,

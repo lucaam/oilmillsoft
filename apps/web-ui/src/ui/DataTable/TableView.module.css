@@ -42,3 +42,13 @@ tr[data-highlighted] > .end {
     --row-bg: var(--tr-hover-bg);
   }
 }
+
+/* A row's checkbox: the label around it is the target, 48 px in touch mode (--app-touch-target). */
+.checkTarget {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--app-touch-target, 0);
+  min-height: var(--app-touch-target, 0);
+  cursor: pointer;
+}

@@ -74,6 +74,7 @@ export default function Navigation({ currentPage, user, onNavigate }) {
                   disabled={holdsCurrent}
                   aria-expanded={open}
                   w="100%"
+                  mih="var(--app-touch-target)"
                   px="sm"
                   py={4}
                   data-test-subj={`shell-nav-section-${section}`}

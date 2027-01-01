@@ -65,7 +65,7 @@ function UserMenu({ user, colorMode, toggleColorMode, onLanguageChange, onLogout
           <Switch label={t('shell.dark_mode')} data-test-subj="shell-dark-mode" checked={colorMode === 'dark'} onChange={toggleColorMode} />
           <Divider />
           <InstallMenuItem onSelect={() => setOpen(false)} />
-          <Anchor href={manualUrl()} target="_blank" rel="noopener" size="sm" data-test-subj="shell-help">
+          <Anchor href={manualUrl()} target="_blank" rel="noopener" size="sm" display="inline-flex" mih="var(--app-touch-target)" data-test-subj="shell-help">
             <Group gap={6} wrap="nowrap"><IconHelpCircle size={16} />{t('ui.help')}</Group>
           </Anchor>
           <Button variant="default" fullWidth leftSection={<IconLogout size={16} />} data-test-subj="shell-logout" onClick={onLogout}>{t('logout')}</Button>
