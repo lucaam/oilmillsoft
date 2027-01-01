@@ -427,14 +427,14 @@ export default function CustomersPage({ user }) {
   }
 
   const deleteReason = online ? t('customers.delete_description') : t('offline.online_only.reason')
-  // in the row, not in a menu: offline it shows itself disabled, with the reason
+  // an icon in the row with a mouse; at a touch in the row's ⋯ menu, where a slip next to "Modifica" cannot open it
   const actions = canManage ? [{
     name: t('customers.delete'),
     description: deleteReason,
-    type: layout.touch || layout.cards ? 'button' : 'icon',
+    type: 'icon',
     icon: IconTrash,
     color: 'danger',
-    isPrimary: true,
+    isPrimary: !(layout.touch || layout.cards),
     available: (row) => !row.provisional,
     enabled: () => online && !deleting,
     'data-test-subj': 'customer-delete',

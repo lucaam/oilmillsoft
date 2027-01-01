@@ -10,6 +10,7 @@ import { bindReadCacheUser, loadSnapshot } from '../../offline/readCache'
 import { outboxEditorFor } from '../../offline/operations'
 import { DATA_CHANGED_EVENT } from '../../lib/api'
 import { typeInto } from '../../test/type'
+import { TOUCH_MODE_STORAGE_KEY } from '../../hooks/useLayoutMode'
 
 // The focus target of a notification, as the provider keeps it: set by a test, cleared by the page.
 const { addToast, focus } = vi.hoisted(() => {
@@ -653,6 +654,41 @@ describe('deleting', () => {
     await waitFor(() => expect(writes()).toEqual([expect.objectContaining({ method: 'DELETE', path: '/customers/7/' })]))
     // the undo of the creation of a customer that is gone is gone too; no "recreate"
     await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+  })
+
+  // the delete from the ⋯ menu of a row, and the question it asks
+  async function deleteFromMenu(row) {
+    expect(within(row).getByTestId('customer-edit')).toBeInTheDocument()
+    expect(within(row).queryByTestId('customer-delete')).toBeNull()
+    fireEvent.click(within(row).getByTestId('data-table-row-menu'))
+    const item = screen.getByTestId('customer-delete')
+    expect(item).toHaveAttribute('role', 'menuitem')
+    expect(item).toHaveTextContent('Elimina')
+    fireEvent.click(item)
+    expect(await screen.findByText('Eliminare il cliente C0007?')).toBeInTheDocument()
+    expect(writes()).toEqual([])
+  }
+
+  it('on a phone keeps the delete of a card in its ⋯ menu, away from "Modifica"', async () => {
+    renderPage(412)
+    await deleteFromMenu(await screen.findByTestId('customer-row-C0007'))
+  })
+
+  it('on a tablet in touch mode keeps the delete of a row in its ⋯ menu', async () => {
+    window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'on')
+    try {
+      renderPage(1280)
+      await deleteFromMenu(await screen.findByTestId('customer-row-C0007'))
+    } finally {
+      window.localStorage.removeItem(TOUCH_MODE_STORAGE_KEY)
+    }
+  })
+
+  it('with a mouse keeps the delete an icon in the row, named by its tooltip', async () => {
+    renderPage(1440)
+    const row = await screen.findByTestId('customer-row-C0007')
+    expect(within(row).getByTestId('customer-delete')).toHaveAccessibleName('Elimina')
+    expect(within(row).queryByTestId('data-table-row-menu')).toBeNull()
   })
 })
 
