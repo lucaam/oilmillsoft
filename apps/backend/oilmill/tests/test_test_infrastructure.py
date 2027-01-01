@@ -1,6 +1,7 @@
 """The shared test infrastructure: conftest (the seeds after a flush)."""
 
 import json
+import re
 
 import pytest
 from django.db import connection
@@ -10,7 +11,10 @@ from oilmill.models import Cultivar
 
 
 def _rows():
-    return json.loads(connection.creation.serialize_db_to_string())
+    """The rows as serialize_db_to_string writes them, the datetimes to the millisecond: its JSON
+    keeps no more, so the seeds loaded back have no microseconds below it."""
+    text = connection.creation.serialize_db_to_string()
+    return json.loads(re.sub(r"(T\d\d:\d\d:\d\d)(?:\.(\d+))?Z", lambda m: f"{m[1]}.{(m[2] or '').ljust(3, '0')[:3]}Z", text))
 
 
 # --- the seeds after a flush -------------------------------------------------------------------
