@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge, Box, Button, Checkbox, Group, Input, NativeSelect, Text, TextInput, Textarea } from '@mantine/core'
 import { IconEye, IconPencil, IconPlus } from '@tabler/icons-react'
@@ -30,7 +30,8 @@ function missingTemplates(templates) {
 }
 
 // The message templates of the customer notices, ADMINS only: one row per event, channel and
-// language, and a new one for a combination that has none. A row's preview shows the saved
+// language (a card on the phone titled by all three), and a new one for a combination that has
+// none, with why not when every combination has one. A row's preview shows the saved
 // template on sample values, an email as the HTML that leaves. The drawer edits the subject
 // (email), the text with the placeholder badges and the "active" choice, and previews a saved
 // template's draft on a real completed partita (or on sample values). The server refuses a
@@ -61,6 +62,8 @@ export default function NotificationTemplatesPage({ user }) {
   const missing = missingTemplates(templates)
   const ordered = useMemo(() => [...templates].sort(byKind), [templates])
   const canCreate = can(user, 'notice_templates.write')
+  const allExist = !loading && !error && missing.length === 0
+  const reasonId = useId()
   const titleOf = (template) => [
     t(`notices.event.${template.event}`, { defaultValue: template.event }),
     t(`notices.channel.${template.channel}`),
@@ -76,9 +79,10 @@ export default function NotificationTemplatesPage({ user }) {
   }], [t])
 
   const columns = [
-    { field: 'event', name: t('notices.column_event'), render: (event) => t(`notices.event.${event}`, { defaultValue: event }) },
-    { field: 'channel', name: t('notices.column_channel'), render: (channel) => t(`notices.channel.${channel}`) },
-    { field: 'language', name: t('notices.column_language'), render: (language) => t(`notices.language_${language}`, { defaultValue: language }) },
+    { id: 'template', name: t('notices.column_template'), hideable: false, mobileOptions: { only: true, enlarge: true }, render: titleOf },
+    { field: 'event', name: t('notices.column_event'), mobileOptions: { show: false }, render: (event) => t(`notices.event.${event}`, { defaultValue: event }) },
+    { field: 'channel', name: t('notices.column_channel'), mobileOptions: { show: false }, render: (channel) => t(`notices.channel.${channel}`) },
+    { field: 'language', name: t('notices.column_language'), mobileOptions: { show: false }, render: (language) => t(`notices.language_${language}`, { defaultValue: language }) },
     {
       field: 'body',
       name: t('notices.column_text'),
@@ -98,15 +102,19 @@ export default function NotificationTemplatesPage({ user }) {
       description={t('notices.templates_description')}
       help="notification_templates"
       actions={canCreate && (
-        <Button
-          variant="filled"
-          leftSection={<IconPlus size={16} />}
-          disabled={loading || Boolean(error) || missing.length === 0}
-          onClick={() => setEditing({ ...missing[0], subject: '', body: '', is_active: true, warnings: [] })}
-          data-test-subj="notice-template-new"
-        >
-          {t('notices.template_new')}
-        </Button>
+        <>
+          {allExist && <Text size="sm" c="dimmed" id={reasonId} data-test-subj="notice-template-new-reason">{t('notices.template_new_all_exist')}</Text>}
+          <Button
+            variant="filled"
+            leftSection={<IconPlus size={16} />}
+            disabled={loading || Boolean(error) || missing.length === 0}
+            aria-describedby={allExist ? reasonId : undefined}
+            onClick={() => setEditing({ ...missing[0], subject: '', body: '', is_active: true, warnings: [] })}
+            data-test-subj="notice-template-new"
+          >
+            {t('notices.template_new')}
+          </Button>
+        </>
       )}
     >
       <ErrorAlert error={error} onRetry={load} data-test-subj="notice-templates-error" />

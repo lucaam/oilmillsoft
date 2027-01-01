@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderUi } from '../../test/renderUi'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CHANNELS, LANGUAGES, PLACEHOLDERS_BY_EVENT } from '../../features/notifications/noticeText'
 
 
 import NotificationTemplatesPage from '../NotificationTemplatesPage'
@@ -321,5 +322,40 @@ describe('NotificationTemplatesPage', () => {
     renderPage({ role: 'office' })
     await screen.findByTestId('notice-template-row-oil_ready-sms-it')
     expect(screen.queryByTestId('notice-template-new')).toBeNull()
+  })
+
+  it('says why there is no new template when every notice, channel and language has one', async () => {
+    const every = Object.keys(PLACEHOLDERS_BY_EVENT).flatMap((event) => CHANNELS.flatMap((channel) => LANGUAGES.map((language) => ({ event, channel, language }))))
+    answers['GET /notification-templates/'] = () => json(every.map((kind, index) => ({ ...SMS, id: 100 + index, ...kind })))
+    renderPage(ADMIN)
+    await screen.findByTestId('notice-template-row-oil_ready-sms-it')
+    const create = screen.getByTestId('notice-template-new')
+    expect(create).toBeDisabled()
+    // in words beside the button, so a tablet reads it too, and as the button's description
+    const reason = screen.getByTestId('notice-template-new-reason')
+    expect(reason).toHaveTextContent('Esiste già un modello per ogni avviso, canale e lingua.')
+    expect(create).toHaveAccessibleDescription('Esiste già un modello per ogni avviso, canale e lingua.')
+  })
+
+  it('says nothing beside the new template while some combination has none', async () => {
+    renderPage(ADMIN)
+    await screen.findByTestId('notice-template-row-oil_ready-sms-it')
+    expect(screen.getByTestId('notice-template-new')).toBeEnabled()
+    expect(screen.queryByTestId('notice-template-new-reason')).toBeNull()
+  })
+})
+
+describe('NotificationTemplatesPage on a phone', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('titles each card with the event, the channel and the language', async () => {
+    vi.stubGlobal('innerWidth', 412)
+    renderPage(ADMIN)
+    const sms = await screen.findByTestId('notice-template-row-oil_ready-sms-it')
+    expect(within(screen.getByTestId('data-table-cards')).getByTestId('notice-template-row-oil_ready-sms-it')).toBe(sms)
+    expect(sms.querySelector('div')).toHaveTextContent(/^Olio pronto · SMS · Italiano/)
+    expect(screen.getByTestId('notice-template-row-oil_ready-email-en').querySelector('div')).toHaveTextContent(/^Olio pronto · Email · Inglese/)
+    // the three are in the title, not repeated as pairs under it
+    expect(sms).not.toHaveTextContent('Canale')
   })
 })
