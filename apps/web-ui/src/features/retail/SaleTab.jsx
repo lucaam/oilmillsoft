@@ -47,7 +47,7 @@ export function RtDocumentFields({ value, onChange, prefix, disabled, withAmount
     <SimpleGrid type="container" cols={{ base: 1, '28rem': 2, '54rem': withAmount ? 4 : 3 }} spacing="sm" style={{ alignItems: 'end' }}>
       <TextInput label={t('retail.rt.serial')} value={value.rt_serial} disabled={disabled} error={serialInvalid ? t('retail.rt.serial_invalid') : null}
         onChange={(event) => onChange({ ...value, rt_serial: event.currentTarget.value.toUpperCase().trim() })} data-test-subj={`${prefix}-rt-serial`} />
-      <TextInput label={t('retail.rt.number')} description={t('retail.rt.number_help')} placeholder="0001-0001" value={value.number} disabled={disabled}
+      <TextInput label={t('retail.rt.number')} description={t('retail.rt.number_help')} value={value.number} disabled={disabled}
         error={numberInvalid ? t('retail.rt.number_invalid') : null} onChange={(event) => onChange({ ...value, number: event.currentTarget.value.trim() })}
         data-test-subj={`${prefix}-rt-number`} />
       <DateField label={t('retail.rt.date')} max={millToday()} value={value.issued_on} disabled={disabled} onChange={(issued) => onChange({ ...value, issued_on: issued })}
@@ -68,7 +68,7 @@ export const rtBody = (value) => ({
 
 // The quick sale of the counter: the articles of the mill's lots in stock and the by-products of
 // the day's price list, the cart with its units, the payment split (cash, POS, not collected),
-// the customer only for an invoice. "Prenota" makes the draft that books the units, then the
+// the customer only for an invoice. The draft books the units, then the
 // document the till printed confirms it, or the sale is confirmed with the document still to be
 // issued (the reconciliation item RETAIL_WITHOUT_RT_DOCUMENT).
 export default function SaleTab({ user }) {

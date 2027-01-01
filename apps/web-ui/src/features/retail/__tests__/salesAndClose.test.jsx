@@ -318,4 +318,39 @@ describe('the daily close', () => {
     renderUi(<CloseTab user={office} />)
     expect(await screen.findByTestId('retail-close-error')).toBeInTheDocument()
   })
+
+  it('reads the day again from the retry of a failed read', async () => {
+    let reads = 0
+    server([['/retail/day/', () => ((reads += 1) === 1 ? [{ detail: 'Errore del server' }, 500] : DAY)], ['/retail/closes/', page([])],
+      ['/retail/s0/', page([])], ['/retail/quarantine/', { results: [] }]])
+    renderUi(<CloseTab user={office} />)
+    const alert = await screen.findByTestId('retail-close-error')
+    expect(screen.queryByTestId('retail-day-total')).toBeNull()
+    fireEvent.click(within(alert).getByRole('button', { name: 'Riprova' }))
+    expect(await screen.findByTestId('retail-day-total')).toHaveTextContent('24,00 €')
+    expect(screen.queryByTestId('retail-close-error')).toBeNull()
+    expect(reads).toBe(2)
+  })
+
+  it('offers no retry with a refused close: the retry reads, it does not record', async () => {
+    server(routes([[/^POST \/retail\/closes\/$/, [{ code: 'daily_close_exists', detail: 'Chiusura già registrata.' }, 409]]]))
+    renderUi(<CloseTab user={office} />)
+    expect(await screen.findByTestId('retail-close-rt_serial')).toHaveValue('99MEY000001')
+    fireEvent.change(screen.getByTestId('retail-close-z_number'), { target: { value: '0012' } })
+    fireEvent.change(screen.getByTestId('retail-close-total_amount'), { target: { value: '24.00' } })
+    fireEvent.change(screen.getByTestId('retail-close-amount_cash'), { target: { value: '10.00' } })
+    fireEvent.change(screen.getByTestId('retail-close-amount_electronic'), { target: { value: '14.00' } })
+    fireEvent.click(screen.getByTestId('retail-close-save'))
+    const alert = await screen.findByTestId('retail-close-error')
+    expect(alert).toHaveTextContent('La chiusura di questo registratore e giorno è già registrata.')
+    expect(within(alert).queryByRole('button', { name: 'Riprova' })).toBeNull()
+  })
+
+  it('asks the close number without an example in the field: its four digits are in the hint', async () => {
+    server(routes())
+    renderUi(<CloseTab user={office} />)
+    const number = await screen.findByTestId('retail-close-z_number')
+    expect(number).not.toHaveAttribute('placeholder')
+    expect(number).toHaveAccessibleDescription('4 cifre, come stampato.')
+  })
 })

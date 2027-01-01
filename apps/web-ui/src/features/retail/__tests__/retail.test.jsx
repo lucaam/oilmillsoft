@@ -210,6 +210,8 @@ describe('the counter page', () => {
     expect(screen.getByTestId('retail-total')).toHaveTextContent('24,00')
     fireEvent.change(screen.getByTestId('retail-pay-cash'), { target: { value: '10.00' } })
     expect(screen.getByTestId('retail-pay-electronic')).toHaveValue('14,00')
+    // named by what it does: the sale is created, as a draft that books the units
+    expect(screen.getByTestId('retail-draft')).toHaveTextContent(/^Crea la bozza di vendita$/)
     fireEvent.click(screen.getByTestId('retail-draft'))
     expect(await screen.findByTestId('retail-draft-panel')).toHaveTextContent('Bozza n. 21')
     // a day, then a time: «fino al 26/11/26 alle 12:00»
@@ -219,6 +221,9 @@ describe('the counter page', () => {
     // the serial and the next number come from the last document recorded
     expect(screen.getByTestId('retail-rt-serial')).toHaveValue('99MEY000001')
     expect(screen.getByTestId('retail-rt-number')).toHaveValue('0012-0034')
+    // the format in the hint, never an example number in the field
+    expect(screen.getByTestId('retail-rt-number')).not.toHaveAttribute('placeholder')
+    expect(screen.getByTestId('retail-rt-number')).toHaveAccessibleDescription('Come stampato: chiusura-progressivo (zzzz-nnnn).')
     expect(screen.getByTestId('retail-rt-amount')).toHaveValue('24,00')
     fireEvent.click(screen.getByTestId('retail-confirm'))
     expect(await screen.findByTestId('retail-sale-done')).toHaveTextContent('0012-0034')
@@ -258,6 +263,8 @@ describe('the counter page', () => {
     fireEvent.click(await screen.findByTestId('retail-add-4-11'))
     fireEvent.click(screen.getByTestId('retail-draft'))
     expect(await screen.findByTestId('retail-to-confirm-byproduct_unverified')).toHaveTextContent('Il sottoprodotto non è verificato come tale')
+    expect(screen.getByTestId('retail-to-confirm')).toHaveTextContent('Da confermare prima di creare la bozza')
+    expect(screen.getByTestId('retail-acknowledge')).toHaveTextContent(/^Confermo e creo la bozza$/)
     fireEvent.click(screen.getByTestId('retail-acknowledge'))
     await screen.findByTestId('retail-draft-panel')
     expect(writes[1].body.acknowledge).toEqual(['byproduct_unverified'])
