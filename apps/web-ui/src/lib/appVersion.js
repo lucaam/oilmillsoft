@@ -18,3 +18,6 @@ export function sameVersion(server) {
   const commit = typeof server.commit === 'string' ? server.commit : ''
   return !commit || !appVersion.commit || commit === appVersion.commit
 }
+
+// One release of the server, as a key: the same version and commit give the same key.
+export const releaseKey = (server) => `${server.version}+${server.commit ?? ''}`

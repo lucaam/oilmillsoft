@@ -84,10 +84,12 @@ describe('UpdateBanner', () => {
     registerPwa()
     const reload = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, reload })
+    // the web serves another bundle than this page's: the reload would bring it
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<script type="module" src="/assets/index-NEW.js"></script>', { status: 200, headers: { 'Content-Type': 'text/html' } })))
     renderUi(<UpdateBanner />)
     expect(screen.queryByTestId('pwa-update-banner')).toBeNull()
     act(() => offerUpdateFor({ version: '0.3.1', commit: 'c45d1fd' }))
-    expect(screen.getByTestId('pwa-update-banner')).toHaveTextContent('Nuova versione disponibile')
+    expect(await screen.findByTestId('pwa-update-banner')).toHaveTextContent('Nuova versione disponibile')
 
     // another tab of the device is sending
     outbox.current = { sending: 1, progress: { done: 0, total: 1 } }

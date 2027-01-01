@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useInRouterContext, useLocation } from 'react-router-dom'
 import { RESYNC_EVENT, apiFetch } from '../lib/api'
-import { sameVersion } from '../lib/appVersion'
+import { releaseKey, sameVersion } from '../lib/appVersion'
 import ConflictModal from './ConflictModal'
 import LogoutDialog from './LogoutDialog'
 import OutboxFlyout from './OutboxFlyout'
@@ -162,7 +162,7 @@ export function ConnectivityProvider({ children, user = null, refreshUser }) {
       try {
         const state = await apiFetch('/auth/state/', { timeoutMs: 5000, probe: true })
         const current = userRef.current
-        const release = state?.authenticated && !sameVersion(state.app) ? `${state.app.version}+${state.app.commit ?? ''}` : null
+        const release = state?.authenticated && !sameVersion(state.app) ? releaseKey(state.app) : null
         if (!current) return
         if (release !== null && release !== releaseReRead.current) {
           // spent only by a re-read that reached the server: a failed one leaves it to the next probe
