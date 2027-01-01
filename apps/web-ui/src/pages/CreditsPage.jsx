@@ -264,7 +264,9 @@ function CreditsTab({ user }) {
     <Stack gap="md">
       <SimpleGrid cols={{ base: 2, md: 4 }} spacing="sm">
         <StatTile title={t('credits.page.total_residual')} value={formatEuro(totals?.residual)} testSubj="credits-stat-residual" />
-        <StatTile title={t('credits.page.total_overdue')} value={formatEuro(totals?.overdue)} color="red" testSubj="credits-stat-overdue" />
+        {/* red only when something is overdue (a digit other than 0 in the decimal string): a red zero reads as an alarm */}
+        <StatTile title={t('credits.page.total_overdue')} value={formatEuro(totals?.overdue)} color={/[1-9]/.test(totals?.overdue ?? '') ? 'red' : undefined}
+          testSubj="credits-stat-overdue" />
         <StatTile title={t('credits.page.customers_overdue')} value={String(totals?.customers_overdue ?? '—')} testSubj="credits-stat-customers-overdue" />
         <CashToday summary={cash.summary} />
       </SimpleGrid>
