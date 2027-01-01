@@ -70,6 +70,7 @@ nav:
           - Parere per l'ondata G: specs/parere-ondata-g.md
           - Parere per l'ondata H: specs/parere-ondata-h.md
           - Revisione dell'ondata H: specs/revisione-dominio-ondata-h.md
+          - Pareri sui limiti di novembre: specs/limiti-novembre-pareri.md
   - Analisi funzionale:
       - analisi-funzionale/README.md
       - Indice dei casi d'uso: analisi-funzionale/indice.md
