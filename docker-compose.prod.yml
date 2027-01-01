@@ -185,8 +185,9 @@ services:
     <<: [*after-backend, *backend-image]
     profiles: ["scale"]
     mem_limit: 192m
-    # The reader and the forklift daemon have no SIGTERM handler, which PID 1 would ignore (killed
-    # after the 10 s of `docker compose stop`): Docker's init forwards it, and the default ends them.
+    # The reader and the forklift daemon handle SIGTERM themselves: they finish the delivery in
+    # progress and keep the rest in the spool (the daemon, its log offset). Docker's init, as PID 1,
+    # forwards the signal to them and reaps any orphaned child.
     init: true
     command: python -c "from oilmill.socket_reader_service import main; main()"
     environment:
