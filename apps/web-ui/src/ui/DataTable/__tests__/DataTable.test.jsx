@@ -679,6 +679,44 @@ describe('DataTable on a phone', () => {
     expect(within(card).getByTestId('row-validate')).toHaveAttribute('data-block', 'true') // full width
   })
 
+  it('makes a whole card its action: a button named by it and described by the title, under the card\'s own controls', () => {
+    const onOpen = vi.fn()
+    const onDelete = vi.fn()
+    const props = {
+      items: rows,
+      columns: cardColumns,
+      rowHeader: 'name',
+      cardAction: { name: 'Apri', onClick: onOpen, 'data-test-subj': 'row-open' },
+      actions: [{ name: 'Elimina', onClick: onDelete, 'data-test-subj': 'row-delete' }],
+      bulkActions: [{ name: 'Valida', onClick: () => {}, 'data-test-subj': 'bulk-validate' }],
+    }
+    renderTable({ ...props, cards: true })
+    const card = screen.getByTestId('row-1')
+    const open = within(card).getByRole('button', { name: 'Apri' })
+    expect(open).toHaveAttribute('data-test-subj', 'row-open')
+    expect(open).toHaveAttribute('type', 'button') // Enter and Space are the browser's
+    expect(open).toHaveAccessibleDescription('Rossi Mario')
+    expect(open).toHaveTextContent(/^$/)
+    expect(card.className).toMatch(/actionCard/)
+    expect(open.className).toMatch(/cardAction/)
+    fireEvent.click(open)
+    expect(onOpen).toHaveBeenCalledWith(rows[0])
+
+    // the checkbox and the ⋯ keep their own taps
+    fireEvent.click(within(card).getByTestId('checkboxSelectRow-1'))
+    expect(within(card).getByTestId('checkboxSelectRow-1')).toBeChecked()
+    fireEvent.click(within(card).getByTestId('data-table-row-menu'))
+    fireEvent.click(screen.getByTestId('row-delete'))
+    expect(onDelete).toHaveBeenCalledWith(rows[0])
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    cleanup()
+
+    // the table keeps its own actions
+    renderTable({ ...props, cards: false })
+    expect(screen.getByTestId('row-1').className).not.toMatch(/actionCard/)
+    expect(screen.queryByTestId('row-open')).toBeNull()
+  })
+
   it('reads a card\'s values whole, under their label when they do not fit: only a long free text is cut', () => {
     const columns = [
       { field: 'name', name: 'Cliente' },

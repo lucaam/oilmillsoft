@@ -66,3 +66,25 @@ tr[data-highlighted] > .end {
 .wraps {
   overflow-wrap: anywhere;
 }
+
+/* A card that is its action (cardAction): the button covers the card under its content, which lets
+   the pointer through to it; the card's controls take their own taps. */
+.actionCard {
+  position: relative;
+}
+
+.cardAction {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.actionCard > :not(.cardAction) {
+  position: relative;
+  pointer-events: none;
+}
+
+.actionCard :is(a[href], button, input, select, textarea, label, summary, [tabindex]:not([tabindex='-1'])) {
+  pointer-events: auto;
+}
