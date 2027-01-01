@@ -9,7 +9,9 @@ on. Two services that take their rows in opposite orders both get their first ro
 for each other: Postgres detects the deadlock and aborts one of them (an error the caller asserts
 against). Two services in the same order meet at their first lock: the follower waits there, and
 the result says so (``overlap == "follower_waiting"``). No sleeps decide anything: the polling
-only waits for the state it names."""
+only waits for the state it names.
+
+``run_concurrently`` starts N calls at once (a barrier), for the races where no order is forced."""
 
 import threading
 import time
@@ -30,6 +32,33 @@ def is_blocked(pid) -> bool:
     with connection.cursor() as cursor:
         cursor.execute("SELECT cardinality(pg_blocking_pids(%s)) > 0", [pid])
         return cursor.fetchone()[0]
+
+
+def run_concurrently(n, fn, *, timeout=TIMEOUT):
+    """Run ``fn(index)`` for every ``index`` in ``range(n)``, each in its own thread and connection,
+    all released at once by a barrier. Returns ``(answers, errors)``: ``answers[index]`` is what
+    ``fn`` returned (None if it raised), ``errors`` the ``(index, exception)`` pairs it raised, in
+    the order they happened."""
+    barrier = threading.Barrier(n)
+    answers, errors = [None] * n, []
+
+    def run(index):
+        close_old_connections()
+        try:
+            barrier.wait(timeout=timeout)
+            answers[index] = fn(index)
+        except Exception as exc:  # noqa: BLE001 - reported to the test
+            errors.append((index, exc))
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=run, args=(index,)) for index in range(n)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=timeout * 2)
+    assert not any(thread.is_alive() for thread in threads), "a thread is still running"
+    return answers, errors
 
 
 def interleave(monkeypatch, leader, follower, *, refusals=(), timeout=TIMEOUT):

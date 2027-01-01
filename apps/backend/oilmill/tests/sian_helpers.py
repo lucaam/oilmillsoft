@@ -1,15 +1,12 @@
-"""Shared helpers of the ADM-4 tests (test_sian_*.py): time fixed on 25/11/2026 10:00 Europe/Rome,
-the seeded thresholds and SIAN codes, a producer with a CUAA and the fascicolo, a milling completed
-through the queue service (so the SIAN hooks run as in production), and the shortcuts of the
-register's API. Customers ``F2ADM4*``; kg compared as strings."""
+"""Shared helpers of the ADM-4 tests (test_sian_*.py): time fixed on 25/11/2026 10:00 Europe/Rome, a producer
+with a CUAA and the fascicolo, a milling completed through the queue service (so the SIAN hooks run as in
+production), and the shortcuts of the register's API. Customers ``F2ADM4*``; kg compared as strings."""
 
-import importlib
 import json
 from datetime import datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from django.apps import apps as django_apps
 from django.utils import timezone
 
 from oilmill.models import AdminPolicy, CustomerCampaignProfile, MillingBatch, QueueTicket, SianOperation, UserProfile
@@ -33,19 +30,11 @@ NOW = datetime(2026, 11, 25, 10, 0, tzinfo=ROME)
 TODAY = NOW.date()
 ROLES = (R.ROLE_SUPERUSER, R.ROLE_ADMIN, R.ROLE_OFFICE, R.ROLE_TABLET, R.ROLE_FORKLIFT, R.ROLE_VIEWER)
 REASON = "Verificato sul documento del cliente"
-THRESHOLDS = importlib.import_module("oilmill.migrations.0061_e0_seed_thresholds")
-NO_BROADBAND = importlib.import_module("oilmill.migrations.0072_seed_sian_reg_days_no_broadband")
-CODES = importlib.import_module("oilmill.migrations.0082_adm4_seed_operation_codes")
-CODE_O0 = importlib.import_module("oilmill.migrations.0085_sian_fix_seed_code_o0")
 _counter = {"n": 0}
 
 
 def setup_time(monkeypatch):
-    """The time of the tests, the thresholds and the codes (a transactional test empties them)."""
-    THRESHOLDS.seed_thresholds(django_apps, None)
-    NO_BROADBAND.seed(django_apps, None)
-    CODES.seed_codes(django_apps, None)
-    CODE_O0.seed(django_apps, None)
+    """The time of the tests and the establishment code of the policy (the seeds: conftest)."""
     monkeypatch.setattr(timezone, "now", lambda: NOW)
     AdminPolicy.get_current()
     AdminPolicy.objects.filter(pk=1).update(sian_establishment_code="IT123")

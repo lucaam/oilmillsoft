@@ -1,21 +1,20 @@
-"""Shared helpers of the WG-S tests (test_pomace.py, test_vegetation_water.py, test_spreading.py):
-the time of the SIAN tests (25/11/2026 10:00 Europe/Rome) with the codes of 0082/0085 and the pomace
-codes and spreading rule sets of 0091 (a transactional test empties the seeded rows), the policy's
-pomace percentage, a three-phase line as the only active one, a company with VAT number and SIAN
-subject code, a milling completed through the queue (the hooks run as in production)."""
+"""Shared helpers of the WG-S tests (test_pomace.py, test_vegetation_water.py, test_spreading.py): the time of
+the SIAN tests (25/11/2026 10:00 Europe/Rome), the policy's pomace percentage, a three-phase line as the only
+active one, a company with VAT number and SIAN subject code, a milling completed through the queue (the hooks
+run as in production)."""
 
 import importlib
 import json
 from datetime import datetime
 from decimal import Decimal
 
-from django.apps import apps as django_apps
 from django.utils import timezone
 
 from oilmill import realtime
 from oilmill.models import AdminPolicy, ProcessingLine
 from oilmill.tests import sian_helpers
 from oilmill.tests.factories import CustomerFactory, ProcessingLineFactory, UserFactory, VegetationWaterContainerFactory
+from oilmill.tests.sian_helpers import login, patch, post  # noqa: F401 (re-exported)
 
 D = Decimal
 ROME = sian_helpers.ROME
@@ -28,7 +27,6 @@ SEED_0091 = importlib.import_module("oilmill.migrations.0091_g0_seed_pomace_code
 
 def setup(monkeypatch, *, percent="40.00", now=None):
     sian_helpers.setup_time(monkeypatch)
-    SEED_0091.seed(django_apps, None)
     if now is not None:
         monkeypatch.setattr(timezone, "now", lambda: now)
     AdminPolicy.objects.filter(pk=1).update(sian_pomace_percent=D(percent) if percent else None)
@@ -60,20 +58,8 @@ def complete(olives="1000.00", **options):
     return sian_helpers.complete(olives=olives, **options)
 
 
-def login(client, role):
-    return sian_helpers.login(client, role)
-
-
 def user(role):
     return UserFactory(role=role)
-
-
-def post(client, url, body=None, **headers):
-    return sian_helpers.post(client, url, body, **headers)
-
-
-def patch(client, url, body=None):
-    return sian_helpers.patch(client, url, body)
 
 
 def sent_events(monkeypatch):

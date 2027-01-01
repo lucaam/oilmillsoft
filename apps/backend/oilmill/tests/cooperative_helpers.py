@@ -1,12 +1,10 @@
-"""Shared helpers of the WH-C tests (the cooperative, docs/specs/parere-ondata-h.md §2): WH-P's time and seeds,
-the series and the thresholds of 0122 and 0124, the cooperative mode on, the members admitted through the service,
-the contributions validated through services.weighings (so the hooks run as in production), the plans."""
+"""Shared helpers of the WH-C tests (the cooperative, docs/specs/parere-ondata-h.md §2): WH-P's time, the
+cooperative mode on, the members admitted through the service, the contributions validated through
+services.weighings (so the hooks run as in production), the plans."""
 
 import importlib
 from datetime import timedelta
 from decimal import Decimal
-
-from django.apps import apps as django_apps
 
 from oilmill.models import OliveIntake
 from oilmill.services import cooperative, cooperative_settlement, weighings
@@ -24,8 +22,6 @@ ADMITTED = TODAY - timedelta(days=200)
 
 def setup(monkeypatch, *, mode="on"):
     own_account_helpers.setup(monkeypatch)
-    SEED.seed(django_apps, None)
-    FIX_SEED.seed(django_apps, None)
     policy(cooperative_mode=mode)
 
 

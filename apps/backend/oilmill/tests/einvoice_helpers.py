@@ -13,7 +13,6 @@ from datetime import datetime
 from decimal import Decimal
 from importlib import import_module
 
-from django.apps import apps as django_apps
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
@@ -38,12 +37,7 @@ ROOTS = {"RC": "RicevutaConsegna", "MC": "NotificaMancataConsegna", "NS": "Notif
 
 
 def reseed():
-    """The seeds a transactional test needs after a flush: the series and thresholds of 0093, the
-    code tables of 0101, the series D of 0108, the natures of 0109."""
-    SEED_0093.seed(django_apps, None)
-    SEED_0101.seed(django_apps, None)
-    SEED_0108.seed(django_apps, None)
-    SEED_0109.seed(django_apps, None)
+    """Nothing left to do (conftest loads the seeds back after every flush); it goes with its callers."""
 
 
 def configure_mill(**extra):

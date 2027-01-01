@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -41,33 +42,17 @@ class WeighingPriceTests(APITestCase):
         self.assertEqual(data['applied_price_per_kg'], '2.5000')
 
     def test_validate_sets_default_price_if_missing(self):
-        # create weighing via manual create but clear applied_price
-        url = '/api/v1/weighings/manual/'
-        payload = {
-            'customer_id': self.non_member.id,
-            'occurred_at': '2026-06-12T11:00:00Z',
-            'gross_kg': 50.0,
-        }
-        r = self.client.post(url, payload, format='json')
-        self.assertEqual(r.status_code, 201)
-        data = r.json()
-        wid = data['id']
-        # ensure applied_price is present or will be set on validate
-        # clear applied_price locally by PATCH
-        patch_url = f'/api/v1/weighings/{wid}/'
-        self.client.patch(patch_url, {'applied_price_per_kg': None}, format='json')
+        weighing = WeighingFactory(customer=self.non_member, occurred_at=datetime(2026, 6, 12, 11, 0, tzinfo=UTC),
+                                   is_validated=False, applied_price_per_kg=None, price_source=Weighing.PRICE_AUTO)
+        self.assertIsNone(Weighing.objects.get(pk=weighing.pk).applied_price_per_kg)
 
-        # call validate
-        validate_url = f'/api/v1/weighings/{wid}/validate/'
-        r2 = self.client.post(validate_url, {}, format='json')
+        r2 = self.client.post(f'/api/v1/weighings/{weighing.id}/validate/', {}, format='json')
         self.assertEqual(r2.status_code, 200)
 
-        # reload weighing
-        r3 = self.client.get(patch_url, format='json')
+        r3 = self.client.get(f'/api/v1/weighings/{weighing.id}/', format='json')
         self.assertEqual(r3.status_code, 200)
-        data2 = r3.json()
-        self.assertIn('applied_price_per_kg', data2)
-        self.assertEqual(data2['applied_price_per_kg'], '3.7500')
+        self.assertEqual(r3.json()['applied_price_per_kg'], '3.7500')
+        self.assertEqual(Weighing.objects.get(pk=weighing.pk).applied_price_per_kg, Decimal('3.7500'))
 
     def test_patch_updates_applied_price(self):
         url = '/api/v1/weighings/manual/'

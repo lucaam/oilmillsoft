@@ -1,15 +1,13 @@
 """Shared helpers of the WH-R tests (test_retail; docs/specs/parere-ondata-h.md §5): a lot of the mill of
 0.75 L bottles with an article of its format priced in the price list in force (12.00 € each, VAT 4 %
-included), the bodies of a draft and of the till's document, the seeds a transactional test needs."""
+included), the bodies of a draft and of the till's document."""
 
-import importlib
 import json
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from itertools import count
 from zoneinfo import ZoneInfo
 
-from django.apps import apps as django_apps
 from django.utils import timezone
 
 from oilmill.models import PriceList, PriceListItem
@@ -29,20 +27,11 @@ S0 = "/api/v1/retail/s0/"
 RT_STATUS = "/api/v1/retail/rt-status/"
 POLICY = "/api/v1/admin-policy/retail/"
 SERIAL = "99MEY000001"
-THRESHOLDS = importlib.import_module("oilmill.migrations.0061_e0_seed_thresholds")
-NO_BROADBAND = importlib.import_module("oilmill.migrations.0072_seed_sian_reg_days_no_broadband")
-CODES = importlib.import_module("oilmill.migrations.0082_adm4_seed_operation_codes")
-OWN_CODES = importlib.import_module("oilmill.migrations.0111_h0_seed_own_account_codes")
 _numbers = count(1)
 
 
 def reseed():
-    """The seeds of the migrations a transactional test needs after a flush: the thresholds (the cash
-    limit, the SIAN term), the SIAN codes (S0, C8)."""
-    THRESHOLDS.seed_thresholds(django_apps, None)
-    NO_BROADBAND.seed(django_apps, None)
-    CODES.seed_codes(django_apps, None)
-    OWN_CODES.seed_codes(django_apps, None)
+    """Nothing left to do (conftest loads the seeds back after every flush); it goes with its callers."""
 
 
 def at(year, month, day, hour=10, minute=0):
