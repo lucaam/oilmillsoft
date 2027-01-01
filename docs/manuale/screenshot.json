@@ -2172,28 +2172,7 @@
         "press": "Shift+Tab"
       },
       {
-        "press": "L"
-      },
-      {
-        "press": "2"
-      },
-      {
-        "press": "7"
-      },
-      {
-        "press": "-"
-      },
-      {
-        "press": "0"
-      },
-      {
-        "press": "0"
-      },
-      {
-        "press": "0"
-      },
-      {
-        "press": "1"
+        "digita": "L{anno2}-0001"
       },
       {
         "attendi": "label-lot-tmc"
@@ -2222,10 +2201,10 @@
     ]
   },
   "products-magazzino": {
-    "attendi": "fg-lot-row-L27-0001",
+    "attendi": "fg-lot-row-L{anno2}-0001",
     "azioni": [
       {
-        "attendi": "fg-lot-row-L27-0002"
+        "attendi": "fg-lot-row-L{anno2}-0002"
       }
     ]
   },
