@@ -25,6 +25,11 @@ one of the two paths (DeadlockDetected).
 6. The receipt of an e-invoice: its import takes the document's customers, payments, partite,
    credits and the document before the items, as an allocation of one of those payments holds the
    customer and the payment before it refreshes the payment's items.
+7. The partite a payment path refreshes: a payment naming an existing document, an allocation and
+   its removal, a payment's void, a document's confirmation and void write the items of the partite
+   of the document and of the payments' credits while the undo of a delivery or an oil correction
+   holds one of them FOR UPDATE: they lock those partite with the credits' partite, by id. A delivery,
+   which holds its partita, takes those of an advance's document with SKIP LOCKED.
 """
 
 import importlib
@@ -40,28 +45,37 @@ from django.utils import timezone
 from oilmill.models import (
     AdminPolicy,
     AuditEvent,
+    BulkOilSale,
     ByProductSale,
+    CustomerCampaignProfile,
     EInvoice,
     FiscalDocument,
     FiscalDocumentCredit,
+    MillingBatch,
+    OilSettlement,
     PartitaCredit,
     Payment,
     PaymentAllocation,
     PomaceMovement,
+    PriceList,
+    PriceListItem,
     QueueTicket,
     ReconciliationItem,
+    StorageTank,
     UserProfile,
 )
-from oilmill.services import byproducts, credits, pomace, pricing, reconciliation
+from oilmill.services import byproducts, compliance, credits, molenda, pomace, pricing, reconciliation
 from oilmill.services import queue as queue_service
 from oilmill.services.einvoicing import drafts, issue, rt
 from oilmill.services.einvoicing.common import EInvoiceError
 from oilmill.tests import einvoice_helpers as eh
 from oilmill.tests import pomace_helpers as wh
+from oilmill.tests import stock_helpers
 from oilmill.tests.credit_helpers import collected_partita
 from oilmill.tests.factories import (
     ByProductFactory,
     ByProductMovementFactory,
+    CustomerCampaignProfileFactory,
     FiscalDocumentFactory,
     PaymentFactory,
     PriceListFactory,
@@ -701,4 +715,183 @@ def test_the_rejection_of_an_einvoice_racing_an_allocation_of_its_payment_never_
     assert PaymentAllocation.objects.get(payment=paid, credit=credit).amount == half + D("1.00")
     assert ReconciliationItem.objects.get(code=reconciliation.PAYMENT_WITHOUT_DOCUMENT, payment=paid).status == (
         ReconciliationItem.STATUS_OPEN)
+    connection.close()
+
+
+# --- 7. the partite a payment path refreshes against the paths that hold one of them ----------------
+
+# the first lock of the payment's paths the other side can meet: the items of the partite they refresh, which
+# cite the partita (before the fix they locked only the partite of their credits); of the undo of a delivery,
+# of an oil correction and of a delivery: the partita
+REFRESHED_ITEMS = ((reconciliation, "_refresh_certification"),)
+DELIVERY_LOCKS = ((molenda, "_lock"),)
+CORRECTION_LOCKS = ((compliance, "_locked_batch"),)
+DOCUMENT_PATHS = ("record", "allocate", "allocate_bulk", "unallocate", "unallocate_bulk", "void", "confirm")
+
+
+def _certification_setup():
+    """A company with its fascicolo, an office user and an administrator."""
+    _reseed()
+    AdminPolicy.get_current()  # its row, before two transactions would both insert it
+    customer = eh.company_customer()
+    CustomerCampaignProfileFactory(customer=customer, fascicolo_status=CustomerCampaignProfile.FASCICOLO_PRESENT)
+    stock_helpers.price_list(mode=PriceList.MOLENDA_VALUE)
+    return customer, UserFactory(role=R.ROLE_OFFICE), UserFactory(role=R.ROLE_ADMIN)
+
+
+def _delivered_partita(customer, office):
+    """The partita of stock_helpers delivered with the molenda (55.00 €) on the milling line and two tins
+    (8.00 €) in cash: its credit is 8.00, its MILLING_NOT_CERTIFIED opens from the day after."""
+    ticket = _milled_with_tins(customer)
+    molenda.record(ticket.id, actor=office, payment_mode="oil", covered=["auto-0"], tank_id=_mill_tank().id)
+    return ticket
+
+
+def _milled_with_tins(customer):
+    ticket, _batch = stock_helpers.milled(customer=customer)
+    pricing.add_line(ticket, PriceListItem.objects.get(code="LAT5").id, "2", actor=None)
+    return ticket
+
+
+def _mill_tank():
+    return StorageTank.objects.filter(code="M1").first() or stock_helpers.tank(code="M1")
+
+
+def _day_after_the_delivery(*tickets):
+    """The day after the deliveries, before any refresh of their partite: no item open yet."""
+    OilSettlement.objects.filter(ticket__in=tickets).update(delivered_at=timezone.now() - timedelta(days=1))
+    assert not ReconciliationItem.objects.filter(code=reconciliation.MILLING_NOT_CERTIFIED).exists()
+
+
+def _pos_payment(customer, document, **extra):
+    body = {"customer_id": customer.id, "amount": "10.00", "method": "pos", "auto_allocate": False,
+            "fiscal_document_id": document.id, **extra}
+    return credits.record_payment(body, actor=None)[0]
+
+
+def _milling_items(ticket):
+    return list(ReconciliationItem.objects.filter(code=reconciliation.MILLING_NOT_CERTIFIED, ticket=ticket)
+                .values_list("status", flat=True))
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("path", DOCUMENT_PATHS)
+@pytest.mark.parametrize("first", ["payment", "undo"])
+def test_a_payment_path_refreshing_the_partite_of_its_document_racing_the_undo_of_their_delivery_never_deadlocks(
+        monkeypatch, path, first):
+    """The document of 10.00 links the delivered partita Q, whose molenda is not certified. A payment path on
+    that document (a payment that names it; an allocation of its payment to another partita or to a bulk sale,
+    and its removal; the payment's void; the document's confirmation) refreshes the items of the document's
+    partite and writes Q's item, a row citing Q (FOR KEY SHARE at its commit); the undo of the delivery holds Q
+    FOR UPDATE and writes the same item, waiting for the first one's. The payment paths take the document's
+    partite with their credits' partite, by id, and the second one waits there."""
+    customer, office, admin = _certification_setup()
+    ticket = _delivered_partita(customer, office)
+    _other, other_credit = collected_partita(customer)
+    sale = BulkOilSale.objects.create(buyer=customer, campaign=ticket.campaign, delivered_at=timezone.now(),
+                                      total_amount=D("50.00"))
+    kind = {"kind": FiscalDocument.KIND_OTHER, "other_kind": FiscalDocument.OTHER_OTHER,
+            "notes": "Ricevuta del frantoio"} if path == "confirm" else {}
+    document = FiscalDocumentFactory(customer=customer, amount=D("10.00"), **kind)
+    credits.link_credit(document.id, {"ticket_id": ticket.id, "amount": "10.00"}, actor=None)
+    paid = None
+    if path == "unallocate":
+        paid = _pos_payment(customer, document, allocations=[{"credit_id": other_credit.id, "amount": "5.00"}])
+    elif path != "record":
+        paid = _pos_payment(customer, document)
+    if path == "unallocate_bulk":
+        credits.allocate(paid.id, {"bulk_sale_id": sale.id, "amount": "5.00"}, actor=None)
+    _day_after_the_delivery(ticket)
+    calls = {
+        "record": lambda: _pos_payment(customer, document, amount="5.00"),
+        "allocate": lambda: credits.allocate(paid.id, {"credit_id": other_credit.id, "amount": "5.00"}, actor=None),
+        "allocate_bulk": lambda: credits.allocate(paid.id, {"bulk_sale_id": sale.id, "amount": "5.00"}, actor=None),
+        "unallocate": lambda: credits.unallocate(paid.id, PaymentAllocation.objects.get(payment=paid).id, actor=None),
+        "unallocate_bulk": lambda: credits.unallocate(paid.id, PaymentAllocation.objects.get(payment=paid).id, actor=None),
+        "void": lambda: credits.void_payment(paid.id, ENTRY_ERROR, actor=admin),
+        "confirm": lambda: credits.confirm_document(document.id, actor=admin),
+    }
+    payment_path = ("payment", calls[path], REFRESHED_ITEMS)
+    undo = ("undo", partial(molenda.undo, ticket.id, actor=office), DELIVERY_LOCKS)
+    leader, follower = (payment_path, undo) if first == "payment" else (undo, payment_path)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS + (molenda.DeliveryError,))
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result  # the same first lock: the partita
+    assert result["outcomes"] == {"payment": "ok", "undo": "ok"}
+    assert not OilSettlement.objects.filter(ticket=ticket).exists()
+    # opened by the first one, resolved by the undo once the partita is no longer delivered
+    assert _milling_items(ticket) == [ReconciliationItem.STATUS_RESOLVED]
+    connection.close()
+
+
+def _correct_oil(ticket, admin):
+    """41.25 L → 41.00 L (0.61 %, below the second approval): applied at once, the partita held FOR UPDATE."""
+    return compliance.request_correction(ticket.batch.id, {"oil_liters": "41.00", "reason": "Lettura del contalitri"},
+                                         actor=admin)
+
+
+# the first point of a document's void or confirmation the correction can meet: the certification of the partite of
+# its payments' credits (its links are gone: nothing else is certified before)
+PAYMENT_PARTITE = ((reconciliation, "detect_milling"),)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("path", ["void", "confirm"])
+@pytest.mark.parametrize("first", ["document", "correction"])
+def test_the_void_or_the_confirmation_of_a_document_racing_the_oil_correction_of_a_partita_of_its_payment_never_deadlocks(
+        monkeypatch, path, first):
+    """The payment of 10.00 pays 5.00 of the delivered partita R, whose molenda is not certified; its document's
+    link to R was removed. Voiding or confirming the document refreshes the payment's items and those of R, the
+    partita of its credit (what the payment's document certifies of R changes), and writes R's item; an oil
+    correction holds R FOR UPDATE and writes the same item. They take the partite of the payments' credits with
+    those of the links."""
+    customer, office, admin = _certification_setup()
+    ticket = _delivered_partita(customer, office)
+    credit = PartitaCredit.objects.get(ticket=ticket)
+    kind = {"kind": FiscalDocument.KIND_OTHER, "other_kind": FiscalDocument.OTHER_OTHER,
+            "notes": "Ricevuta del frantoio"} if path == "confirm" else {}
+    document = FiscalDocumentFactory(customer=customer, amount=D("10.00"), **kind)
+    _pos_payment(customer, document, allocations=[{"credit_id": credit.id, "amount": "5.00"}])
+    credits.unlink_credit(document.id, FiscalDocumentCredit.objects.get(document=document).id, actor=None)
+    _day_after_the_delivery(ticket)
+    call = (partial(credits.void_document, document.id, ENTRY_ERROR, actor=admin) if path == "void"
+            else partial(credits.confirm_document, document.id, actor=admin))
+    document_path = ("document", call, PAYMENT_PARTITE)
+    correction = ("correction", partial(_correct_oil, ticket, admin), CORRECTION_LOCKS)
+    leader, follower = (document_path, correction) if first == "document" else (correction, document_path)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS + (compliance.ComplianceError,))
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result  # the same first lock: the partita
+    assert result["outcomes"] == {"document": "ok", "correction": "ok"}
+    assert MillingBatch.objects.get(ticket=ticket).oil_liters == D("41.00")
+    assert _milling_items(ticket) == [ReconciliationItem.STATUS_OPEN]
+    connection.close()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_advance_allocated_at_a_delivery_racing_the_oil_correction_of_a_partita_of_its_document_never_deadlocks(
+        monkeypatch):
+    """The customer's advance of 10.00 has a document that links its delivered partita P, whose molenda is not
+    certified. The delivery of its partita Q allocates the advance to Q's credit and refreshes the payment's
+    items, writing P's item; an oil correction holds P FOR UPDATE and writes the same item. The delivery holds
+    Q: it takes P without waiting (SKIP LOCKED, as the advances), and leaves an advance whose partite another
+    transaction holds."""
+    customer, office, admin = _certification_setup()
+    paid_partita = _delivered_partita(customer, office)
+    document = FiscalDocumentFactory(customer=customer, amount=D("10.00"))
+    credits.link_credit(document.id, {"ticket_id": paid_partita.id, "amount": "10.00"}, actor=None)
+    advance = _pos_payment(customer, document)
+    ticket = _milled_with_tins(customer)
+    _day_after_the_delivery(paid_partita)
+    delivery = ("delivery", partial(molenda.record, ticket.id, actor=office, payment_mode="oil", covered=["auto-0"],
+                                    tank_id=_mill_tank().id), ((credits, "_apply_allocations"),))
+    correction = ("correction", partial(_correct_oil, paid_partita, admin), CORRECTION_LOCKS)
+    result = interleave(monkeypatch, delivery, correction, refusals=REFUSALS + (molenda.DeliveryError,
+                                                                                   compliance.ComplianceError))
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result  # the delivery took P first
+    assert result["outcomes"] == {"delivery": "ok", "correction": "ok"}
+    allocation = PaymentAllocation.objects.get(payment=advance)
+    assert (allocation.credit.ticket_id, allocation.amount) == (ticket.id, D("8.00"))
+    assert _milling_items(paid_partita) == [ReconciliationItem.STATUS_OPEN]
     connection.close()

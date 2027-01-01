@@ -574,6 +574,19 @@ def _document_partite(document_id) -> set:
     return set(links.values_list("ticket_id", flat=True))
 
 
+def _payments_partite(payments) -> set:
+    """The partite of the payments' credits: the refresh of a payment writes their items."""
+    allocations = PaymentAllocation.objects.filter(payment__in=list(payments), credit__ticket__isnull=False)
+    return set(allocations.values_list("credit__ticket_id", flat=True))
+
+
+def _lock_free_partite(ticket_ids) -> bool:
+    """Whether the partite are all locked now, FOR NO KEY UPDATE and without waiting for those another transaction holds."""
+    ids = set(ticket_ids)
+    locked = QueueTicket.objects.select_for_update(no_key=True, skip_locked=True).filter(pk__in=ids).values_list("id", flat=True)
+    return set(locked) == ids
+
+
 def lock_document_payments(document_id) -> list:
     """The payments of a document, locked by id."""
     return list(Payment.objects.select_for_update(of=("self",)).filter(fiscal_document_id=document_id).order_by("id"))
@@ -685,12 +698,12 @@ def _check_cash(customer, received_on, amount, plan, *, acknowledge, notes, poli
     return ["cash_split_suspect"]
 
 
-def _plan_allocations(customer, amount, manual, *, auto):
+def _plan_allocations(customer, amount, manual, *, auto, ticket_ids=()):
     """``[(credit, amount)]``: the manual allocations (each within its credit's residual, their
     sum within the payment), or the automatic ones on the customer's open credits by due date.
-    Their partite, then the credits, are locked by id."""
+    Their partite and ``ticket_ids`` (the partite of the payment's document), then the credits, are locked by id."""
     if manual is not None:
-        credits = _locked_credits([credit_id for credit_id, _ in manual])
+        credits = _locked_credits([credit_id for credit_id, _ in manual], ticket_ids=ticket_ids)
         plan = []
         for credit_id, share in manual:
             credit = credits.get(credit_id)
@@ -707,9 +720,11 @@ def _plan_allocations(customer, amount, manual, *, auto):
             raise CreditError(400, "allocation_exceeds_payment", "Le imputazioni superano l'importo dell'incasso.")
         return plan
     if not auto:
+        _locked_credits((), ticket_ids=ticket_ids)
         return []
     ids = list(PartitaCredit.objects.filter(customer=customer, status=PartitaCredit.STATUS_OPEN).values_list("id", flat=True))
-    credits = sorted(_locked_credits(ids).values(), key=lambda credit: (credit.due_date or date.max, credit.id))
+    credits = sorted(_locked_credits(ids, ticket_ids=ticket_ids).values(),
+                     key=lambda credit: (credit.due_date or date.max, credit.id))
     plan = []
     remaining = amount
     for credit in credits:
@@ -960,7 +975,9 @@ def record_payment(data, *, actor):
                                   field="fiscal_document.amount")
             document_value["amount"] = amount
 
-        plan = _plan_allocations(customer, amount, manual, auto=auto)
+        # an existing document's partite too: the reconciliation of the payment writes their items
+        partite = _document_partite(document_value) if choice == "existing" else ()
+        plan = _plan_allocations(customer, amount, manual, auto=auto, ticket_ids=partite)
         acknowledged = []
         if method == Payment.METHOD_CASH:
             acknowledged = _check_cash(customer, received_on, amount, plan, acknowledge=acknowledge, notes=notes, policy=policy)
@@ -1069,7 +1086,8 @@ def void_payment(payment_id, data, *, actor):
             raise CreditError(409, "payment_voided", "L'incasso è già stornato.", payment_id=payment.id)
         fields = void_fields(data, earliest=payment.received_on)
         reason = fields["reason"]
-        credits = _locked_credits(payment.allocations.filter(credit__isnull=False).values_list("credit_id", flat=True))
+        credits = _locked_credits(payment.allocations.filter(credit__isnull=False).values_list("credit_id", flat=True),
+                                  ticket_ids=_document_partite(payment.fiscal_document_id))
         sale_ids = sorted(lock_bulk_sales(payment.allocations.filter(bulk_sale__isnull=False).values_list("bulk_sale_id", flat=True)))
         payment.voided_at = timezone.now()
         payment.voided_by = user_or_none(actor)
@@ -1204,12 +1222,14 @@ def allocate(payment_id, data, *, actor):
         available = quantize(payment.amount - payment_allocated(payment))
         if available <= 0:
             raise CreditError(409, "payment_fully_allocated", "L'incasso è già tutto imputato.", payment_id=payment.id)
+        partite = _document_partite(payment.fiscal_document_id)
         if sale_entry is not None:
+            _locked_credits((), ticket_ids=partite)
             return _allocate_bulk_sale(payment, *sale_entry, available, actor=actor)
         if manual is not None and manual[0][1] > available:
             raise CreditError(400, "allocation_exceeds_payment", "L'imputazione supera la parte non imputata dell'incasso.",
                               available=text(available))
-        plan = _plan_allocations(payment.customer, available, manual, auto=auto)
+        plan = _plan_allocations(payment.customer, available, manual, auto=auto, ticket_ids=partite)
         if not plan:
             raise CreditError(409, "nothing_to_allocate", "Nessun credito aperto da imputare.")
         if payment.method == Payment.METHOD_CASH:
@@ -1248,9 +1268,9 @@ def _apply_allocations(payment, plan, *, actor, cause=None):
 
 def _allocate_advances(credit, *, actor):
     """The customer's advances (what its payments not voided left unallocated), oldest first, on
-    ``credit``, locked by the caller. The payments are taken with SKIP LOCKED: one that another
-    transaction is allocating or voiding is left to it, and the caller (who holds the partita and the
-    credit, against the order of §1.4) never waits for a payment's lock."""
+    ``credit``, locked by the caller. The payments and the partite of their documents are taken with
+    SKIP LOCKED: one that another transaction is allocating or voiding is left to it, and the caller
+    (who holds the partita and the credit, against the order of §1.4) never waits for their locks."""
     residual = residual_of(credit)
     if credit.status != PartitaCredit.STATUS_OPEN or residual <= 0:
         return []
@@ -1269,6 +1289,10 @@ def _allocate_advances(credit, *, actor):
             continue
         # R6: the cash allocated to one partita stays below the limit
         if payment.method == Payment.METHOD_CASH and _cash_on_credit(credit.id) + share >= _cash_limit(payment.received_on):
+            continue
+        # the refresh writes the items of the partite of the payment's document: one another transaction holds
+        # leaves the advance to it, as a payment's lock does
+        if not _lock_free_partite(_document_partite(payment.fiscal_document_id)):
             continue
         allocations += _apply_allocations(payment, [(credit, share)], actor=actor, cause="advance")
         residual -= share
@@ -1290,7 +1314,9 @@ def unallocate(payment_id, allocation_id, *, actor):
         allocation = PaymentAllocation.objects.filter(payment=payment, pk=allocation_id).first()
         if allocation is None:
             raise CreditError(404, "not_found", "Imputazione non trovata.")
+        partite = _document_partite(payment.fiscal_document_id)
         if allocation.bulk_sale_id is not None:
+            _locked_credits((), ticket_ids=partite)
             sale = lock_bulk_sales([allocation.bulk_sale_id])[allocation.bulk_sale_id]
             allocation = PaymentAllocation.objects.select_for_update().get(pk=allocation.pk)
             amount = allocation.amount
@@ -1301,7 +1327,7 @@ def unallocate(payment_id, allocation_id, *, actor):
             staff_alerts.publish("payment.updated", actor=actor, id=payment.id, customer_id=payment.customer_id)
             _publish_bulk_sale(sale.id, actor=actor)
             return sale
-        credit = _locked_credits([allocation.credit_id])[allocation.credit_id]
+        credit = _locked_credits([allocation.credit_id], ticket_ids=partite)[allocation.credit_id]
         allocation = PaymentAllocation.objects.select_for_update().get(pk=allocation.pk)
         amount = allocation.amount
         allocation.delete()
@@ -1525,7 +1551,7 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
         payments = lock_document_payments(document_id)
         credit_ids = FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False).values_list(
             "credit_id", flat=True)
-        credits = _locked_credits(credit_ids, ticket_ids=_document_partite(document_id))
+        credits = _locked_credits(credit_ids, ticket_ids=_document_partite(document_id) | _payments_partite(payments))
         document = _locked_document(document_id)
         if document.voided_at is not None:
             raise CreditError(409, "document_voided", "Il documento è già stornato.", document_id=document.id)
@@ -1566,6 +1592,9 @@ def confirm_document(document_id, *, actor):
     on it certifies its payments and partite (``PAYMENT_WITHOUT_DOCUMENT`` resolves)."""
     with transaction.atomic():
         payments = lock_document_payments(document_id)
+        # the partite of the links and of the payments' credits: confirmed, the document certifies them and their
+        # items open or resolve
+        _lock_partite_of((), _document_partite(document_id) | _payments_partite(payments))
         document = _locked_document(document_id)
         if document.voided_at is not None:
             raise CreditError(409, "document_voided", "Il documento è stornato.", document_id=document.id)
