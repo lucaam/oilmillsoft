@@ -398,7 +398,7 @@ export default function PublicQueueViewPage() {
               ))}
             </SimpleGrid>
 
-            {/* side by side on the TV; one column on a phone, where a flex basis of 0 squeezed the status beside the cards */}
+            {/* side by side on the TV, by flex shares; elsewhere one column, each part at its own full width */}
             <Flex gap="md" direction={kiosk ? 'row' : 'column'} align={kiosk ? 'flex-start' : 'stretch'} wrap="nowrap">
               <Stack gap="sm" flex={kiosk ? 3 : undefined} miw={0}>
                 <Group align="center" justify="space-between" gap="sm" wrap="wrap">
