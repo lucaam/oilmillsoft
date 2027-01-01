@@ -12,6 +12,7 @@ vi.mock('virtual:pwa-register', () => ({
 // the bundle of a release (lib/appVersion.js reads it once, at import)
 vi.stubEnv('VITE_APP_VERSION', '0.3.0')
 vi.stubEnv('VITE_APP_COMMIT', 'a0a0a0a')
+const { getNetworkState, resetNetworkForTests } = await import('../../offline/network')
 const { REOFFER_AFTER_MS, UPDATE_CHECK_INTERVAL_MS, UPDATE_RETRY_AFTER_MS, applyUpdate, getUpdateState, offerUpdateFor, registerPwa, resetUpdateForTests, subscribeUpdate, waitForIdleOutbox } = await import('../register')
 
 // The outbox's summary and change listeners, as offline/outbox.js has them.
@@ -296,6 +297,27 @@ describe('a server on another release than the bundle', () => {
     await vi.advanceTimersByTimeAsync(REOFFER_AFTER_MS)
     await vi.waitFor(() => expect(getUpdateState().updateAvailable).toBe(true))
     document.head.innerHTML = ''
+  })
+
+  it('the build probe never moves the network state: the web front restarting is not the API down', async () => {
+    resetNetworkForTests()
+    withoutWorker()
+    const fetch = vi.fn(async () => new Response('<h1>502 Bad Gateway</h1>', { status: 502, headers: { 'Content-Type': 'text/html' } }))
+    vi.stubGlobal('fetch', fetch)
+    offerUpdateFor(NEWER)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    await flush()
+    expect(getNetworkState().reachable).toBe(true)
+    expect(getUpdateState().updateAvailable).toBe(false)
+  })
+
+  it('nor does a web front that answers while the API is down make it reachable', async () => {
+    resetNetworkForTests({ reachable: false, failureReason: 'http_502' })
+    withoutWorker()
+    serveIndex('/assets/index-NEW.js')
+    offerUpdateFor(NEWER)
+    await vi.waitFor(() => expect(getUpdateState().updateAvailable).toBe(true))
+    expect(getNetworkState().reachable).toBe(false)
   })
 
   it('without a worker offers nothing while the web does not answer', async () => {

@@ -367,6 +367,20 @@ describe('apiFetch network outcomes', () => {
     expect(networkStatus(getNetworkState())).toBe('online')
   })
 
+  it('with report: false a request says nothing to the network state, whatever its outcome', async () => {
+    resetNetworkForTests()
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 502, headers: new Headers({ 'Content-Type': 'text/html' }), json: async () => { throw new SyntaxError('html') } }))
+    await expect(apiRequest('/index.html', { report: false })).rejects.toMatchObject({ status: 502 })
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    await expect(apiRequest('/index.html', { report: false })).rejects.toMatchObject({ name: 'NetworkError' })
+    expect(networkStatus(getNetworkState())).toBe('online')
+
+    resetNetworkForTests({ reachable: false })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers(), json: async () => null }))
+    await apiRequest('/index.html', { report: false })
+    expect(networkStatus(getNetworkState())).toBe('unreachable') // a web front that answers is not the API
+  })
+
   it('takes a 502/503/504 of the proxy as unreachable, a 500 as a server that answers', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 502, headers: new Headers(), json: async () => { throw new SyntaxError('html') } }))
     await expect(apiFetch('/queue-tickets/')).rejects.toMatchObject({ name: 'ApiError', status: 502 })
