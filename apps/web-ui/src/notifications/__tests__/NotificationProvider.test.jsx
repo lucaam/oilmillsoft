@@ -348,6 +348,15 @@ describe('NotificationProvider events and the latest render', () => {
     unmount()
   })
 
+  it('names the mill\'s own partita without a customer', async () => {
+    const { send, unmount } = renderWith(office())
+    send('/ws/operations/', { event: 'queue.created', id: 4, customer_number: null, queue_number: 5, status: 'queued', actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(1))
+    expect(toastTexts()[0]).toContain('Partita n. 5 creata, conto proprio')
+    expect(toastTexts()[0]).not.toContain('cliente')
+    unmount()
+  })
+
   it('reads a preference switched off after the operations socket opened', async () => {
     const { send, getByTestId, unmount } = renderWith(office())
     send('/ws/operations/', { event: 'queue.created', id: 1, queue_number: 7, customer_number: 'C1', actor_id: 8 })

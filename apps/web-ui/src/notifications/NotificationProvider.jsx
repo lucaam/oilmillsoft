@@ -477,7 +477,10 @@ export function NotificationProvider({ children, user, enabled = true }) {
         notify({
           type: 'info',
           title: t('notification_events.titles.queue_created'),
-          message: t('notification_events.messages.queue_created', { queue_number: payload.queue_number, number: payload.customer_number }),
+          // the mill's own partita has no customer
+          message: payload.customer_number
+            ? t('notification_events.messages.queue_created_with_number', { queue_number: payload.queue_number, number: payload.customer_number })
+            : t('notification_events.messages.queue_created_generic', { queue_number: payload.queue_number }),
           payload,
           eventType: payload.event,
           onClick: openOperationalLink,
