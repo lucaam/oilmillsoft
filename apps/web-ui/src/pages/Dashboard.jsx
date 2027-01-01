@@ -170,7 +170,6 @@ export default function Dashboard({ user }) {
   let nextStart = t('dashboard.next_start_none')
   if (nextStartMinutes > 0) nextStart = t('dashboard.next_start', { minutes: formatNumber(nextStartMinutes, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
   else if (toNumber(snapshot.queued) > 0) nextStart = t('dashboard.next_start_now')
-  const sianPanel = can(user, 'sian.read') && <SianDeadlinesPanel user={user} />
 
   return (
     <Page
@@ -211,7 +210,7 @@ export default function Dashboard({ user }) {
           {current && lastUpdated && t('dashboard.stale', { time: formatTime(lastUpdated) })}
         </ErrorAlert>
       )}
-      {failed ? sianPanel : (
+      {!failed && (
         <>
           {emptyCurrent && (
             <Notice tone="info" title={t('dashboard.campaign_empty', { label: campaign.label })} data-test-subj="dashboard-campaign-empty">
@@ -268,9 +267,14 @@ export default function Dashboard({ user }) {
               </Group>
             </Paper>
           )}
+        </>
+      )}
 
-          {sianPanel}
+      {/* outside the conditions: a read that fails or comes back never mounts it again */}
+      {can(user, 'sian.read') && <SianDeadlinesPanel user={user} />}
 
+      {!failed && (
+        <>
           <Grid>
             <Grid.Col span={{ base: 12, md: 8 }}>
               <Paper withBorder p="md" h="100%">

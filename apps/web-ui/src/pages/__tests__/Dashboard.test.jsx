@@ -5,13 +5,18 @@ import { renderUi } from '../../test/renderUi'
 
 // The SIAN deadlines, replaced by a marker that records its props: the dashboard's own requests
 // stay the ones counted below.
-const { deadlines } = vi.hoisted(() => ({ deadlines: [] }))
-vi.mock('../../features/sian/SianDeadlinesPanel', () => ({
-  default: ({ user }) => {
-    deadlines.push(user)
-    return <div data-test-subj="sian-deadlines-slot">{user.role}</div>
-  },
-}))
+const { deadlines, panel } = vi.hoisted(() => ({ deadlines: [], panel: { mounts: 0 } }))
+vi.mock('../../features/sian/SianDeadlinesPanel', async () => {
+  const { useEffect } = await import('react')
+  return {
+    default: ({ user }) => {
+      deadlines.push(user)
+      // a new mount reads the deadlines again
+      useEffect(() => { panel.mounts += 1 }, [])
+      return <div data-test-subj="sian-deadlines-slot">{user.role}</div>
+    },
+  }
+})
 
 import Dashboard, { REFRESH_DELAY_MS } from '../Dashboard'
 
@@ -55,6 +60,7 @@ let fetchMock
 const summaryCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/dashboard/summary/'))
 beforeEach(() => {
   deadlines.length = 0
+  panel.mounts = 0
   responses = [summary(8, '499.750'), summary(9, '623.250')]
   fetchMock = vi.fn(async (url) => {
     if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
@@ -188,6 +194,8 @@ describe('Dashboard', () => {
     fireEvent.click(within(alert).getByTestId('dashboard-error-retry'))
     expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('8')
     expect(screen.queryByTestId('dashboard-error')).toBeNull()
+    // the SIAN panel stayed mounted through the error and the retry: it did not read again
+    expect(panel.mounts).toBe(1)
   })
 
   it('shows no numbers of another period when the read of the chosen one fails', async () => {
