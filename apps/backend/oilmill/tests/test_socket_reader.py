@@ -2,8 +2,11 @@ import json
 import os
 import signal
 import socket
+import sys
 import threading
 import time
+import tracemalloc
+from types import SimpleNamespace
 
 import pytest
 
@@ -388,3 +391,162 @@ def test_a_sigterm_while_the_reader_waits_for_its_configuration_exits_with_0(mon
     with pytest.raises(SystemExit) as stopped:
         socket_reader_service.main()
     assert stopped.value.code == 0
+
+
+# --- what a host of the network can make the reader hold ---------------------------------------------
+
+
+def _serve(reader, connection):
+    """``reader`` reading ``connection`` in its own thread, as an accepted scale."""
+    connection.settimeout(0.05)
+    thread = threading.Thread(target=reader._handle_conn, args=(connection,), daemon=True)
+    thread.start()
+    return thread
+
+
+def _until(condition, seconds=10.0):
+    deadline = time.monotonic() + seconds
+    while not condition():
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.02)
+    return True
+
+
+def _is_open(connection, seconds=0.3):
+    connection.settimeout(seconds)
+    try:
+        return connection.recv(1) != b""
+    except socket.timeout:
+        return True
+    except ConnectionResetError:
+        return False
+
+
+def test_a_peer_without_newlines_never_holds_more_than_max_frame(caplog):
+    reader, sent = _reader()
+    scale, peer = socket.socketpair()
+    garbage = b"A" * (1024 * 1024)  # a megabyte without a line end, allocated before the measure
+    frame = f"\r\n{_read_frame(412.5)}\r\n".encode()
+    started_tracing = not tracemalloc.is_tracing()
+    tracemalloc.start()
+    try:
+        tracemalloc.reset_peak()
+        baseline = tracemalloc.get_traced_memory()[0]
+        thread = _serve(reader, scale)
+        with caplog.at_level("WARNING", logger="scale-reader"):
+            peer.sendall(garbage)
+            peer.sendall(frame)
+            assert _until(lambda: sent)
+            peer.close()
+            thread.join(timeout=5)
+        peak = tracemalloc.get_traced_memory()[1] - baseline
+    finally:
+        if started_tracing:
+            tracemalloc.stop()
+    assert sent == [412.5]  # the frame after the long line is read
+    assert peak < 64 * 1024, f"the reader held {peak} bytes"
+    warnings = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+    assert len(warnings) == 1 and "AAAA" not in warnings[0]  # one line dropped, none of its data in the log
+
+
+def _listening(monkeypatch, **cfg):
+    monkeypatch.setattr(socket_reader_service, "READ_TIMEOUT_SECONDS", 0.05)
+    port = _free_port()
+    reader, sent = _reader(listen_host="127.0.0.1", listen_port=port, scale_port=port,
+                           allowed_ips={"127.0.0.1"}, allow_any_peer=False, **cfg)
+    thread = threading.Thread(target=reader._tcp_listen, daemon=True)
+    thread.start()
+    return reader, port, thread
+
+
+def test_connections_beyond_the_limit_are_closed(monkeypatch):
+    reader, port, thread = _listening(monkeypatch, max_connections=2)
+    held = []
+    try:
+        held += [_connect(port), _connect(port)]
+        extra = _connect(port)
+        extra.settimeout(5)
+        assert extra.recv(1) == b""  # closed right after the accept
+        extra.close()
+        assert _is_open(held[0]) and _is_open(held[1])
+
+        held.pop(0).close()  # a scale that goes away frees its place
+
+        def a_place_is_free():
+            connection = _connect(port)
+            if _is_open(connection, 0.2):
+                held.append(connection)
+                return True
+            connection.close()
+            return False
+
+        assert _until(a_place_is_free, 5)
+    finally:
+        reader.stop()
+        thread.join(timeout=5)
+        for connection in held:
+            connection.close()
+    assert not thread.is_alive()
+
+
+def test_a_connection_silent_for_the_idle_timeout_is_closed():
+    reader, sent = _reader(idle_timeout_seconds=1.0)
+    scale, peer = socket.socketpair()
+    thread = _serve(reader, scale)
+    for _ in range(15):  # 1.5 s of frames, one every 0.1 s: longer than the timeout
+        peer.sendall(f"{_read_frame(412.5)}\r\n".encode())
+        time.sleep(0.1)
+    assert thread.is_alive()  # the timeout counts from the last data, not from the connection
+    last = time.monotonic()
+    peer.settimeout(5)
+    assert peer.recv(1) == b""
+    assert time.monotonic() - last >= 0.9
+    peer.close()
+    thread.join(timeout=1)
+    assert not thread.is_alive() and sent == [412.5]
+
+
+def test_an_idle_timeout_of_zero_never_closes_the_connection():
+    reader, _ = _reader(idle_timeout_seconds=0)
+    scale, peer = socket.socketpair()
+    thread = _serve(reader, scale)
+    try:
+        assert _is_open(peer, 0.5) and thread.is_alive()
+    finally:
+        peer.close()
+        thread.join(timeout=1)
+
+
+def test_the_connection_limits_come_from_the_environment(monkeypatch):
+    monkeypatch.delenv("SCALE_MAX_CONNECTIONS", raising=False)
+    monkeypatch.delenv("SCALE_IDLE_TIMEOUT_SECONDS", raising=False)
+    cfg = _build_config({})
+    assert (cfg["max_connections"], cfg["idle_timeout_seconds"]) == (4, 300.0)
+    monkeypatch.setenv("SCALE_MAX_CONNECTIONS", "2")
+    monkeypatch.setenv("SCALE_IDLE_TIMEOUT_SECONDS", "0")
+    cfg = _build_config({})
+    assert (cfg["max_connections"], cfg["idle_timeout_seconds"]) == (2, 0.0)
+
+
+def test_serial_noise_without_line_ends_is_dropped_too(monkeypatch, caplog):
+    # a wrong baud rate: the same bound as a connection
+    reader, sent = _reader(transport_mode="serial", serial_port="/dev/ttyUSB0")
+    chunks = [b"A" * 256] * 64 + [f"\r\n{_read_frame(412.5)}\r\n".encode()]
+
+    class Serial:
+        def __init__(self, **settings):
+            pass
+
+        def read(self, size):
+            if chunks:
+                return chunks.pop(0)
+            reader.stop()
+            return b""
+
+    monkeypatch.setitem(sys.modules, "serial", SimpleNamespace(Serial=Serial))
+    with caplog.at_level("WARNING", logger="scale-reader"):
+        reader._serial()
+    assert sent == [412.5]
+    warnings = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+    assert warnings == ["Line over 4096 characters dropped (1 since the last warning): not a scale frame"]

@@ -137,6 +137,27 @@ poterlo aprire. Il compose ha solo un commento con le due righe che servono, `de
 - **Battito.** Ogni 5 minuti il lettore avvisa il backend che è vivo, anche senza pesate. Senza
   segnali per più di 12 minuti la **Dashboard** mostra la bilancia ferma ("ultimo contatto N min fa" oltre i 12 minuti).
 
+## Limiti delle connessioni
+
+Il lettore limita le connessioni e quello che tiene in memoria, così un altro host della rete non
+può bloccarlo:
+
+- **Righe troppo lunghe.** Una riga di più di 4096 caratteri non è un frame della bilancia: il
+  lettore la scarta fino alla fine riga e scrive `Line over 4096 characters dropped`, senza il
+  contenuto, al massimo una volta al minuto. In seriale di solito vuol dire velocità o formato
+  della linea sbagliati.
+- **Connessioni aperte insieme.** In modalità server TCP sono al massimo
+  `OILMILL_SCALE_MAX_CONNECTIONS` (valore predefinito `4`). Le altre vengono chiuse subito e il log
+  scrive `Connection from <ip> closed: 4 already open`, al massimo una volta al minuto. L'indicatore
+  ne tiene aperta una sola.
+- **Connessioni mute.** Una connessione che non manda dati per `OILMILL_SCALE_IDLE_TIMEOUT_SECONDS`
+  secondi (valore predefinito `300`) viene chiusa, con `No data for 300 s` nel log. In modalità
+  client TCP il lettore si ricollega dopo 5 secondi. Un indicatore acceso trasmette di continuo e
+  non arriva mai al limite. Se il tuo trasmette solo su richiesta, per esempio alla pressione di un
+  tasto, o non si ricollega da solo, metti `0` nel `.env`: la connessione resta aperta.
+
+Dopo una modifica applica con `docker compose up -d`.
+
 ## Spool e pesate rifiutate
 
 Ogni peso catturato viene scritto prima su disco, nel volume `scale_spool` (`/var/lib/oilmill` nel

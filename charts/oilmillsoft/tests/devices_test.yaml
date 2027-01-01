@@ -37,6 +37,38 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: SCALE_ALLOWED_IPS, value: 192.0.2.50}
 
+  - it: bounds the scale reader's connections, 4 open and 300 s without data by default
+    template: templates/socket-reader.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      socketReader.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SCALE_MAX_CONNECTIONS, value: "4"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SCALE_IDLE_TIMEOUT_SECONDS, value: "300"}
+
+  - it: lets an indicator that sends only on demand keep a silent connection
+    template: templates/socket-reader.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      socketReader.enabled: true
+      socketReader.maxConnections: 2
+      socketReader.idleTimeoutSeconds: 0
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SCALE_MAX_CONNECTIONS, value: "2"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SCALE_IDLE_TIMEOUT_SECONDS, value: "0"}
+
   - it: probes the scale reader's liveness mark, and the probe can be switched off
     template: templates/socket-reader.yaml
     documentSelector:
