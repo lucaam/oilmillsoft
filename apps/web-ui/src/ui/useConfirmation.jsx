@@ -19,7 +19,11 @@ export default function useConfirmation(pending) {
   useEffect(() => {
     if (!pending) return undefined
     const timer = setTimeout(() => setArmedFor(pending), CONFIRM_ARM_MS)
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+      // the same value asked again later is a new question, armed again from its start
+      setArmedFor(null)
+    }
   }, [pending])
   const reveal = () => {
     const notice = noticeRef.current

@@ -512,11 +512,16 @@ describe('HaccpPolicyPanel', () => {
     await waitFor(() => expect(writes.some((write) => write.path === '/haccp/registers/8/')).toBe(true))
     expect(writes.find((write) => write.path === '/haccp/registers/8/').body).toEqual({ is_active: true, expected_frequency_days: 7 })
 
-    // an obligation: the server asks, the modal confirms
+    // an obligation: the server asks, the modal confirms once armed
     fireEvent.click(screen.getByTestId('policy-haccp-register-active-training'))
     fireEvent.click(screen.getByTestId('policy-haccp-register-save-training'))
     const modal = await screen.findByTestId('policy-haccp-confirm-modal')
-    fireEvent.click(within(modal).getByTestId('policy-haccp-confirm'))
+    const confirm = within(modal).getByTestId('policy-haccp-confirm')
+    expect(within(modal).getByTestId('policy-haccp-confirm-cancel')).toHaveFocus()
+    fireEvent.click(confirm) // the second half of a double-click on «Salva»
+    await waitFor(() => expect(confirm).toBeEnabled(), { timeout: 2000 })
+    expect(patched).toBe(1)
+    fireEvent.click(confirm)
     await waitFor(() => expect(patched).toBe(2))
     expect(writes.filter((write) => write.path === '/haccp/registers/2/').map((write) => write.body)).toEqual([
       { is_active: false }, { is_active: false, acknowledge: true },
