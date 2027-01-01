@@ -9,8 +9,9 @@ export const CONFIRM_ARM_MS = 600
 // A confirmation the server asked for (409 confirmation_required, sent again with `acknowledge`).
 // `pending` is a new value at each question, null without one. ask(update) renders the question
 // at once (`update` sets what `pending` comes from) and reveal()s it: its ConfirmationNotice comes
-// into view with the focus. A form's Enter calls reveal() too and never confirms. The control that
-// confirms is `armed` only CONFIRM_ARM_MS after the question appears.
+// into view with the focus. guardSubmit(submit) is a form's submit: with a question pending, Enter
+// reveals it and never confirms. The control that confirms is `armed` only CONFIRM_ARM_MS after
+// the question appears.
 export default function useConfirmation(pending) {
   const noticeRef = useRef(null)
   const [armedFor, setArmedFor] = useState(null)
@@ -29,7 +30,12 @@ export default function useConfirmation(pending) {
     flushSync(update)
     reveal()
   }
-  return { noticeRef, reveal, ask, armed: Boolean(pending) && armedFor === pending }
+  const guardSubmit = (submit) => (event) => {
+    if (!pending) return submit(event)
+    event?.preventDefault?.()
+    return reveal()
+  }
+  return { noticeRef, reveal, ask, guardSubmit, armed: Boolean(pending) && armedFor === pending }
 }
 
 // The frame of the warnings to confirm that the confirmation's reveal() focuses: a group named

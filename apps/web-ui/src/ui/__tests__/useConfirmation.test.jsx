@@ -6,16 +6,17 @@ import { renderUi } from '../../test/renderUi'
 import { CONFIRM_ARM_MS, ConfirmationNotice, useConfirmation } from '..'
 
 // a form that the server asks to confirm at each «Ask»: the question is a new value each time
-function Asked({ onConfirm }) {
+function Asked({ onConfirm, onSubmit = () => {} }) {
   const [question, setQuestion] = useState(null)
   const confirmation = useConfirmation(question)
   return (
-    <>
+    <form onSubmit={confirmation.guardSubmit(onSubmit)} data-test-subj="form">
+      <input aria-label="Chili" />
       <Button onClick={() => confirmation.ask(() => setQuestion({ at: Date.now() }))} data-test-subj="ask">Chiedi</Button>
       <Button onClick={() => setQuestion(null)} data-test-subj="forget">Annulla</Button>
       <Button disabled={!confirmation.armed} onClick={onConfirm} data-test-subj="confirm">Conferma</Button>
       {question && <ConfirmationNotice confirmation={confirmation} data-test-subj="notice">Botte mista</ConfirmationNotice>}
-    </>
+    </form>
   )
 }
 
@@ -59,5 +60,19 @@ describe('useConfirmation', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByTestId('forget'))
     expect(confirm).toBeDisabled()
+  })
+
+  it('submits the form without a question; with one, Enter shows it again and never submits', () => {
+    const onSubmit = vi.fn((event) => event.preventDefault())
+    renderUi(<Asked onConfirm={vi.fn()} onSubmit={onSubmit} />)
+    const form = screen.getByTestId('form')
+    fireEvent.submit(form)
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByTestId('ask'))
+    screen.getByLabelText('Chili').focus()
+    act(() => vi.advanceTimersByTime(CONFIRM_ARM_MS))
+    expect(fireEvent.submit(form)).toBe(false) // the browser's own submit is prevented
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('notice')).toHaveFocus()
   })
 })
