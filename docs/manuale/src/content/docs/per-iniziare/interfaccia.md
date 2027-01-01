@@ -1,6 +1,6 @@
 ---
 title: Muoversi nel programma
-description: Il menu, la barra in alto, il pulsante Annulla, le notifiche, gli elenchi con filtri e colonne, i campi dei numeri e le preferenze personali.
+description: Il menu, la barra in alto, il pulsante Annulla ultima azione, le notifiche, gli elenchi con filtri e colonne, i campi dei numeri e le preferenze personali.
 sidebar:
   order: 3
 ---
@@ -40,12 +40,19 @@ con **Nascondi navigazione** per avere più spazio.
 - Lo stato della connessione: **Online**, **Offline**, **Server non raggiungibile**, oppure
   quante operazioni sono in attesa di invio. Sul telefono lo stato è un'icona, con lo stesso
   significato. Vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
-- **Annulla**: annulla la tua ultima azione. Vedi sotto.
+- **Annulla ultima azione** (sul telefono **Annulla**): annulla la tua ultima azione. Vedi sotto.
 - **Notifiche**: apre il **Centro notifiche**.
 - **Menu utente**: il tuo nome e il tuo ruolo, la **Lingua**, la **Modalità touch**, il
   **Tema scuro**, **Installa app** se il dispositivo può installare l'app (vedi
   [Installare l'app](/manuale/per-iniziare/installare-app/)), **Guida** (apre questo manuale in una
   nuova scheda) ed **Esci**.
+
+## Con la tastiera
+
+- Nelle pagine con il menu, il primo Tab fa comparire in alto **Vai al contenuto**: premi Invio per
+  saltare la barra in alto e il menu e arrivare alla pagina.
+- La X che chiude una finestra o un pannello ha il nome **Chiudi**: è quello che legge un lettore
+  dello schermo. Quando il pannello si chiude, la tastiera riparte dal pulsante che l'aveva aperto.
 
 ## La guida di ogni pagina
 
@@ -55,23 +62,25 @@ usando. Il manuale funziona anche senza internet, perché lo serve il server del
 
 ## Annullare l'ultima azione
 
-Il pulsante **Annulla** riporta indietro l'ultima operazione che hai fatto, per esempio una
-partita spostata di stato per errore o una pesata validata sul cliente sbagliato.
+Il pulsante **Annulla ultima azione** della barra in alto riporta indietro l'ultima operazione
+che hai fatto, per esempio una partita spostata di stato per errore o una pesata validata sul
+cliente sbagliato. Non è l'**Annulla** dei moduli, che chiude un modulo senza salvare.
 
-1. Guarda il pulsante: al posto di **Annulla** dice cosa annulla, per esempio **Annulla
+1. Guarda il pulsante: quando c'è qualcosa da annullare dice cosa annulla, per esempio **Annulla
    l'inserimento della partita n. N** o **Elimina la pesata N**. Se non c'è niente da annullare
-   dice **Annulla** ed è disattivato.
+   dice **Annulla ultima azione** ed è disattivato.
 2. Premi il pulsante. Sul computer l'annullamento parte subito.
-3. Sul telefono, e in modalità touch quando la scritta non ci sta, il pulsante dice solo **Annulla**
-   e apre **Annulla ultima azione** con la descrizione: conferma con **Annulla questa azione**.
+3. Sul telefono il pulsante dice solo **Annulla**. Sul telefono, e in modalità touch quando la
+   scritta non ci sta, il pulsante apre **Annulla ultima azione** con la descrizione: conferma con
+   **Annulla questa azione**.
 
 Compare **Azione annullata** e la pagina si aggiorna.
 
 Regole:
 
 - si annulla solo l'ultima azione, e solo dopo che il server l'ha accettata;
-- mentre un'azione nuova che si può annullare è in corso, **Annulla** è disattivato. Se quell'azione
-  non va a buon fine o non si può annullare, **Annulla** torna sull'azione di prima;
+- mentre un'azione nuova che si può annullare è in corso, il pulsante è disattivato. Se quell'azione
+  non va a buon fine o non si può annullare, il pulsante torna sull'azione di prima;
 - l'azione da annullare resta in memoria finché la pagina è aperta: se ricarichi la pagina o
   cambia l'utente, non è più annullabile;
 - se nel frattempo un collega ha modificato lo stesso dato, l'annullamento viene scartato
@@ -116,7 +125,11 @@ linea e ombra spariscono.
 
 Sul telefono, e in modalità touch sugli schermi sotto i 992 px, l'elenco diventa una pila di
 schede: ogni riga è una scheda, con il titolo in alto, gli stati e poi le altre colonne con il loro
-nome. **Colonne** diventa un'icona.
+nome. Un valore che non ci sta accanto al nome va a capo sotto.
+
+Sul telefono resta in vista solo la ricerca: i **Filtri rapidi**, i filtri e **Colonne** stanno
+dietro il pulsante **Filtri**, che li apre e li chiude. Se hai scelto dei filtri, il pulsante li
+conta tra parentesi, per esempio **Filtri (2)**.
 
 Filtri, ordinamento e pagina restano nell'indirizzo della pagina: se ricarichi o torni
 indietro ritrovi l'elenco com'era, e puoi mandare il link a un collega. Il testo libero

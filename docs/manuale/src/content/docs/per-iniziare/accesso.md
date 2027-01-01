@@ -116,7 +116,8 @@ senza rete non ancora inviate, all'uscita il programma chiede cosa farne. Vedi
 
 ## Problemi frequenti
 
-**Non hai permesso di accedere a questa pagina.** Il tuo ruolo non vede quella pagina. Se ti
+**Non hai permesso di accedere a questa pagina.** Il tuo ruolo non vede quella pagina. Premi
+**Torna alla pagina iniziale** per tornare alla pagina da cui parte il tuo ruolo. Se la pagina ti
 serve, chiedi all'amministratore: il ruolo si cambia in [Utenti](/manuale/amministrazione/utenti/).
 
 **Impossibile verificare la sessione: il server non risponde.** Il server è spento o non

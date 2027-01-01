@@ -56,7 +56,7 @@ Un lotto del frantoio nasce dall'olio di proprietà del frantoio in una botte. Q
 7. Controlla **TMC**. Il programma propone la data di oggi più i mesi delle regole (il valore predefinito è 18). Puoi cambiarla anche dopo, fino alla prima stampa delle etichette del lotto (vedi [Etichette](/manuale/funzioni/prodotto/etichette/#la-tmc-e-i-valori-massimi-del-lotto)).
 8. Compila **Campagna di raccolta** (per esempio `2026/2027`) solo se tutto l'olio del lotto viene da quella raccolta.
 9. Lascia acceso **Etichettato (L); spento: L1, da etichettare dopo** se le confezioni sono già etichettate. Spegnilo se le etichetti dopo: il lotto L1 ha bisogno del cartello finché resta senza etichetta (vedi [Etichettare un lotto L1](#etichettare-un-lotto-l1)).
-10. Scegli **Registra il lotto**. Con un olio **In attesa di classificazione** il programma chiede una conferma: scegli **Conferma e registra**.
+10. Scegli **Registra il lotto**. Con un olio **In attesa di classificazione** il programma chiede una conferma: in fondo al modulo compare **Avvisi** e il pulsante diventa **Conferma e registra**. Leggi l'avviso e scegli **Conferma e registra**. Il pulsante si attiva 600 millisecondi dopo la comparsa dell'avviso, e Invio non conferma: riporta in vista l'avviso.
 
 Il programma:
 - assegna il numero di lotto con il formato delle regole del confezionamento, con la stessa numerazione dei lotti dei clienti;
@@ -95,7 +95,7 @@ Il lotto mostra "Etichettato il 03/12/2026" e il programma prepara nel [registro
 
 ## Registrare un movimento del magazzino
 
-1. Nella riga del lotto scegli **Movimento**. Si apre **Movimento del lotto ...**.
+1. Nella riga del lotto scegli **Registra movimento**. Si apre **Movimento del lotto ...**.
 2. In **Tipo** scegli il movimento (tabella sotto). Sotto il campo compare cosa registra.
 3. In **Formato** scegli il formato. Sotto compare **Disponibili: ...**.
 4. In **Confezioni** scrivi il numero. Sotto compaiono i litri.
@@ -121,11 +121,11 @@ La vendita è descritta nella sezione successiva.
 L'olio delle confezioni torna sfuso nella botte scelta.
 - I kg caricati nella botte sono i litri delle confezioni per la densità del lotto.
 - L'olio porta con sé la provenienza del lotto: biologico, DOP/IGP e denominazione.
-- Quando lo svuotamento chiede una conferma compare **Avvisi**, con una riga per ogni caso:
+- Quando lo svuotamento chiede una conferma, in fondo al modulo compare **Avvisi**, con una riga per ogni caso, e il modulo lo porta in vista:
   - "La botte contiene olio di provenienza diversa (BIO, DOP/IGP): confermando, la botte perde il biologico o la DOP/IGP.": dopo lo svuotamento la botte perde la qualifica biologica o DOP/IGP e nel registro SIAN nasce la riga del cambio (N o O1) da registrare;
   - "La botte contiene olio di un'altra categoria: conferma lo svuotamento del lampante.": un lotto lampante va in una botte che ha olio di un'altra categoria. Dopo lo svuotamento compare "La botte ha ora olio di più categorie: omogeneizzala con un'operazione O1 (cambio di categoria).", e il cambio di categoria si registra dalla [Classificazione](/manuale/funzioni/sian/classificazione/).
 
-  Per procedere scegli **Conferma lo svuotamento**: la conferma vale per tutte le righe.
+  Il pulsante in fondo al pannello, al posto di **Registra**, diventa **Conferma lo svuotamento**: sceglilo per procedere. La conferma vale per tutte le righe. Il pulsante si attiva 600 millisecondi dopo la comparsa degli avvisi, e Invio non conferma: riporta in vista gli avvisi.
 - L'olio svuotato perde sempre la qualifica "a freddo".
 
 Se la regola delle botti con provenienza mista è "solo avviso", lo svuotamento passa senza conferma (scheda **Giacenze** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/)).
@@ -145,7 +145,7 @@ Il codice SIAN della rottura di confezionato non è ancora stabilito (domanda ap
 
 ## Vendere confezioni con un DDT
 
-1. Nella riga del lotto scegli **Movimento**.
+1. Nella riga del lotto scegli **Registra movimento**.
 2. In **Tipo** scegli **Vendita con DDT**.
 3. Scegli **Formato** e **Confezioni**.
 4. In **Acquirente** scegli il cliente dall'anagrafica.
@@ -161,7 +161,7 @@ La vendita al consumatore con il documento commerciale si fa dal [Banco](/manual
 
 ## Consultare e stornare i movimenti
 
-1. Nella riga del lotto scegli **Movimenti**. Sotto l'elenco compare **Movimenti del lotto ...**, con data, tipo, formato, confezioni (+ in entrata, − in uscita), litri e botte o DDT.
+1. Nella riga del lotto scegli **Storico**. Sotto l'elenco compare **Movimenti del lotto ...**, con data, tipo, formato, confezioni (+ in entrata, − in uscita), litri e botte o DDT. Se lo storico non si legge compare l'errore con **Riprova**.
 2. Per annullare un movimento sbagliato scegli **Storna** sulla sua riga.
 3. In **Motivo dello storno** scrivi la causa, da 10 a 200 caratteri.
 4. Scegli **Storna**. Compare **Movimento stornato.**
@@ -231,7 +231,7 @@ Lo storno dello svuotamento riprende l'olio dalla botte. Se quell'olio è già u
 
 **"Il proprietario non ha olio in questa botte in quella data." classificando l'olio.** Alla fine del giorno della classificazione il frantoio non ha olio in quella botte, per esempio perché il lotto l'ha confezionato tutto: la classificazione non si registra e il lotto resta in attesa. Storna il lotto, classifica l'olio tornato nella botte e registra di nuovo il lotto con la categoria giusta.
 
-**"Il lotto ha movimenti del magazzino: stornali prima."** Stornando un lotto, restano movimenti del lotto oltre alla produzione. Stornali da **Movimenti**, poi storna il lotto.
+**"Il lotto ha movimenti del magazzino: stornali prima."** Stornando un lotto, restano movimenti del lotto oltre alla produzione. Stornali da **Storico**, poi storna il lotto.
 
 **"Questo movimento si annulla dall'operazione che lo ha generato."** Il movimento è una produzione, una vendita con DDT o una vendita al banco: annullalo dalla sua operazione (vedi [Consultare e stornare i movimenti](#consultare-e-stornare-i-movimenti)).
 

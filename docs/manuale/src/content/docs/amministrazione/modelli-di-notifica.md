@@ -33,7 +33,7 @@ Questa pagina descrive i testi. Chi riceve gli avvisi, il consenso dei clienti e
 | **Riepilogo di pagamento** | La partita ha un importo da saldare. | L'ufficio, dai crediti aperti. Mai in automatico. |
 | **Codice della prenotazione** | Un cliente chiede una prenotazione online e deve confermare il contatto. | Il programma, subito. |
 | **Prenotazione confermata** | La prenotazione viene confermata. | Il programma. |
-| **Promemoria della prenotazione** | Il giorno prima dello slot, alle 17:00, per le prenotazioni confermate. | Il programma. |
+| **Promemoria della prenotazione** | Il giorno prima della fascia oraria, alle 17:00, per le prenotazioni confermate. | Il programma. |
 | **Prenotazione annullata** | La prenotazione viene annullata. | Il programma. |
 
 Ogni evento può avere quattro modelli: **Email** e **SMS**, in **Italiano** e **Inglese**. Il programma usa la lingua dei messaggi scelta nella scheda del cliente; se il modello in quella lingua è spento o manca, usa quello italiano. I modelli arrivano già scritti con l'installazione. Un modello mancante si aggiunge con **Nuovo modello**; un modello non si elimina, si spegne.
@@ -72,7 +72,7 @@ L'anteprima dell'editor usa il testo che stai scrivendo, non quello salvato. Per
 
 Se per un evento manca il modello di un canale o di una lingua, aggiungilo.
 
-1. Seleziona **Nuovo modello**. Il pulsante è disattivato quando ogni evento ha già tutti i suoi modelli.
+1. Seleziona **Nuovo modello**. Il pulsante è disattivato quando ogni evento ha già tutti i suoi modelli, e accanto la pagina lo dice: **Esiste già un modello per ogni avviso, canale e lingua.**
 2. In **Evento, canale e lingua** scegli la combinazione: l'elenco propone solo quelle senza modello.
 3. Per le email scrivi l'**Oggetto**, poi il **Testo** con i **Segnaposto**, come per la modifica.
 4. Lascia selezionato **Attivo** se il modello deve essere usato subito.
@@ -86,7 +86,7 @@ Solo questi segnaposto sono ammessi, e ognuno solo negli eventi indicati. I valo
 
 | Segnaposto | Contenuto | Eventi |
 |---|---|---|
-| `{mill_name}` | Il nome del frantoio, da [Configurazione](/manuale/amministrazione/configurazione/#branding) | tutti |
+| `{mill_name}` | Il nome del frantoio, da [Configurazione](/manuale/amministrazione/configurazione/#marchio) | tutti |
 | `{customer_number}` | Il numero del cliente | olio pronto, riepilogo |
 | `{first_name}` | Il nome del cliente | olio pronto, riepilogo |
 | `{queue_number}` | Il numero della partita | olio pronto, riepilogo |
@@ -101,7 +101,7 @@ Solo questi segnaposto sono ammessi, e ognuno solo negli eventi indicati. I valo
 | `{partita_count}` | Il numero di partite aperte del cliente | riepilogo |
 | `{payment_methods}` | I modi di pagare, senza il contante quando il totale aperto raggiunge il limite di legge | riepilogo |
 | `{booking_code}` | Il codice della prenotazione | prenotazioni |
-| `{slot_date}`, `{slot_time}` | Giorno e ora dello slot | prenotazioni |
+| `{slot_date}`, `{slot_time}` | Giorno e ora della fascia oraria | prenotazioni |
 | `{line_name}` | La linea di molitura | prenotazioni |
 | `{estimated_kg}` | I kg di olive previsti | prenotazioni |
 | `{verification_code}`, `{verification_minutes}` | Il codice di conferma e per quanti minuti vale | codice della prenotazione |
@@ -114,11 +114,11 @@ Ogni email ai clienti, compresi i messaggi delle prenotazioni, parte in due vers
 
 | Parte dell'email | Cosa contiene | Da dove viene |
 |---|---|---|
-| Intestazione | Il logo del frantoio, ridotto se serve per stare in 240 × 64 pixel, con sopra una striscia del colore primario. Senza logo, o con un logo che non si riesce a leggere, il nome del frantoio. | **Logo del frantoio**, **Nome del frantoio** e **Primario** in [Branding del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio) |
+| Intestazione | Il logo del frantoio, ridotto se serve per stare in 240 × 64 pixel, con sopra una striscia del colore primario. Senza logo, o con un logo che non si riesce a leggere, il nome del frantoio. | **Logo del frantoio**, **Nome del frantoio** e **Primario** in [Marchio del frantoio](/manuale/amministrazione/impostazioni/#marchio-del-frantoio) |
 | Testo | Il testo del modello. Una riga vuota separa i paragrafi; gli indirizzi web diventano link. | Questa pagina |
 | Pulsante «Vedi la tua partita» | Il link della partita (`{portal_url}`), che apre la pagina pubblica della partita: senza PIN lo stato, i pesi e l'attesa; con il PIN della ricevuta anche olio, addebiti e ricevuta (vedi [L'Area cliente con il PIN](/manuale/funzioni/conferimento/schermi-pubblici/#larea-cliente-con-il-pin)). Sotto il pulsante c'è la riga "Con il PIN a 6 cifre della ricevuta vedi anche olio, addebiti e ricevuta.". Se il link sta da solo su una riga, il pulsante prende il suo posto; se è dentro una frase, il link resta e il pulsante compare dopo il testo. Nei modelli in inglese il pulsante dice «See your batch». C'è solo nell'avviso **Olio pronto**, l'unico con il link. | Il colore **Primario**, scurito quanto serve perché la scritta bianca si legga |
 | Piè di pagina | La **Ragione sociale** (senza, il nome del frantoio), l'**Indirizzo dello stabilimento**, oppure la **Sede legale** se non è compilato, e la **Partita IVA**, preceduta da "P. IVA". Una riga per dato: un dato vuoto non compare. | [Dati del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt) |
-| Colori di sfondo e del testo | Intorno all'email il colore **Sfondo della pagina di accesso**, schiarito quanto serve perché il piè di pagina si legga. Il testo ha il colore **Testo** se si legge bene sul bianco, altrimenti un colore scuro predefinito. | [Branding del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio) |
+| Colori di sfondo e del testo | Intorno all'email il colore **Sfondo della pagina di accesso**, schiarito quanto serve perché il piè di pagina si legga. Il testo ha il colore **Testo** se si legge bene sul bianco, altrimenti un colore scuro predefinito. | [Marchio del frantoio](/manuale/amministrazione/impostazioni/#marchio-del-frantoio) |
 
 L'impaginazione aggiunge solo i dati del frantoio: del cliente c'è solo quello che il testo del modello contiene. Se l'impaginazione non riesce, l'email parte lo stesso, con il solo testo. Il nome del frantoio è anche il testo alternativo del logo.
 
@@ -146,7 +146,7 @@ Non scrivere nei modelli dati personali fissi, come il numero di cellulare di un
 
 **Il pannello dell'anteprima mostra "Anteprima non disponibile".** Il programma non è riuscito a preparare l'anteprima: sotto c'è il motivo. Seleziona **Riprova**, nel pannello aperto dalla riga come nell'editor.
 
-**L'email ha il nome del frantoio al posto del logo.** Il frantoio non ha un logo, oppure il logo salvato non si riesce a leggere. Carica il logo in [Branding del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
+**L'email ha il nome del frantoio al posto del logo.** Il frantoio non ha un logo, oppure il logo salvato non si riesce a leggere. Carica il logo in [Marchio del frantoio](/manuale/amministrazione/impostazioni/#marchio-del-frantoio).
 
 **Il piè di pagina dell'email ha solo il nome del frantoio.** Mancano ragione sociale, indirizzo (dello stabilimento o della sede legale) e partita IVA: compilali in [Dati del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt).
 

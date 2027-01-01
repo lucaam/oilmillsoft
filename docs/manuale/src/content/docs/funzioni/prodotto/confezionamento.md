@@ -84,7 +84,8 @@ Nella scheda **Richieste** premi **Apri** sulla riga della richiesta.
 
 - **Modifica i formati**: cambia formati, quantità, botte preferita e note. Il pulsante c'è solo
   finché la richiesta non ha alcun confezionamento, nemmeno stornato. Dopo il salvataggio puoi
-  annullare la modifica con "Ripristina i formati della richiesta n. 12".
+  annullare la modifica con il pulsante **Annulla ultima azione** della barra in alto, che dice
+  "Ripristina i formati della richiesta n. 12".
 - **Annulla la richiesta**: c'è finché la richiesta non ha confezionamenti validi. Scrivi il
   **Motivo** (da 10 a 200 caratteri) e conferma. Annullare non muove olio.
 

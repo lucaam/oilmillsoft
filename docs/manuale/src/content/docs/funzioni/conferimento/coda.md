@@ -26,7 +26,7 @@ pagina iniziale. Dal menu, in **Lavorazione**, apri **Coda**.
 | Far avanzare la coda (**Avanza…**) | sì | sì | sì | sì | — | — |
 | Registrare l'olio e la sua destinazione al completamento | sì | sì | sì | sì | — | — |
 | **Modifica litri** (prima che l'olio si blocchi) | sì | sì | sì | sì | — | — |
-| **Rimuovi dalla coda** | sì | sì | sì | sì | — | — |
+| **Togli dalla coda** | sì | sì | sì | sì | — | — |
 | Scegliere la linea all'avvio o in **Avanza…**, con più linee attive | sì | sì | sì | sì | — | — |
 | Vedere le **Pesate della partita (N)** | sì | sì | sì | — | — | — |
 | Avvisare il cliente via email o SMS, anche **Avvisa i pronti** | sì | sì | sì | — | — | — |
@@ -50,7 +50,7 @@ la scegli con i pulsanti delle corsie, che riportano lo stesso conteggio.
 | **Ritirate** | ritirate negli ultimi due giorni | righe compatte con **ritirata alle** e l'ora; la corsia si apre con **Mostra** | — |
 
 Ogni card ha il numero della partita (**#12**), il numero e il nome del cliente e una sola azione
-principale, quella della corsia. Gli altri passaggi di stato, **Modifica litri**, **Rimuovi dalla
+principale, quella della corsia. Gli altri passaggi di stato, **Modifica litri**, **Togli dalla
 coda** e **Pesate della partita (N)** sono nel menu della card. Le azioni sul cliente hanno
 pulsanti propri, separati dal menu, e le vede il personale d'ufficio: **Addebiti**, **Consegna**,
 **Registra incasso**, gli avvisi via email e SMS e, sulle partite molite, **Correggi olio**. Le card
@@ -76,7 +76,8 @@ Nella pagina compaiono anche:
   tempi non si calcolano. L'ora è il primo avvio stimato tra le partite **In coda**: le partite già
   in molitura non contano. L'avvio stimato di ogni partita è sulla sua card;
 - **In tempo reale**, oppure **Aggiornamento ogni 30 s** se il collegamento in tempo reale non è
-  attivo; **Aggiornato alle** con l'ora.
+  attivo, oppure **Aggiornamenti sospesi** senza rete o con il server non raggiungibile;
+  **Aggiornato alle** con l'ora.
 
 Con la capienza piena la corsia **In coda** mostra una volta sola **Capienza piena N/M** con **Le
 partite in coda possono partire quando finisce una molitura.**, e **Avvia molitura** è disattivato
@@ -303,7 +304,7 @@ Con una sola linea attiva **Avanza…** non chiede la linea e vale quella. Con p
 programma assegna le linee così:
 
 - la molitura che si completa senza una linea prende la linea scelta, e la libera;
-- una partita prenotata va sulla linea dello slot della sua prenotazione, anche se la molitura
+- una partita prenotata va sulla linea della fascia oraria della sua prenotazione, anche se la molitura
   completata libera un'altra linea. Se nel frattempo quella linea è stata disattivata, la partita
   va come una senza prenotazione;
 - la linea liberata dalla molitura completata va alla prima partita avviata senza prenotazione, se
@@ -357,13 +358,17 @@ scegliere.
 
 ## Togliere una partita dalla coda
 
-1. Sulla card in **In coda** apri il menu della card e scegli **Rimuovi dalla coda**.
-2. In **Rimuovi partita** premi **Togli dalla coda**.
+1. Sulla card in **In coda** apri il menu della card e scegli **Togli dalla coda**. Si apre
+   **Togliere la partita n. N dalla coda?**, che dice cosa succede alle pesate: **Le sue N pesate
+   tornano da accodare.**, **La sua pesata torna da accodare.** oppure **La partita non ha pesate:
+   nessuna torna da accodare.** Quando la coda viene dalla copia salvata sul dispositivo dice
+   **Le eventuali pesate tornano da accodare.**
+2. Premi **Togli dalla coda**.
 
 La partita sparisce dalla coda e le sue pesate tornano tra i suggerimenti. Se la partita veniva da
 una prenotazione, la prenotazione torna **Arrivata**. Serve la rete.
 
-La rimozione è rifiutata quando:
+Il programma non toglie la partita dalla coda quando:
 
 - la partita è già in molitura o oltre: rimettila prima in coda;
 - la partita ha olio registrato;
@@ -394,9 +399,9 @@ non ha dato il consenso per questo canale". Testi, consensi ed esiti sono in
 
 - L'ordine della corsia **In coda** è quello di arrivo in coda. Una partita rimessa in coda va in
   fondo. L'annullamento di un passaggio di stato la riporta al posto che aveva.
-- Con la prenotazione online e la regola **Priorità in coda** su **Ordine degli slot**, la
+- Con la prenotazione online e la regola **Priorità in coda** su **Ordine delle fasce orarie**, la
   partita di un cliente prenotato prende il posto della prima partita in coda arrivata dopo l'inizio
-  del suo slot o con uno slot successivo: quella e le seguenti scalano di un posto. Annullando
+  della sua fascia oraria o con una fascia successiva: quella e le seguenti scalano di un posto. Annullando
   l'accodamento, le partite spostate tornano al loro posto. Vedi
   [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
 - Avvio stimato e fine stimata si calcolano dalla durata di una molitura e dalle **Moliture
@@ -413,18 +418,19 @@ Gli stessi tempi compaiono sulla TV e sulla pagina del QR: vedi
 
 ## Annullare l'ultima operazione
 
-Il pulsante **Annulla** annulla l'ultima operazione accettata dal server
-(vedi [Muoversi nel programma](/manuale/per-iniziare/interfaccia/)). Sulla coda:
+Il pulsante **Annulla ultima azione** della barra in alto (sul telefono **Annulla**) annulla
+l'ultima operazione accettata dal server (vedi
+[Muoversi nel programma](/manuale/per-iniziare/interfaccia/#annullare-lultima-azione)). Sulla coda:
 
-| Operazione | Cosa fa **Annulla** |
+| Operazione | Cosa fa il pulsante |
 |---|---|
 | Partita accodata (suggerimento o inserimento manuale) | **Annulla l'inserimento della partita n. N**: la toglie, finché è in coda |
 | Pesate di un suggerimento entrate in una partita già in coda | **Togli dalla partita n. N**: toglie dalla partita solo quelle pesate, finché la partita è in coda e ha altre pesate; la partita resta |
 | Passaggio di stato | **Riporta la partita n. N a «stato»**, finché la partita è ancora nello stato in cui l'hai lasciata |
-| Partita rimossa | **Rimetti in coda la partita n. N**: torna con il suo numero, se è ancora libero, e le pesate ancora libere |
+| Partita tolta dalla coda | **Rimetti in coda la partita n. N**: torna con il suo numero, se è ancora libero, e le pesate ancora libere |
 | **Modifica litri** | **Ripristina l'olio della partita n. N**, se nessuno l'ha cambiato nel frattempo e l'olio non si è bloccato |
 
-Gli inserimenti, le pesate aggiunte, i passaggi di stato e le rimozioni si annullano anche dopo,
+Gli inserimenti, le pesate aggiunte, i passaggi di stato e le partite tolte dalla coda si annullano anche dopo,
 dal [Registro attività](/manuale/funzioni/controllo/registro-attivita/#annullare-un-evento-della-coda).
 
 Un completamento con l'olio registrato non si annulla quando l'olio si blocca al completamento:
@@ -443,7 +449,7 @@ fondo a **In coda** come **#—** con **Numero assegnato alla sincronizzazione**
 viene dalla copia salvata sul dispositivo, **Accoda** non chiede la partita: quando l'operazione
 parte, il server applica l'impostazione **Pesate successive dello stesso cliente**, e le pesate
 possono entrare in una partita del cliente già in coda invece di formarne una nuova. Servono la rete
-**Avanza…**, **Rimuovi dalla coda**, **Pesate della partita (N)** e gli avvisi al cliente. Vedi
+**Avanza…**, **Togli dalla coda**, **Pesate della partita (N)** e gli avvisi al cliente. Vedi
 [Lavorare senza rete](/manuale/per-iniziare/senza-rete/).
 
 ## Regole e controlli
@@ -491,7 +497,7 @@ bloccato, e dopo il ritiro anche, una volta registrato. Vedi
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
 
 **Addebiti chiusi.** Quando gli addebiti di una partita sono chiusi, la partita non torna in coda
-e non si rimuove: un amministratore deve riaprirli prima.
+e non si toglie dalla coda: un amministratore deve riaprirli prima.
 
 **Stato cambiato.** Ogni passaggio dice al server da quale stato parte. Se intanto un altro
 dispositivo ha mosso la partita, il passaggio è rifiutato con **Lo stato della partita è cambiato
@@ -518,20 +524,20 @@ nuova** segui invece [Aggiungere un carico arrivato dopo](#aggiungere-un-carico-
 **Le pesate sono entrate in una partita che c'era già.** Nella finestra di **Accoda** era scelta
 **Aggiungi alla partita n. N**, oppure le pesate sono entrate con l'accodamento automatico e
 l'impostazione **Nella partita dello stesso giorno, da sole** (vedi
-[Regole e controlli](#regole-e-controlli)). Se le volevi separate, premi subito **Annulla**
-(**Togli dalla partita n. N**), poi premi di nuovo **Accoda** sul suggerimento e scegli **Crea una
+[Regole e controlli](#regole-e-controlli)). Se le volevi separate, premi subito **Annulla ultima
+azione** (**Togli dalla partita n. N**), poi premi di nuovo **Accoda** sul suggerimento e scegli **Crea una
 partita nuova**.
 
-**«La partita è già in molitura: le pesate aggiunte restano.»** Hai premuto **Annulla** dopo
-l'avvio della molitura. Le pesate restano nella partita.
+**«La partita è già in molitura: le pesate aggiunte restano.»** Hai premuto **Annulla ultima
+azione** dopo l'avvio della molitura. Le pesate restano nella partita.
 
 **«La partita resterebbe senza pesate: toglila dalla coda invece di annullare l'aggiunta.»** Nel
 frattempo sono uscite dalla partita le altre pesate, e restano solo quelle aggiunte. Se la partita
-non serve, toglila con **Rimuovi dalla coda** (vedi
+non serve, toglila con **Togli dalla coda** (vedi
 [Togliere una partita dalla coda](#togliere-una-partita-dalla-coda)).
 
-**«La partita ha addebiti registrati…» alla rimozione.** Elimina prima le righe degli addebiti
-(con gli addebiti aperti), poi rimuovi la partita.
+**«La partita ha addebiti registrati…» quando la togli dalla coda.** Elimina prima le righe degli
+addebiti (con gli addebiti aperti), poi togli la partita dalla coda.
 
 **Una partita non è più sulla bacheca.** È stata ritirata più di due giorni fa: è
 nell'**Archivio**. Le partite pronte restano sulla bacheca finché non le segni ritirate.

@@ -129,7 +129,7 @@ La scheda **Partite conto proprio** mostra due elenchi:
 1. In **Assunzioni non in partita** seleziona le assunzioni da molire insieme.
 2. Premi **Crea partita conto proprio**.
 
-Il programma crea la partita in coda, senza cliente, e risponde "Partita n. … creata (…)", con i kg di olive. Per tornare indietro usa **Annulla** subito dopo, come per una partita messa in coda: l'azione da annullare è "Annulla l'inserimento della partita n. …" (vedi [Interfaccia](/manuale/per-iniziare/interfaccia/)).
+Il programma crea la partita in coda, senza cliente, e risponde "Partita n. … creata (…)", con i kg di olive. Per tornare indietro usa **Annulla ultima azione**, nella barra in alto, subito dopo, come per una partita messa in coda: l'azione da annullare è "Annulla l'inserimento della partita n. …" (vedi [Interfaccia](/manuale/per-iniziare/interfaccia/)).
 
 ### Aggiungere olive a una partita in coda
 

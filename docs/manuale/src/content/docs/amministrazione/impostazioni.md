@@ -26,20 +26,20 @@ L'ufficio non vede le sezioni del frantoio, e il server rifiuta le sue modifiche
 
 ## Come salvare
 
-Ogni riquadro ha il suo pulsante: **Salva branding** per nome, logo e colori, **Salva** per le pesate, **Salva impostazioni operative** per molitura, prezzi, coda e vista pubblica, poi i pulsanti dei dati del frantoio. Un riquadro salva solo i propri campi.
+Ogni riquadro ha il suo pulsante: **Salva il marchio** per nome, logo e colori, **Salva** per le pesate, **Salva impostazioni operative** per molitura, prezzi, coda e vista pubblica, poi i pulsanti dei dati del frantoio. Un riquadro salva solo i propri campi.
 
-Il pulsante resta disattivato finché i valori non sono stati caricati dal server: così un caricamento non riuscito non sovrascrive i valori salvati con quelli vuoti. Il riquadro **Branding del frantoio** mostra un caricamento finché non ha letto i valori, e non compare se la lettura non riesce. Dopo il salvataggio l'ultima azione si può annullare con **Ripristina le impostazioni delle pesate** o **Ripristina le impostazioni operative**, che rimettono i valori letti prima della modifica.
+Il pulsante resta disattivato finché i valori non sono stati caricati dal server: così un caricamento non riuscito non sovrascrive i valori salvati con quelli vuoti. Il riquadro **Marchio del frantoio** mostra un caricamento finché non ha letto i valori, e non compare se la lettura non riesce. Dopo il salvataggio l'ultima azione si può annullare con il pulsante **Annulla ultima azione** della barra in alto, che dice **Ripristina le impostazioni delle pesate** o **Ripristina le impostazioni operative** e rimette i valori letti prima della modifica.
 
 Un campo numerico lasciato vuoto viene rifiutato: non diventa 0. Se il server rifiuta un valore delle impostazioni operative, il motivo compare sotto il campo e in testa al riquadro compare "Alcuni valori non sono validi: correggi i campi segnati.". Finché non lo correggi, nessun campo del riquadro viene salvato.
 
-## Branding del frantoio
+## Marchio del frantoio
 
-Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; i colori sono accenti dell'interfaccia. Nome, logo e colori danno anche l'aspetto alle email ai clienti (vedi [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/#email-con-il-marchio-del-frantoio)). È la stessa sezione della scheda **Branding** del superuser, descritta campo per campo in [Configurazione](/manuale/amministrazione/configurazione/#branding).
+Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; i colori sono accenti dell'interfaccia. Nome, logo e colori danno anche l'aspetto alle email ai clienti (vedi [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/#email-con-il-marchio-del-frantoio)). È la stessa sezione della scheda **Marchio** del superuser, descritta campo per campo in [Configurazione](/manuale/amministrazione/configurazione/#marchio).
 
 1. Scrivi il **Nome del frantoio**.
 2. In **Logo del frantoio** scegli un'immagine PNG, JPEG, WebP o GIF, al massimo 2 MB e 4096 pixel per lato. Per togliere il logo attuale premi **Rimuovi logo**.
-3. In **Colori** scrivi, se vuoi, i colori del frantoio nel formato `#rrggbb`: sono accenti, le superfici restano neutre (vedi [Configurazione](/manuale/amministrazione/configurazione/#branding)). Un campo vuoto tiene il colore predefinito. Controlla l'**Anteprima**.
-4. Premi **Salva branding**. Compare "Branding del frantoio aggiornato." e la barra si aggiorna subito.
+3. In **Colori** scrivi, se vuoi, i colori del frantoio nel formato `#rrggbb`: sono accenti, le superfici restano neutre (vedi [Configurazione](/manuale/amministrazione/configurazione/#marchio)). Un campo vuoto tiene il colore predefinito. Controlla l'**Anteprima**.
+4. Premi **Salva il marchio**. Compare "Marchio del frantoio aggiornato." e la barra si aggiorna subito.
 
 ## Pesate e tara
 
@@ -186,7 +186,7 @@ Il link **Apri la serie dei soci** porta qui (`/settings#einvoice-member-series`
 
 ## Regole e controlli
 
-- Ogni salvataggio del branding, delle impostazioni operative e dei dati del frantoio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
+- Ogni salvataggio del marchio, delle impostazioni operative e dei dati del frantoio scrive nel [Registro attività](/manuale/funzioni/controllo/registro-attivita/) l'evento delle impostazioni modificate con i soli nomi dei campi cambiati, mai i valori.
 - Il salvataggio di **Pesate e tara** scrive un evento con i campi cambiati e i valori prima e dopo. Nel registro compare come **Impostazioni delle pesate modificate**, senza i valori.
 - La numerazione da un altro programma scrive eventi propri: **Progressivo d'invio allo SdI impostato** e **Punto di partenza della numerazione impostato**, anche per i DDT.
 - L'attivazione e la disattivazione della serie dei soci scrivono **Serie delle fatture dei soci attivata o disattivata**, con il motivo. Come gli altri eventi della cooperativa, lo vedono solo gli amministratori.
@@ -197,7 +197,7 @@ Il link **Apri la serie dei soci** porta qui (`/settings#einvoice-member-series`
 
 **Il pulsante di salvataggio è disattivato.** I valori non sono stati caricati: c'è un errore in cima al riquadro. Ricarica la pagina. Nei due riquadri dei dati del frantoio il pulsante resta disattivato anche finché non cambi un campo.
 
-**Il riquadro Branding del frantoio non c'è, e in cima alle impostazioni operative c'è un errore, per esempio "Impossibile caricare le impostazioni operative.".** Il programma non è riuscito a leggere le impostazioni del frantoio, e senza quelle non mostra il branding e non salva le impostazioni operative. Premi **Riprova** sotto l'errore.
+**Il riquadro Marchio del frantoio non c'è, e in cima alle impostazioni operative c'è un errore, per esempio "Impossibile caricare le impostazioni operative.".** Il programma non è riuscito a leggere le impostazioni del frantoio, e senza quelle non mostra il marchio e non salva le impostazioni operative. Premi **Riprova** sotto l'errore.
 
 **Una partita non parte e compare "Capacità di molitura raggiunta".** Ci sono già tante partite **In molitura** quante **Moliture contemporanee**. Completa una molitura o alza il valore.
 

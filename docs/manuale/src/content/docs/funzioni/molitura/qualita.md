@@ -50,7 +50,7 @@ Le letture di una sonda di temperatura arrivano dal dispositivo, con la sua chia
 | **Laboratori e panel** | Laboratori con l'accreditamento e panel di assaggio con il riconoscimento. |
 | **Linee** | Le linee di lavorazione e il loro sistema di estrazione. |
 
-Niente si annulla con il pulsante **Annulla** della barra in alto: un campione, un'analisi o una lettura sbagliati si
+Niente si annulla con il pulsante **Annulla ultima azione** della barra in alto: un campione, un'analisi o una lettura sbagliati si
 stornano con un motivo e restano nello storico come **Stornato**.
 
 ## Botti: categoria, scadenze e cartello
@@ -315,8 +315,8 @@ quella linea al completamento. Con l'aggiornamento del programma prendono la lin
 già registrate senza linea, se il frantoio ha sempre avuto una sola linea. Con più linee
 attive il personale d'ufficio e il **Tablet** scelgono la linea all'avvio (**Su quale linea va la
 partita n. …?**, vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura));
-una partita prenotata prende la linea dello slot, se è ancora attiva. Con **Avanza…** una partita
-prenotata resta sulla linea dello slot, se è ancora attiva; la prima delle altre va sulla linea
+una partita prenotata prende la linea della fascia oraria, se è ancora attiva. Con **Avanza…** una partita
+prenotata resta sulla linea della fascia oraria, se è ancora attiva; la prima delle altre va sulla linea
 della molitura completata, se è ancora libera; le successive sulla **Linea** scelta (vedi [Far avanzare la coda](/manuale/funzioni/conferimento/coda/#la-linea-delle-partite-avviate)).
 Una molitura avviata con **Non indicata** non ha una linea. Con **Avanza…** e **Non indicata:
 nessuna linea registrata** restano senza linea la molitura completata che non ne aveva una e le

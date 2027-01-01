@@ -114,7 +114,7 @@ L'eliminazione non si annulla. Un account collegato ad altri dati che non si pos
 
 ## Annullare l'ultima azione
 
-Creazione, cambio di ruolo, disattivazione e riattivazione si possono annullare con il pulsante di annullamento dell'ultima azione, per esempio "Riporta ufficio.prova al ruolo Ufficio". L'annullamento di una creazione elimina l'account appena creato. Eliminazione e nuova password non si annullano.
+Creazione, cambio di ruolo, disattivazione e riattivazione si possono annullare con il pulsante **Annulla ultima azione** della barra in alto, per esempio "Riporta ufficio.prova al ruolo Ufficio". L'annullamento di una creazione elimina l'account appena creato. Eliminazione e nuova password non si annullano.
 
 ## Accesso con SSO
 

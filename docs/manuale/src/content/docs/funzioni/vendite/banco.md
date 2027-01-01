@@ -28,7 +28,7 @@ usa l'adattatore manuale: tu riporti a mano matricola, numero, data e importo de
 | Azione | Superuser | Amministratore | Ufficio | Tablet, Mulettista, Visualizzatore |
 |---|---|---|---|---|
 | Aprire la pagina, vedere vendite, chiusure, S0 e quarantena | sì | sì | sì | no |
-| Prenotare e confermare una vendita, scartare una bozza | sì | sì | sì | no |
+| Creare la bozza e confermare una vendita, scartare una bozza | sì | sì | sì | no |
 | Registrare il documento commerciale emesso dopo la vendita | sì | sì | sì | no |
 | Preparare la fattura di una vendita | sì | sì | sì | no |
 | Registrare la chiusura giornaliera (Z) | sì | sì | sì | no |
@@ -72,7 +72,7 @@ La vendita ha due fasi: la bozza impegna la merce, il documento del registratore
    socio. Il pagamento torna tutto in contanti.
 5. Indica il pagamento: **Tutto in contanti**, **Tutto con il POS**, oppure dividi l'importo tra
    **Contanti**, **Elettronico (POS)** e **Non riscosso**. Le tre parti devono fare il totale.
-6. Premi **Prenota la giacenza**. Il programma crea la bozza e impegna le confezioni per 2 ore.
+6. Premi **Crea la bozza di vendita**. Il programma crea la bozza e impegna le confezioni per 2 ore.
 7. Sul registratore emetti il documento commerciale dell'importo della bozza, con lo stesso
    pagamento (contanti o carta sul POS collegato al registratore).
 8. Copia dal documento stampato **Matricola RT**, **Numero del documento** (come stampato,
@@ -96,7 +96,7 @@ registrato e il numero successivo. Confrontali sempre con lo scontrino prima di 
 
 Se il programma chiede una conferma (per esempio i contanti di un cliente che nei giorni vicini
 raggiungono la soglia, o un sottoprodotto non verificato), leggi gli avvisi in **Da confermare
-prima di prenotare**, scrivi la **Nota** se è richiesta e premi **Confermo e prenoto**.
+prima di creare la bozza**, scrivi la **Nota** se è richiesta e premi **Confermo e creo la bozza**.
 
 ### Scartare una bozza
 
@@ -240,9 +240,12 @@ totali vanno copiati nel programma, che li confronta con i documenti registrati.
    pagamento, sotto compare il loro importo: "… da documenti senza ripartizione: nella chiusura
    possono stare in contanti, elettronico o non riscosso.".
 4. In **Chiusura giornaliera (Z)** inserisci **Matricola RT**, **Numero della chiusura** (quattro
-   cifre), **Totale**, **Contanti**, **Elettronico** e **Non riscosso**, come stampati. Contanti,
+   cifre, come stampato), **Totale**, **Contanti**, **Elettronico** e **Non riscosso**, come stampati. Contanti,
    elettronico e non riscosso devono fare il totale.
 5. Premi **Registra la chiusura**.
+
+Se il giorno del banco non si legge compare l'errore, per esempio **Impossibile caricare la
+chiusura**, con **Riprova**.
 
 In **Chiusure del giorno** la colonna **Confronto con i documenti** mostra **Coincide** oppure
 **Differenza** con l'importo. Sotto, se il registratore ha documenti senza la divisione del
@@ -348,7 +351,7 @@ vendite già confermate. I sottoprodotti non vanno nella S0.
   senza aliquota la vendita è rifiutata. Vale il **Prezzo socio** se la vendita ha un cliente socio,
   il **Prezzo non socio** per gli altri clienti e per la vendita anonima. La scheda **Vendita** mostra
   e somma gli stessi prezzi con cui il programma calcola la bozza: finché non li ha riletti per il
-  cliente scelto, **Prenota la giacenza** resta disattivato.
+  cliente scelto, **Crea la bozza di vendita** resta disattivato.
 - Un sottoprodotto classificato come rifiuto non si vende; uno non verificato (art. 184-bis D.Lgs.
   152/2006) segue la regola dei sottoprodotti: blocco, conferma o avviso.
 - Due cassieri che vendono l'ultima confezione nello stesso momento: uno solo riesce, l'altro riceve
@@ -403,7 +406,7 @@ dati personali in note e motivi.
 
 ### Senza rete
 
-Prenotare, confermare, annullare, rendere e registrare la chiusura richiedono la connessione al
+Creare la bozza, confermare, annullare, rendere e registrare la chiusura richiedono la connessione al
 server: senza rete i pulsanti non sono disponibili (vedi
 [Lavorare senza rete](/manuale/per-iniziare/senza-rete/)).
 
@@ -455,8 +458,8 @@ vendita. Premi **Annulla** sulla riga della vendita. Per un reso il messaggio è
 vendita al banco n. …: registra il reso dal Banco, che registra anche il documento di reso.": premi
 **Reso** sulla riga.
 
-**«Il lotto … è olio lampante: non si vende, non si regala e non va al punto vendita.» alla conferma.** Dopo la prenotazione
-la classificazione della botte ha reso lampante l'olio del lotto. Scarta la bozza con **Scarta la
+**«Il lotto … è olio lampante: non si vende, non si regala e non va al punto vendita.» alla conferma.** Dopo la creazione
+della bozza la classificazione della botte ha reso lampante l'olio del lotto. Scarta la bozza con **Scarta la
 bozza** e prepara una nuova vendita senza quel lotto. Con «Il lotto … è in attesa di
 classificazione: non si vende, non si regala e non va al punto vendita.» la classificazione del lotto è stata
 stornata: fai lo stesso.

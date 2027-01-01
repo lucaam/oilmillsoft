@@ -328,12 +328,12 @@ La prenotazione online è spenta per impostazione predefinita. Funzione: [Prenot
 | **Conferma** | **Codice al contatto** | Con il codice serve un canale SMS o email attivo; senza, conferma l'ufficio. Oppure **Ufficio** o **Automatica**. |
 | **Quota della capienza offerta alle prenotazioni** | 0,80 | Il resto resta a chi arriva senza prenotare. |
 | **Finestra prenotabile (giorni)** | 14 | |
-| **Preavviso minimo (ore)** | 12 | Quante ore prima dello slot si chiude la prenotazione online. |
+| **Preavviso minimo (ore)** | 12 | Quante ore prima della fascia oraria si chiude la prenotazione online. |
 | **Annullamento dal link fino a (ore prima)** | 6 | Dopo, il cliente annulla solo contattando il frantoio. |
 | **Assenze dopo cui conferma l'ufficio** | 2 | Contate nella campagna con lo stesso contatto. |
-| **Priorità in coda** | **Ordine di arrivo** | Oppure **Ordine degli slot**: la partita prenotata passa davanti a chi è arrivato dopo l'inizio del suo slot. |
+| **Priorità in coda** | **Ordine di arrivo** | Oppure **Ordine delle fasce orarie**: la partita prenotata passa davanti a chi è arrivato dopo l'inizio della sua fascia. |
 | **Sovraprenotazione ammessa** | 1,00 | Mai oltre la capienza; l'ufficio la supera solo con un motivo. |
-| **Conservazione (giorni dopo lo slot)** | 90 | Dopo, le prenotazioni non diventate partita perdono nome e contatto; restano stato e kg. |
+| **Conservazione (giorni dopo la fascia oraria)** | 90 | Dopo, le prenotazioni non diventate partita perdono nome e contatto; restano stato e kg. |
 
 ## Etichette
 

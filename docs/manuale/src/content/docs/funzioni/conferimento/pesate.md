@@ -59,7 +59,9 @@ altro dispositivo ne cambia una e comunque ogni 30 secondi. **Aggiorna** lo rica
   movimento** (**Entrata**, **Uscita**).
 - Colonne: **Cliente** con il numero della pesata (**Pesata #N**), **Data / ora**, **Netto (kg)**,
   **Tara (kg)**, **Fonte**, **Prezzo/kg** con l'importo, **Stato**. Con **Colonne** mostri anche
-  **Lordo (kg)**, **Numero di cassoni** e **Tipo di movimento**.
+  **Lordo (kg)**, **Numero di cassoni** e **Tipo di movimento**. In modalità touch, su uno schermo
+  largo meno di 1440 px, anche **Tara (kg)** e **Fonte** partono nascoste, perché le azioni della
+  riga non coprano lo **Stato**: le mostri con **Colonne**.
 
 Con il nome del cliente il personale d'ufficio vede gli avvisi del cliente che contano adesso:
 il credito da incassare e il fascicolo aziendale, per esempio **Fascicolo richiesto** (vedi
@@ -115,7 +117,7 @@ diversa, correzione di una pesata eliminata.
 
 1. Premi **Nuova pesata**. Si apre **Nuova pesata manuale**.
 2. In **Cliente** cerca il cliente per numero o nome. Il cliente è obbligatorio.
-3. Scrivi il **Peso lordo** in kg, fino a tre decimali.
+3. Scrivi il **Peso lordo** in kg. La nota sotto il campo ricorda il limite: **Al massimo 3 decimali.**
 4. Controlla **Data e ora**: è il momento della pesata, proposto adesso. Cambialo se registri una
    pesata fatta prima.
 5. In **Calcolo della tara** scegli come si calcola la tara:
@@ -129,6 +131,10 @@ diversa, correzione di una pesata eliminata.
    usare come filtro dell'elenco, ma il programma tratta la pesata come le altre: entra in partita
    e nei kg allo stesso modo.
 8. Premi **Registra pesata**. Compare **Pesata N registrata** con il numero assegnato.
+
+Se un campo manca o è sbagliato, la pesata non parte: ogni campo con un problema lo dice sotto di
+sé, per esempio **Il cliente è obbligatorio.** o **Il peso lordo ha troppi decimali: al massimo 3.**,
+e il cursore va sul primo. Correggi i campi e premi di nuovo **Registra pesata**.
 
 Subito dopo, se il tuo ruolo può farlo, si apre la scheda **Provenienza della pesata** e poi la
 proposta di stampare la ricevuta: vedi
@@ -254,7 +260,7 @@ Alla validazione:
   alla partita n. …**. Dopo **Valida selezionate** compare un solo messaggio con i numeri delle
   partite: **Partite in coda: n. …**, oppure **Partita in coda: n. …** se la partita è una sola.
   Al personale d'ufficio il messaggio dice anche **Ogni inserimento in coda si annulla dal Registro
-  attività.**: dopo **Valida selezionate** il pulsante **Annulla** della barra in alto non toglie
+  attività.**: dopo **Valida selezionate** il pulsante **Annulla ultima azione** della barra in alto non toglie
   le pesate dalla coda (vedi [Annullare un evento della
   coda](/manuale/funzioni/controllo/registro-attivita/#annullare-un-evento-della-coda));
 - per un socio della cooperativa, o per una pesata segnata conto proprio nel riquadro **Conto
@@ -388,8 +394,8 @@ premendo **Salva prezzo**.
 
 Il pulsante c'è solo per un prezzo **Scritto a mano**, finché non cambi il prezzo nel campo, e
 solo con la rete. Non c'è per le olive del frantoio (conto proprio), che non pagano la molitura.
-Subito dopo puoi tornare al prezzo scritto a mano con **Annulla** (**Rimetti alla pesata … il
-prezzo scritto a mano …**).
+Subito dopo puoi tornare al prezzo scritto a mano con **Annulla ultima azione**, nella barra in
+alto (**Rimetti alla pesata … il prezzo scritto a mano …**).
 
 ## Eliminare una pesata
 
@@ -409,11 +415,11 @@ buco nella numerazione delle ricevute della campagna.
 
 ## Annullare l'ultima operazione
 
-Il pulsante **Annulla** annulla l'ultima operazione che il server ha
-accettato. Come funziona in generale è spiegato in
-[Muoversi nel programma](/manuale/per-iniziare/interfaccia/). Sulle pesate:
+Il pulsante **Annulla ultima azione** della barra in alto (sul telefono **Annulla**) annulla
+l'ultima operazione che il server ha accettato. Come funziona in generale è spiegato in
+[Muoversi nel programma](/manuale/per-iniziare/interfaccia/#annullare-lultima-azione). Sulle pesate:
 
-| Operazione | Cosa fa **Annulla** | Chi lo vede |
+| Operazione | Cosa fa il pulsante | Chi lo vede |
 |---|---|---|
 | Pesata manuale registrata | **Elimina la pesata N** | personale d'ufficio |
 | Pesata validata | **Annulla la validazione della pesata N** (entro i 15 minuti per l'**Ufficio**) | personale d'ufficio |
@@ -606,7 +612,7 @@ Una correzione dei dati dopo la molitura passa dall'amministratore.
 **La pesata è entrata in una partita che c'era già.** Nella finestra era scelta **Aggiungi alla
 partita n. N**, oppure la pesata è entrata in coda con l'accodamento automatico e l'impostazione
 **Nella partita dello stesso giorno, da sole** (vedi [Regole e controlli](#regole-e-controlli)). Se
-la volevi in una partita a sé, premi **Annulla** (**Togli dalla partita n. N**), poi rimettila in coda
+la volevi in una partita a sé, premi **Annulla ultima azione** (**Togli dalla partita n. N**), poi rimettila in coda
 con **Inserisci in coda** e **Crea una partita nuova**. Il **Mulettista** non ha l'annullamento:
 chiede all'ufficio.
 
@@ -623,8 +629,8 @@ apre invece la finestra del conflitto (vedi
 [Risolvere un conflitto](/manuale/per-iniziare/senza-rete/#risolvere-un-conflitto)). La pesata resta
 fuori dalla coda: premi di nuovo **Inserisci in coda** e scegli **Crea una partita nuova**.
 
-**«La partita è già in molitura: le pesate aggiunte restano.»** Hai premuto **Annulla** dopo che la
-partita è entrata in molitura. La pesata resta nella partita.
+**«La partita è già in molitura: le pesate aggiunte restano.»** Hai premuto **Annulla ultima
+azione** dopo che la partita è entrata in molitura. La pesata resta nella partita.
 
 **«Le pesate aggiunte non sono più nella partita: non c'è niente da annullare.»** Nel frattempo la
 pesata è uscita dalla partita, per esempio con **Annulla validazione**. Controlla la partita nella

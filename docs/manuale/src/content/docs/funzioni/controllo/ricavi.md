@@ -33,7 +33,8 @@ incassi del giorno sono in **Crediti aperti**, riquadro **Incassi di oggi** (ved
 2. Premi **Oggi**, **Ieri** o **Settimana** (gli ultimi 7 giorni, oggi compreso), oppure scrivi la
    data iniziale e la data finale nei due campi delle date.
 
-La pagina riporta "Ricavi stimati — " con il giorno o il periodo, quanti clienti e quanti kg. Il
+La pagina riporta "Ricavi stimati — " con il giorno o il periodo e l'ora della lettura
+("aggiornati alle …"). Il
 periodo resta nell'indirizzo della pagina: puoi salvarlo tra i preferiti del browser. Un periodo con
 la data iniziale dopo quella finale, o più lungo di 366 giorni, non si carica: la pagina dice **La
 data iniziale deve precedere la finale, per al massimo 366 giorni.**
@@ -55,7 +56,8 @@ nel periodo hanno prezzi al kg diversi. Per restringere usa **Cerca clienti** e 
 **Senza prezzo/kg** e **Con pesate**.
 
 Con **Raggruppa pesate** acceso, ogni cliente mostra il dettaglio, che chiudi con **Nascondi
-dettagli**; spento, lo apri con **Dettagli**. Il dettaglio ha:
+dettagli**; spento, lo apri con **Dettagli**. Sul telefono, e in modalità touch sugli schermi sotto
+i 992 px, il dettaglio parte sempre chiuso: aprilo con **Dettagli**. Il dettaglio ha:
 
 - le pesate, una per riga: **Ora pesata** se il periodo è di un giorno, **Data e ora** se è più
   lungo, poi **Netto**, **Prezzo/kg** e **Importo**;

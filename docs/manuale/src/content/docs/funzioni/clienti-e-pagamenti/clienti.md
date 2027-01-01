@@ -92,8 +92,9 @@ personali.
    [Regole e controlli](#regole-e-controlli).
 10. Premi **Salva cliente**. Compare il messaggio "Cliente creato" con il numero assegnato.
 
-**Annulla** (l'annullamento dell'ultima azione, vedi [Interfaccia](/manuale/per-iniziare/interfaccia/))
-elimina il cliente appena creato, finché nessuno lo ha usato.
+Il pulsante **Annulla ultima azione** della barra in alto (vedi
+[Annullare l'ultima azione](/manuale/per-iniziare/interfaccia/#annullare-lultima-azione)) elimina il
+cliente appena creato, finché nessuno lo ha usato.
 
 :::caution
 Il numero automatico riparte dal più alto tra i numeri già usati, letto dalla prima sequenza di
@@ -128,7 +129,8 @@ cliente** si apre con quel nome in **Cognome / Ragione sociale**.
 Il programma invia solo i campi che hai cambiato. Se nel frattempo un altro ufficio ha cambiato lo
 stesso cliente, un campo toccato solo da te passa da solo; uno cambiato da entrambi apre la
 finestra del conflitto (vedi [Clienti modificati senza rete](#clienti-creati-o-modificati-senza-rete)).
-**Annulla** rimette i valori di prima, solo se nessuno ha cambiato il cliente dopo di te.
+**Annulla ultima azione**, nella barra in alto, rimette i valori di prima, solo se nessuno ha
+cambiato il cliente dopo di te.
 
 ### Le schede della scheda cliente
 
@@ -266,7 +268,9 @@ Sulla riga del cliente compare lo stato dell'invio:
 
 ## Eliminare un cliente
 
-1. Premi **Elimina** sulla riga, oppure seleziona più righe e premi **Elimina selezionati**.
+1. Premi **Elimina** (l'icona del cestino) sulla riga, oppure seleziona più righe e premi **Elimina
+   selezionati**. In modalità touch e sul telefono **Elimina** sta nel menu della riga (**Altre
+   azioni**, il pulsante ⋯).
 2. Conferma.
 
 L'eliminazione non si annulla e funziona solo con la rete. Un cliente con pesate, partite o altri
@@ -316,13 +320,17 @@ in **Doppione da unire** la scheda giusta.
 
 ## Regole e controlli
 
-Al salvataggio il programma rifiuta il modulo, con il motivo sotto il campo, quando:
+Al salvataggio il programma rifiuta il modulo, con il motivo sotto il campo, e porta il cursore sul
+primo campo in errore, anche quando a rifiutare è il server. Il modulo è rifiutato quando:
+
+- il **Numero cliente** scritto a mano è già di un altro cliente: "Numero cliente già usato da un
+  altro cliente: scegline un altro.";
 
 - manca **Cognome / Ragione sociale**, oppure manca **Nome** e non c'è una partita IVA;
 - mancano sia il codice fiscale sia la partita IVA;
 - per l'Italia il codice fiscale non ha 16 caratteri (persona) o 11 cifre (società o ente), o la
   partita IVA non ha 11 cifre. Per un paese estero l'identificativo fiscale arriva a 20 caratteri e
-  la partita IVA estera va scritta con il prefisso del paese (per esempio `DE123456789`);
+  la partita IVA estera va scritta con il prefisso del paese;
 - mancano sia il telefono sia il cellulare, o un numero non ha da 8 a 15 cifre;
 - l'email non ha un formato valido;
 - la data di nascita è nel futuro o prima del 1900;

@@ -41,7 +41,7 @@ predefinita solo gli amministratori, oppure anche l'ufficio. Chi chiede una corr
 | Dato | Come si ottiene |
 |---|---|
 | Inizio | L'ora in cui la partita entra **In molitura**. |
-| Linea | Quella scelta all'avvio o, per una partita prenotata, quella dello slot della prenotazione, se è ancora attiva. Con una sola linea attiva il programma usa quella. Vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura). |
+| Linea | Quella scelta all'avvio o, per una partita prenotata, quella della fascia oraria della prenotazione, se è ancora attiva. Con una sola linea attiva il programma usa quella. Vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura). |
 | Fine | L'ora del completamento. Non può precedere l'inizio. |
 | Olio in kg e in litri | Scrivi la quantità in una unità; l'altra la calcola il programma con la densità. |
 | Unità misurata | Quella in cui hai scritto la quantità: **L** o **kg**. |
@@ -143,7 +143,7 @@ Sulle card di **Pronte** il badge **T0A** o **T0B · S1** indica la destinazione
 Il cambio vale solo per una partita ancora **Pronte**, senza consegna e senza correzioni dell'olio in
 attesa. Da **Restituzione immediata** a **In deposito** l'olio entra nella botte; al contrario il carico
 viene stornato con il motivo «Destinazione cambiata»; un cambio di botte storna e ricarica. Dopo il
-salvataggio puoi tornare alla destinazione di prima con il pulsante **Annulla** della barra in alto,
+salvataggio puoi tornare alla destinazione di prima con il pulsante **Annulla ultima azione** della barra in alto,
 che dice **Riporta la destinazione della partita n. … a …**. Serve la rete.
 
 ## Modificare la quantità prima del blocco
@@ -156,7 +156,7 @@ Finché l'olio non è bloccato puoi modificarlo dalla coda:
 Con **In deposito** la botte segue la nuova quantità: il programma registra la differenza come
 **Correzione dell'olio**. Se la resa è fuori dalle rese previste compare **Olio della partita n. N
 salvato, con avvisi**, con lo stesso testo del completamento. Dopo il salvataggio puoi tornare al
-valore di prima con **Annulla** (**Ripristina l'olio della partita n. N**), se nessuno ha cambiato l'olio nel frattempo e l'olio non si è bloccato. Con il blocco
+valore di prima con **Annulla ultima azione**, nella barra in alto (**Ripristina l'olio della partita n. N**), se nessuno ha cambiato l'olio nel frattempo e l'olio non si è bloccato. Con il blocco
 **Al completamento della molitura** (il valore predefinito) la prima misura su una partita in **Pronte**
 blocca subito l'olio: l'annullamento viene rifiutato e il valore si cambia solo con **Correggi
 olio**.

@@ -77,7 +77,7 @@ voce, ogni controllo non superato ha il suo nome, il messaggio del programma e i
    coda." e premi **Apri la coda**. Sulla card della partita un secondo utente conferma o respinge la
    correzione, oppure chi l'ha chiesta la annulla (vedi
    [Molitura](/manuale/funzioni/molitura/molitura/#confermare-o-respingere-una-correzione)).
-2. Per gli altri controlli premi **Apri** sulla riga: si apre il dettaglio della riga. Correggila
+2. Per gli altri controlli premi **Apri** sulla riga: si apre il pannello della riga. Correggila
    come dice il controllo (vedi [Controlli del registro](/manuale/funzioni/sian/controlli/)).
 3. Conferma di nuovo le righe tornate in bozza nella scheda **Da rivedere**.
 4. Nella scheda **Confermate** seleziona le righe e premi di nuovo **Genera file**.
@@ -218,8 +218,9 @@ Dalla pagina del registro, con **Registra a mano** e **Su un fatto del gestional
 registra dalla riga del registro, che la indica già. Qui la chiave del fatto, per esempio
 batch:12:T0A.". Quando puoi, parti dalla riga del fatto. Altrimenti copia la chiave dalla riga:
 
-1. Apri una riga del fatto nel registro. Sotto la **Sorgente** c'è la **Chiave della sorgente**,
-   per esempio batch:12:T0A.
+1. Apri una riga del fatto nel registro e apri il **Dettaglio della riga**, se è chiuso. In fondo
+   c'è la **Chiave della sorgente**, per esempio batch:12:T0A. La vede solo chi può confermare il
+   registro.
 2. Premi **Copia** accanto alla chiave. Il pulsante diventa **Copiata**.
 3. Chiudi la riga e premi **Registra a mano** nella pagina del registro.
 4. In **Che cosa è stato registrato sul portale** scegli **Su un fatto del gestionale**.
