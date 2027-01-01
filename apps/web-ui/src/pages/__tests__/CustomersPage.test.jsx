@@ -760,6 +760,25 @@ describe('deleting', () => {
     await deleteFromMenu(await screen.findByTestId('customer-row-C0007'))
   })
 
+  it('offline says in the ⋯ menu why the delete cannot run, and says nothing online', async () => {
+    window.innerWidth = 412
+    renderUi(<ConnectivityProvider user={OFFICE}><CustomersPage user={OFFICE} /></ConnectivityProvider>)
+    const row = await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(within(row).getByTestId('data-table-row-menu'))
+    expect(screen.getByTestId('customer-delete')).toHaveTextContent(/^Elimina$/)
+    expect(screen.queryByTestId('customer-delete-reason')).toBeNull()
+    fireEvent.click(within(row).getByTestId('data-table-row-menu'))
+    await waitFor(() => expect(screen.queryByTestId('customer-delete')).toBeNull())
+
+    act(() => resetNetworkForTests({ browserOnline: false }))
+    fireEvent.click(within(row).getByTestId('data-table-row-menu'))
+    const item = await screen.findByTestId('customer-delete')
+    expect(item).toBeDisabled()
+    expect(item).toHaveAccessibleName('Elimina')
+    expect(item).toHaveAccessibleDescription('Non disponibile offline')
+    expect(screen.getByTestId('customer-delete-reason')).toHaveTextContent('Non disponibile offline')
+  })
+
   it('on a tablet in touch mode keeps the delete of a row in its ⋯ menu', async () => {
     window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'on')
     try {

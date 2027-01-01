@@ -12,3 +12,11 @@
   border-radius: 3px;
   background-color: var(--mantine-primary-color-filled);
 }
+
+/* The asterisk of a required checkbox, as Mantine draws a required field's: in the scheme's error
+   colour, silent for a screen reader (the input says it is required). */
+.required::after {
+  content: '\00a0*';
+  content: '\00a0*' / '';
+  color: var(--input-asterisk-color, var(--mantine-color-error));
+}

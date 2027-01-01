@@ -26,13 +26,16 @@ const safely = (check, row, fallback) => {
 }
 
 // The actions of a row with every per-row value read. `available` false: left out;
-// `enabled` false: shown disabled.
+// `enabled` false: shown disabled, saying why with `disabledReason` (a string or a function of the
+// row; the description says what the action does, never why it cannot run).
 export function rowActions(actions, row) {
   return (actions || [])
     .filter((action) => safely(action.available, row, true))
     .map((action, index) => {
       const name = read(action.name, row)
       const description = read(action.description, row)
+      const enabled = safely(action.enabled, row, true)
+      const reason = enabled ? null : read(action.disabledReason, row)
       return {
         key: `${index}-${typeof name === 'string' ? name : ''}`,
         source: action,
@@ -42,7 +45,8 @@ export function rowActions(actions, row) {
         color: mantineColor(read(action.color, row)),
         href: read(action.href, row),
         target: action.target,
-        enabled: safely(action.enabled, row, true),
+        enabled,
+        disabledReason: typeof reason === 'string' && reason ? reason : undefined,
         isPrimary: Boolean(action.isPrimary),
         asButton: action.type === 'button',
         render: typeof action.render === 'function' ? action.render : null,

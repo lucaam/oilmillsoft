@@ -477,7 +477,10 @@ export function NotificationProvider({ children, user, enabled = true }) {
         notify({
           type: 'info',
           title: t('notification_events.titles.queue_created'),
-          message: t('notification_events.messages.queue_created', { queue_number: payload.queue_number, number: payload.customer_number }),
+          // null is the server's mark of the mill's own partita, which has no customer
+          message: payload.customer_number == null
+            ? t('notification_events.messages.queue_created_generic', { queue_number: payload.queue_number })
+            : t('notification_events.messages.queue_created_with_number', { queue_number: payload.queue_number, number: payload.customer_number }),
           payload,
           eventType: payload.event,
           onClick: openOperationalLink,
@@ -489,7 +492,11 @@ export function NotificationProvider({ children, user, enabled = true }) {
         notify({
           type: 'warning',
           title: t('notification_events.titles.queue_updated'),
-          message: t('notification_events.messages.queue_updated', { queue_number: payload.queue_number, status: payload.status }),
+          // a state this build does not know yet shows its code
+          message: t('notification_events.messages.queue_updated', {
+            queue_number: payload.queue_number,
+            status: t(`queue.status.${payload.status}`, { defaultValue: payload.status }),
+          }),
           payload,
           eventType: payload.event,
           onClick: openOperationalLink,

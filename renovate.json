@@ -492,7 +492,7 @@
       "enabled": false
     },
     {
-      "description": "React 19 with Mantine 9 (Mantine 9 needs React 19.2) is a planned migration of the web UI, one package with its own review, not a Renovate major",
+      "description": "A new major of React or Mantine (React 20, Mantine 10) is a planned migration of the web UI, one package with its own review like React 19 with Mantine 9 in #69, never a Renovate major: Mantine follows React's majors",
       "matchPackageNames": [
         "react",
         "react-dom",

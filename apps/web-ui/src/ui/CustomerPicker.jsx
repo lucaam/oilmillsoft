@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader, Select } from '@mantine/core'
+import { Loader, Select, VisuallyHidden } from '@mantine/core'
 import { NetworkError, OfflineError, apiFetch } from '../lib/api'
 import { useConnectivity } from '../offline/ConnectivityProvider'
 import { addToCustomerIndex, loadSnapshot } from '../offline/readCache'
@@ -33,40 +33,51 @@ async function offlineCustomerOptions(query) {
 
 // A customer searched on the server by number or name, as many as there are. Offline: the
 // customers seen in this session and the device's index by number (no names on disk).
-// `value` and onChange(value) carry the customer id ('' for none).
+// `value` and onChange(value) carry the customer id ('' for none). The list opens on a click, on
+// typing and on the arrow keys, not on a focus alone: a page that focuses a refused field keeps
+// its error in view.
 export default function CustomerPicker({ value, onChange, label: fieldLabel, ...rest }) {
   const { t } = useTranslation()
   const { online } = useConnectivity()
   const [options, setOptions] = useState([])
   const [selected, setSelected] = useState(null)
   const [query, setQuery] = useState('')
+  // from the moment a search is asked until its answer, the wait included
   const [loading, setLoading] = useState(false)
   const timer = useRef(null)
   const controller = useRef(null)
+  const latest = useRef(0)
+  // what the field holds: Mantine opens the list in the handler of the change, before `query` renders
+  const typed = useRef('')
 
   const search = (text) => {
     window.clearTimeout(timer.current)
+    const mine = latest.current + 1
+    latest.current = mine
+    setLoading(true)
     timer.current = window.setTimeout(async () => {
       controller.current?.abort()
-      controller.current = new AbortController()
-      setLoading(true)
+      const request = new AbortController()
+      controller.current = request
+      let found = []
       try {
-        if (!online) {
-          setOptions(await offlineCustomerOptions(text))
-          return
+        if (online) {
+          const data = await apiFetch(`/customers/?search=${encodeURIComponent(text)}&page_size=${RESULTS}`, { signal: request.signal })
+          const customers = data?.results || data || []
+          rememberCustomers(customers)
+          addToCustomerIndex(customers)
+          found = customers.map(option)
+        } else {
+          found = await offlineCustomerOptions(text)
         }
-        const data = await apiFetch(`/customers/?search=${encodeURIComponent(text)}&page_size=${RESULTS}`, { signal: controller.current.signal })
-        const customers = data?.results || data || []
-        rememberCustomers(customers)
-        addToCustomerIndex(customers)
-        setOptions(customers.map(option))
       } catch (error) {
         if (error.name === 'AbortError') return
-        if (error instanceof NetworkError || error instanceof OfflineError) setOptions(await offlineCustomerOptions(text))
-        else setOptions([])
-      } finally {
-        setLoading(false)
+        if (error instanceof NetworkError || error instanceof OfflineError) found = await offlineCustomerOptions(text)
       }
+      // a later search owns the list and its loader
+      if (mine !== latest.current) return
+      setOptions(found)
+      setLoading(false)
     }, SEARCH_DELAY_MS)
   }
 
@@ -121,20 +132,31 @@ export default function CustomerPicker({ value, onChange, label: fieldLabel, ...
       data={all.map((item) => ({ value: String(item.value), label: item.label }))}
       value={selected ? String(selected.value) : null}
       searchValue={query}
+      openOnFocus={false}
       onSearchChange={(text) => {
         setQuery(text)
+        typed.current = text
         // typing the selected label back is not a new search
         if (text !== selected?.label) search(text)
       }}
-      onDropdownOpen={() => { if (options.length === 0) search('') }}
+      onDropdownOpen={() => {
+        if (options.length === 0) search(typed.current === selected?.label ? '' : typed.current)
+      }}
       onChange={(key) => {
         const item = key ? byKey.get(key) : null
         setSelected(item)
         onChange(item ? item.value : '')
       }}
       placeholder={online ? t('customer_picker.placeholder') : t('customer_picker.offline_placeholder')}
-      nothingFoundMessage={loading ? null : t('customer_picker.none')}
+      nothingFoundMessage={loading ? <Loader size="xs" data-test-subj="customer-picker-searching" /> : t('customer_picker.none')}
       rightSection={loading ? <Loader size="xs" /> : undefined}
+      // a live region present before it speaks, beside the field: a screen reader hears the wait
+      inputContainer={(field) => (
+        <>
+          {field}
+          <VisuallyHidden role="status">{loading ? t('ui.searching') : ''}</VisuallyHidden>
+        </>
+      )}
       {...rest}
     />
   )

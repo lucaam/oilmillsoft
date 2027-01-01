@@ -16,6 +16,12 @@
   border: 1px dashed var(--app-button-border);
 }
 
+/* A disabled menu item that says why (data-reason): solid, so its reason reads; the name keeps
+   the disabled colour. */
+.mantine-Menu-item[data-reason] {
+  opacity: 1;
+}
+
 /* The focused field: a 2 px ring in the primary (2.4.7). */
 .mantine-Input-input:focus,
 .mantine-Input-input:focus-within {

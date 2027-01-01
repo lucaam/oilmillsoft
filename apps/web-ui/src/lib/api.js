@@ -8,6 +8,8 @@
 //   - options for the outbox: `idempotencyKey` (Idempotency-Key), `ifMatch` (If-Match: "<v>"),
 //     `queuedAt` (X-Client-Queued-At); `timeoutMs` (15 s for reads and idempotent writes,
 //     none for the other writes; 0 for none), `probe` (the connectivity probe);
+//   - `report: false`: a request to the web front's own files (the app shell probes of pwa/), whose
+//     answer says nothing about the API: it never moves the network state below;
 //   - every outcome goes to offline/network.js, which tells online, offline and unreachable
 //     apart and keeps the offset of the server's clock (the Date header).
 import { getApiConfig, getCsrfToken, getJsonHeaders } from '../config'
@@ -204,7 +206,7 @@ function defaultTimeout(path, { method = 'GET', body, idempotencyKey, transfer }
 // is not an outage): it asks the ConnectivityProvider to probe, and the probe decides
 // (`probe: true` on the probe's own request).
 async function send(path, options) {
-  const { method = 'GET', signal, timeoutMs } = options
+  const { method = 'GET', signal, timeoutMs, report = true } = options
   const limit = timeoutMs ?? defaultTimeout(path, options)
   if (signal?.aborted) throw abortError()
   const controller = new AbortController()
@@ -218,7 +220,7 @@ async function send(path, options) {
   const startedAt = Date.now()
   try {
     const response = await fetch(apiUrl(path), requestInit({ ...options, method, signal: controller.signal }))
-    reportResponse({
+    if (report) reportResponse({
       status: response.status,
       date: response.headers?.get?.('Date') ?? null,
       contentType: response.headers?.get?.('Content-Type') ?? null,
@@ -231,7 +233,9 @@ async function send(path, options) {
     // a write without a key may have been applied: its timeout is an uncertain outcome
     const uncertain = timedOut && isWriteMethod(method) && !options.idempotencyKey
     const networkError = new NetworkError(uncertain ? 'uncertain' : timedOut ? 'timeout' : 'network', error)
-    if (timedOut && !options.probe) requestProbe()
+    if (!report) {
+      // the web front's own file: no verdict on the API
+    } else if (timedOut && !options.probe) requestProbe()
     else reportNetworkFailure(networkError.reason)
     throw networkError
   } finally {

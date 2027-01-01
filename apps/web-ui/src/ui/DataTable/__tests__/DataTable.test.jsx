@@ -579,6 +579,67 @@ describe('DataTable row actions', () => {
     expect(onDelete).toHaveBeenCalledTimes(1)
   })
 
+  it('says under a disabled item of the ⋯ menu why it cannot run from its disabledReason, a function of the row too', () => {
+    renderTable({
+      items: customers.slice(0, 2),
+      actions: [
+        {
+          name: 'Elimina', description: 'Elimina il cliente', disabledReason: (row) => `Non disponibile offline (${row.name})`,
+          enabled: (row) => row.id !== 2, 'data-test-subj': 'customer-delete',
+        },
+        { name: 'Disattiva', description: "Disattiva l'account: non potrà più accedere", enabled: () => false, 'data-test-subj': 'users-deactivate' },
+      ],
+    })
+    fireEvent.click(within(screen.getByTestId('row-2')).getByTestId('data-table-row-menu'))
+    const item = screen.getByTestId('customer-delete')
+    expect(item).toBeDisabled()
+    expect(within(item).getByText("Non disponibile offline (D'Amico Anna)")).toBeVisible()
+    expect(item).toHaveAccessibleName('Elimina')
+    expect(item).toHaveAccessibleDescription("Non disponibile offline (D'Amico Anna)")
+    expect(item).toHaveAttribute('data-reason', 'true')
+    // a description says what the action does, not why it is disabled: no reason, Mantine's disabled look
+    const other = screen.getByTestId('users-deactivate')
+    expect(other).toBeDisabled()
+    expect(other).toHaveTextContent(/^Disattiva$/)
+    expect(other).not.toHaveAttribute('aria-describedby')
+    expect(other).not.toHaveAttribute('data-reason')
+    cleanup()
+
+    // an enabled action says nothing more, its reason or its description
+    renderTable({ items: customers.slice(0, 1), actions: [{ name: 'Elimina', description: 'Elimina il cliente', disabledReason: 'Non disponibile offline', 'data-test-subj': 'customer-delete' }] })
+    fireEvent.click(screen.getByTestId('data-table-row-menu'))
+    expect(screen.getByTestId('customer-delete')).toHaveTextContent(/^Elimina$/)
+    expect(screen.getByTestId('customer-delete')).not.toHaveAttribute('aria-describedby')
+    expect(screen.getByTestId('customer-delete')).not.toHaveAttribute('data-reason')
+  })
+
+  it('says why a disabled icon action cannot run, in its tooltip and as its description, from its disabledReason only', async () => {
+    renderTable({
+      items: customers.slice(0, 2),
+      actions: [
+        {
+          name: 'Elimina', description: 'Elimina il cliente', disabledReason: 'Non disponibile offline', icon: IconPencil, isPrimary: true,
+          enabled: (row) => row.id !== 2, 'data-test-subj': 'customer-delete',
+        },
+        { name: 'Modifica', description: 'Modifica il cliente', icon: IconPencil, isPrimary: true, enabled: () => false, 'data-test-subj': 'customer-edit' },
+      ],
+    })
+    const enabled = within(screen.getByTestId('row-1')).getByTestId('customer-delete')
+    expect(enabled).toHaveAccessibleName('Elimina')
+    expect(enabled).not.toHaveAttribute('aria-describedby')
+    const disabled = within(screen.getByTestId('row-2')).getByTestId('customer-delete')
+    expect(disabled).toHaveAttribute('aria-disabled', 'true')
+    expect(disabled).toHaveAccessibleName('Elimina')
+    expect(disabled).toHaveAccessibleDescription('Non disponibile offline')
+    // disabled with a description only: no reason
+    expect(within(screen.getByTestId('row-2')).getByTestId('customer-edit')).not.toHaveAttribute('aria-describedby')
+    fireEvent.mouseEnter(disabled)
+    const tooltip = await screen.findByRole('tooltip')
+    expect(tooltip).toHaveTextContent('Elimina')
+    expect(tooltip).toHaveTextContent('Non disponibile offline')
+    expect(tooltip).not.toHaveTextContent('Elimina il cliente')
+  })
+
   it('never runs a disabled action, a link one either', () => {
     const onOpen = vi.fn()
     renderTable({ items: customers.slice(0, 1), actions: [{ name: 'Apri', href: '/customers/1', onClick: onOpen, enabled: () => false, 'data-test-subj': 'customer-open' }] })
@@ -632,6 +693,44 @@ describe('DataTable on a phone', () => {
     fireEvent.click(within(card).getByTestId('row-validate'))
     expect(onValidate).toHaveBeenCalledWith(rows[0])
     expect(within(card).getByTestId('row-validate')).toHaveAttribute('data-block', 'true') // full width
+  })
+
+  it('makes a whole card its action: a button named by it and described by the title, under the card\'s own controls', () => {
+    const onOpen = vi.fn()
+    const onDelete = vi.fn()
+    const props = {
+      items: rows,
+      columns: cardColumns,
+      rowHeader: 'name',
+      cardAction: { name: 'Apri', onClick: onOpen, 'data-test-subj': 'row-open' },
+      actions: [{ name: 'Elimina', onClick: onDelete, 'data-test-subj': 'row-delete' }],
+      bulkActions: [{ name: 'Valida', onClick: () => {}, 'data-test-subj': 'bulk-validate' }],
+    }
+    renderTable({ ...props, cards: true })
+    const card = screen.getByTestId('row-1')
+    const open = within(card).getByRole('button', { name: 'Apri' })
+    expect(open).toHaveAttribute('data-test-subj', 'row-open')
+    expect(open).toHaveAttribute('type', 'button') // Enter and Space are the browser's
+    expect(open).toHaveAccessibleDescription('Rossi Mario')
+    expect(open).toHaveTextContent(/^$/)
+    expect(card.className).toMatch(/actionCard/)
+    expect(open.className).toMatch(/cardAction/)
+    fireEvent.click(open)
+    expect(onOpen).toHaveBeenCalledWith(rows[0])
+
+    // the checkbox and the ⋯ keep their own taps
+    fireEvent.click(within(card).getByTestId('checkboxSelectRow-1'))
+    expect(within(card).getByTestId('checkboxSelectRow-1')).toBeChecked()
+    fireEvent.click(within(card).getByTestId('data-table-row-menu'))
+    fireEvent.click(screen.getByTestId('row-delete'))
+    expect(onDelete).toHaveBeenCalledWith(rows[0])
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    cleanup()
+
+    // the table keeps its own actions
+    renderTable({ ...props, cards: false })
+    expect(screen.getByTestId('row-1').className).not.toMatch(/actionCard/)
+    expect(screen.queryByTestId('row-open')).toBeNull()
   })
 
   it('reads a card\'s values whole, under their label when they do not fit: only a long free text is cut', () => {

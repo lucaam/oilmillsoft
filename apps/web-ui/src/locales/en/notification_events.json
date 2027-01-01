@@ -85,14 +85,15 @@
       "booking_requested": "Bookings to confirm"
     },
     "messages": {
-      "customer_created_generic": "Customer #{{number}} added",
-      "customer_updated_generic": "Customer #{{number}} updated",
+      "customer_created_generic": "Customer {{number}} added",
+      "customer_updated_generic": "Customer {{number}} updated",
       "weighing_created_with_number": "New weighing for customer {{number}}: {{kg}}",
       "weighing_created_generic": "New weighing recorded: {{kg}}",
-      "weighing_updated_with_number": "Weighing updated for customer {{number}} (#{{id}}): {{kg}}",
+      "weighing_updated_with_number": "Weighing #{{id}} updated for customer {{number}}: {{kg}}",
       "weighing_updated_generic": "Weighing #{{id}} updated: {{kg}}",
-      "queue_created": "Queue ticket #{{queue_number}} created for customer {{number}}",
-      "queue_updated": "Queue ticket #{{queue_number}} updated: {{status}}",
+      "queue_created_with_number": "Batch #{{queue_number}} created for customer {{number}}",
+      "queue_created_generic": "Batch #{{queue_number}} created, own account",
+      "queue_updated": "Batch #{{queue_number}} updated: {{status}}",
       "new_notification": "New notification"
     }
   }

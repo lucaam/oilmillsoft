@@ -179,8 +179,12 @@ def _walk(value, path=""):
         yield path, None, value
 
 
+# a timestamp's seconds can read as an amount ("21:55:41.435671" holds 41.43): they are never a secret
+TIME_OF_DAY = re.compile(r"\d{2}:\d{2}:\d{2}\.\d+")
+
+
 def _assert_private(payload, secrets=()):
-    text = json.dumps(payload, ensure_ascii=False)
+    text = TIME_OF_DAY.sub("hh:mm:ss", json.dumps(payload, ensure_ascii=False))
     for _, key, _ in _walk(payload):
         if key is None:
             continue

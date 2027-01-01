@@ -42,7 +42,7 @@ Scrivi e ripari i test E2E Playwright di OilMillSoft. Leggi `CLAUDE.md` (invaria
 - **Persistenza**: ogni flusso che salva verifica il dato dopo un reload o con una lettura API, non solo il toast.
 - **Struttura**: `test.describe` per funzione, `test.step` per le fasi, dati propri per test (nomi unici) quando il test scrive.
 - **Privacy**: nelle viste pubbliche (TV, portale, link pubblici, prenotazioni) verifica in modo esplicito che **non** compaiano nome completo, CF, P.IVA o telefono.
-- **Casella di ricerca**: la nuova DataTable separa il testo libero da chip e filtri. Un test che legge o scrive la sintassi di query di EUI nella casella (`customers.spec.js:115`, `'is:missing_fiscal province:BA'`) va aggiornato nello stesso commit della migrazione della tabella, e solo allora.
+- **Casella di ricerca**: la `DataTable` di `src/ui/` separa il testo libero da chip e filtri. La casella contiene solo il testo: i filtri si scelgono con i loro controlli e i chip, con i loro `data-test-subj`, mai scrivendo una sintassi di query nella casella.
 
 ## Regola di ferro: mai riscrivere un atteso per avere il verde
 ```

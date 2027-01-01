@@ -364,6 +364,17 @@ describe('the administrative panels', () => {
     expect(await screen.findByTestId('policy-compliance-saved')).toBeInTheDocument()
   })
 
+  it('keeps each number as wide as its value, not as the form', async () => {
+    stubApi([[(path) => path.includes('/admin-policy/compliance/'), policy]])
+    renderUi(wrap(<CompliancePolicyPanel user={ADMIN} onSaved={vi.fn()} />))
+    const width = (subj) => screen.getByTestId(subj).closest('.mantine-InputWrapper-root').style.maxWidth
+    await screen.findByTestId('policy-selfuse-cap')
+    for (const subj of ['policy-selfuse-cap', 'policy-selfuse-ratio', 'policy-forecast-manual', 'policy-forecast-fallback', 'policy-forecast-previous-days',
+      'policy-oilcorr-four-eyes']) {
+      expect(width(subj), subj).toContain('20rem')
+    }
+  })
+
   it('is read-only for the office and shows a cap above the law on its field', async () => {
     stubApi([[(path) => path.includes('/admin-policy/compliance/'), policy]])
     const { unmount } = renderUi(wrap(<CompliancePolicyPanel user={OFFICE} onSaved={vi.fn()} />))
@@ -397,6 +408,10 @@ describe('the administrative panels', () => {
     // the source of the law, an external link; a version without a source has none
     expect(screen.getByTestId('thresholds-source-link-1')).toHaveAttribute('href', 'https://www.normattiva.it/')
     expect(screen.getByTestId('thresholds-source-link-1')).toHaveAttribute('target', '_blank')
+    expect(screen.getByRole('link', { name: 'L. 9/2013' })).toBe(screen.getByTestId('thresholds-source-link-1'))
+    // 48 px to tap in touch mode (the variable is 0 on a desktop)
+    expect(screen.getByTestId('thresholds-source-link-1').style.minHeight).toBe('var(--app-touch-target)')
+    expect(screen.getByTestId('thresholds-source-link-1').style.display).toBe('inline-flex')
     expect(screen.queryByTestId('thresholds-source-link-9')).toBeNull()
     // the ADMINS add a version (domain review A12; the PATCH of a version stays the superuser's)
     expect(screen.getByTestId('thresholds-new')).toBeInTheDocument()

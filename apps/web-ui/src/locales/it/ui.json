@@ -9,6 +9,7 @@
     "save": "Salva",
     "to_confirm": "Avvisi da confermare",
     "error_generic": "Operazione non riuscita. Riprova.",
-    "clear_file": "Rimuovi il file"
+    "clear_file": "Rimuovi il file",
+    "searching": "Ricerca in corso"
   }
 }

@@ -58,6 +58,7 @@ function DataTableView({
   initialSort,
   primaryAction,
   actions,
+  cardAction,
   bulkActions = NONE,
   selectable,
   selection: chosen,
@@ -512,6 +513,7 @@ function DataTableView({
     selection,
     primaryAction,
     actions,
+    cardAction: cards ? cardAction : undefined,
     rowProps,
     expandedRows: itemIdToExpandedRowMap,
     highlightKey: markedKey,
@@ -601,8 +603,9 @@ function RoutedDataTable({ urlText, ...props }) {
 // polling, selection only with bulk actions; compact cards on a phone; loading, error, empty
 // and "no results" states that never look alike. Columns are { field, name, render, align,
 // width }, the toggle of an expanded row { name, isExpander: true, render } (its name is read
-// out, not shown); actions { name, icon, color, onClick, available, enabled }; onQueryChange
-// gets { text, chips, filters }.
+// out, not shown); actions { name, icon, color, onClick, available, enabled, disabledReason }; onQueryChange
+// gets { text, chips, filters }. cardAction { name, onClick(row), data-test-subj }: on the cards,
+// a tap or Enter anywhere on a card runs it (the table keeps its own actions).
 // A list the server pages: pagination={{ total, pageIndex, pageSize, onChange({ pageIndex,
 // pageSize }), testSubj? (the page buttons' prefix, data-table-page) }} with `items` the current
 // page, and `sort` with onSortChange(sort) when the server sorts (only the columns with

@@ -6,11 +6,20 @@ A service refuses an operation by raising a ``DomainError`` subclass: the API an
 codes, amounts as strings), never personal data.
 """
 
+import logging
 import math
 
+from django.db import OperationalError
 from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
+
+logger = logging.getLogger(__name__)
+
+# a deadlock or a serialization failure: Postgres rolled the transaction back and the same request can
+# succeed now. A 503 with Retry-After (the outbox retries it, the idempotency record never stores it),
+# logged with its traceback: a deadlock means two paths took their rows against the order of §1.4
+RETRY_SQLSTATES = frozenset({"40P01", "40001"})
 
 
 class DomainError(Exception):
@@ -42,6 +51,10 @@ def exception_handler(exc, context):
     Validation errors keep their field messages as they are."""
     if isinstance(exc, DomainError):
         return Response(exc.as_dict(), status=exc.status)
+    if isinstance(exc, OperationalError) and getattr(exc.__cause__, "sqlstate", None) in RETRY_SQLSTATES:
+        logger.warning("Transaction rolled back by the database (%s): answered 503", exc.__cause__.sqlstate, exc_info=exc)
+        return Response({"detail": "Un'altra operazione ha appena cambiato gli stessi dati: riprova.",
+                         "code": "database_conflict"}, status=503, headers={"Retry-After": "1"})
     response = drf_exception_handler(exc, context)
     if response is None or isinstance(exc, ValidationError) or not isinstance(response.data, dict):
         return response
