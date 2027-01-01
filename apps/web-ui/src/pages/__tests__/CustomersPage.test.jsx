@@ -462,6 +462,39 @@ describe('saving', () => {
     expect(field(panel, 'phone')).toHaveFocus()
   })
 
+  it('an edit without tax code and VAT number puts the focus on the tax code, the first field of its group', async () => {
+    renderPage()
+    const panel = await openEdit()
+    type(field(panel, 'tax_code'), '')
+    clickSave(panel)
+    expect(within(panel).getByTestId('customer-form-error')).toHaveTextContent('Inserire almeno Codice Fiscale o Partita IVA')
+    expect(field(panel, 'tax_code')).toHaveFocus()
+    expect(writes()).toEqual([])
+  })
+
+  for (const [where, customer] of [['an Italian', CUSTOMER], ['a foreign', { ...CUSTOMER, country_code: 'DE', province: '', comune_code: '' }]]) {
+    it(`a refusal of the city of ${where} customer shows under the city and focuses it`, async () => {
+      routes['GET /customers/'] = () => json({ results: [customer, COMPANY], next: null })
+      routes['PATCH /customers/7/'] = () => json({ city: ['Comune non riconosciuto.'] }, 400)
+      // the focused commune select opens and scrolls to its option, which jsdom cannot do
+      Element.prototype.scrollIntoView = () => {}
+      try {
+        renderPage()
+        const panel = await openEdit()
+        type(field(panel, 'email'), 'mario@example.com')
+        clickSave(panel)
+        expect(await within(panel).findByTestId('customer-form-error')).toHaveTextContent('Comune non riconosciuto.')
+        const city = field(panel, 'city')
+        expect(city).toHaveAttribute('aria-invalid', 'true')
+        expect(city).toHaveAccessibleDescription(/Comune non riconosciuto\./)
+        expect(city).toHaveFocus()
+        await act(() => new Promise((resolve) => { setTimeout(resolve, 0) }))
+      } finally {
+        delete Element.prototype.scrollIntoView
+      }
+    })
+  }
+
   it('shows a saved edit at once: reopened before the reload answers, the form starts from the saved customer', async () => {
     let reads = 0
     const reload = heldAnswer()
