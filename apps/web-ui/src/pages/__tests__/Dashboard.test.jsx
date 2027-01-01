@@ -10,7 +10,7 @@ const { deadlines, panel } = vi.hoisted(() => ({ deadlines: [], panel: { mounts:
 vi.mock('../../features/sian/SianDeadlinesPanel', async () => {
   const { useEffect } = await import('react')
   return {
-    default: ({ user }) => {
+    default: function SianDeadlinesPanelMock({ user }) {
       deadlines.push(user)
       // a new mount reads the deadlines again
       useEffect(() => { panel.mounts += 1 }, [])
