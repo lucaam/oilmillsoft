@@ -42,7 +42,7 @@ from oilmill.tests.factories import (
 )
 from oilmill.views import profile_public
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cache")]  # the throttle buckets of the public unlock
 
 ROLES = (
     UserProfile.ROLE_SUPERUSER,
@@ -90,13 +90,6 @@ EXCLUDED_KEY_PARTS = (
     "residual", "credit", "payment", "fiscal", "fascicolo", "cuaa", "compliance", "tank", "owner",
     "correction", "reconciliation", "document",
 )
-
-
-@pytest.fixture(autouse=True)
-def _clean_cache():
-    cache.clear()  # the throttle buckets of the public unlock
-    yield
-    cache.clear()
 
 
 @pytest.fixture

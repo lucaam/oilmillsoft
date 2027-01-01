@@ -4,7 +4,6 @@ import json
 from io import StringIO
 
 import pytest
-from django.core.cache import cache
 from django.core.management import call_command
 from django.test import override_settings
 
@@ -12,16 +11,9 @@ from oilmill.models import AppConfiguration, UserProfile
 from oilmill.tests.factories import UserFactory
 from oilmill.throttling import LoginRateThrottle
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cache")]
 LOGIN_URL = "/api/v1/auth/login/"
 PASSWORD = "Password123!"
-
-
-@pytest.fixture(autouse=True)
-def _clean_cache():
-    cache.clear()
-    yield
-    cache.clear()
 
 
 def _login(client, username, password, **extra):
