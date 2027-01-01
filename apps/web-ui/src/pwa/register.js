@@ -19,8 +19,11 @@ let offeredRelease = null
 let releaseOnRegistration = null
 // without a worker the update is a plain reload (index.html is never cached)
 let reloadInstead = false
-// the release a reload of this tab was for: one that did not bring it is not offered again
+// the release a reload of this tab was for ({ release, at }): one that did not bring it is
+// offered again only after a while (a rolling deploy: the backend first, the web after)
 const RELOADED_FOR_KEY = 'oilmill:pwa-reloaded-for'
+export const REOFFER_AFTER_MS = 10 * 60 * 1000
+let reofferTimer = null
 
 function setState(change) {
   state = Object.freeze({ ...state, ...change })
@@ -76,10 +79,16 @@ const releaseKey = (server) => `${server.version}+${server.commit ?? ''}`
 
 function readReloadedFor() {
   try {
-    return window.sessionStorage.getItem(RELOADED_FOR_KEY)
+    const saved = JSON.parse(window.sessionStorage.getItem(RELOADED_FOR_KEY))
+    return typeof saved?.release === 'string' && Number.isFinite(saved.at) ? saved : null
   } catch {
     return null
   }
+}
+
+function offerReload() {
+  reloadInstead = true
+  setState({ updateAvailable: true })
 }
 
 function lookForRelease(release) {
@@ -87,12 +96,18 @@ function lookForRelease(release) {
     releaseOnRegistration = release
   } else if (worker) {
     // a new worker that installs and waits calls onNeedRefresh: the banner. One that finds
-    // nothing leaves it to the next hourly or visibility check (a reload would be served by
-    // the same precache).
+    // nothing means the web still serves the old image, whose bundle a reload would bring
+    // again: the next hourly or visibility check looks once more.
     worker.update().catch((error) => console.debug('[pwa] update check failed', error))
-  } else if (readReloadedFor() !== release) {
-    reloadInstead = true
-    setState({ updateAvailable: true })
+  } else {
+    const reloaded = readReloadedFor()
+    const wait = reloaded?.release === release ? reloaded.at + REOFFER_AFTER_MS - Date.now() : 0
+    if (wait <= 0) {
+      offerReload()
+    } else {
+      clearTimeout(reofferTimer)
+      reofferTimer = setTimeout(offerReload, wait)
+    }
   }
 }
 
@@ -109,9 +124,9 @@ export function offerUpdateFor(server) {
 
 function reloadPage() {
   try {
-    window.sessionStorage.setItem(RELOADED_FOR_KEY, offeredRelease)
+    window.sessionStorage.setItem(RELOADED_FOR_KEY, JSON.stringify({ release: offeredRelease, at: Date.now() }))
   } catch {
-    // a reload that did not help is then offered once more
+    // a reload that did not help is then offered again at once
   }
   window.location.reload()
 }
@@ -158,6 +173,8 @@ export function resetUpdateForTests() {
   offeredRelease = null
   releaseOnRegistration = null
   reloadInstead = false
+  clearTimeout(reofferTimer)
+  reofferTimer = null
   try {
     window.sessionStorage.removeItem(RELOADED_FOR_KEY)
   } catch {

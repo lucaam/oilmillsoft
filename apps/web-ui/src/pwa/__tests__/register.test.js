@@ -12,7 +12,7 @@ vi.mock('virtual:pwa-register', () => ({
 // the bundle of a release (lib/appVersion.js reads it once, at import)
 vi.stubEnv('VITE_APP_VERSION', '0.3.0')
 vi.stubEnv('VITE_APP_COMMIT', 'a0a0a0a')
-const { UPDATE_CHECK_INTERVAL_MS, applyUpdate, getUpdateState, offerUpdateFor, registerPwa, resetUpdateForTests, subscribeUpdate, waitForIdleOutbox } = await import('../register')
+const { REOFFER_AFTER_MS, UPDATE_CHECK_INTERVAL_MS, applyUpdate, getUpdateState, offerUpdateFor, registerPwa, resetUpdateForTests, subscribeUpdate, waitForIdleOutbox } = await import('../register')
 
 // The outbox's summary and change listeners, as offline/outbox.js has them.
 function fakeOutbox(summary) {
@@ -211,19 +211,34 @@ describe('a server on another release than the bundle', () => {
     expect(getUpdateState().updateAvailable).toBe(true)
   })
 
-  it('does not offer again, in this tab, a release the reload did not bring', async () => {
+  it('offers again, 10 minutes later, a release the reload did not bring (a rolling deploy)', async () => {
+    vi.useFakeTimers()
     withoutWorker()
     spyReload()
     offerUpdateFor(NEWER)
     await applyUpdate({ outbox: fakeOutbox(IDLE) })
-    // the page after the reload: the same bundle, the same server
+    // the page after the reload: the web still serves the old bundle, the backend the new one
     const kept = Object.entries(window.sessionStorage)
     resetUpdateForTests()
     kept.forEach(([key, value]) => window.sessionStorage.setItem(key, value))
     withoutWorker()
     offerUpdateFor(NEWER)
     expect(getUpdateState().updateAvailable).toBe(false)
-    // a later release is offered
+    vi.advanceTimersByTime(REOFFER_AFTER_MS - 1000)
+    expect(getUpdateState().updateAvailable).toBe(false)
+    vi.advanceTimersByTime(1000)
+    expect(getUpdateState()).toEqual({ updateAvailable: true, applying: false })
+  })
+
+  it('offers at once a later release than the one the reload was for', async () => {
+    withoutWorker()
+    spyReload()
+    offerUpdateFor(NEWER)
+    await applyUpdate({ outbox: fakeOutbox(IDLE) })
+    const kept = Object.entries(window.sessionStorage)
+    resetUpdateForTests()
+    kept.forEach(([key, value]) => window.sessionStorage.setItem(key, value))
+    withoutWorker()
     offerUpdateFor({ version: '0.3.2', commit: 'c2c2c2c' })
     expect(getUpdateState().updateAvailable).toBe(true)
   })
