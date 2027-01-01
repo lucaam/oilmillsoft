@@ -127,6 +127,14 @@ describe('FullscreenLayout', () => {
     expect(onLogout).toHaveBeenCalledTimes(1)
   })
 
+  it('draws the logout tile\'s icon in the danger state\'s colour of the scheme, not a fixed shade', () => {
+    setWidth(800)
+    renderAt('/tablet_customers', { role: 'tablet' })
+    fireEvent.click(screen.getByTestId('fullscreen-nav-menu'))
+    const icon = within(screen.getByTestId('fullscreen-nav-keypad')).getByTestId('fullscreen-logout').querySelector('svg')
+    expect(icon).toHaveAttribute('stroke', 'var(--app-text-danger)')
+  })
+
   it('in touch mode gives the header buttons the touch size of the theme (48 px; measured by the E2E)', () => {
     setWidth(1280)
     act(() => writeTouchMode('on'))
