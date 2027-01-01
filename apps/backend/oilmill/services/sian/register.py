@@ -40,6 +40,7 @@ from . import (
     REJECTED,
     SENT_STATUSES,
     UPDATE,
+    SianError,
     ledger,
     normalize_category,
     sources,
@@ -706,15 +707,34 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
     return keys
 
 
-def rebuild(*, actor, since=None, ticket_id=None):
+def _fact_for_update(source_key, policy) -> tuple:
+    """``([source_key], keys left alone)`` for the draft of one fact, under the locks of a new line of it."""
+    from .facts import DRAFTABLE, reason_of
+    from .review import lock_key_tanks
+
+    if not isinstance(source_key, str) or not sources.valid_key(source_key) or sources.is_manual_key(source_key):
+        raise SianError(400, "invalid_source_key", "Chiave della sorgente non valida.", field="source_key")
+    lock_key_tanks(source_key, policy=policy)  # 7. the tanks its line references, before its rows (12)
+    rows = [(row.revision, row.status, row.action) for row in lock_key(source_key)]
+    # a draft only where the fact never had a line or the SIAN holds its cancellation (a line sent again)
+    return [source_key], set() if reason_of(rows) in DRAFTABLE else {source_key}
+
+
+def rebuild(*, actor, since=None, ticket_id=None, source_key=None):
     """Create the drafts missing for the facts (ADMINS): idempotent, a key with any line
-    (a discarded one included) is left alone, and nothing before ``sian_registry_start_date``.
+    (a discarded one included) is left alone, and nothing before ``sian_registry_start_date``;
+    ``source_key`` one fact only, also when the SIAN holds its cancellation.
     Returns ``{created, existing, skipped, operation_ids, ticket_ids}``."""
+    if source_key is not None and (since is not None or ticket_id is not None):
+        raise SianError(400, "invalid_value", "Indica il fatto oppure il periodo e la partita.", field="source_key")
     policy = policy_now()
     created, existing, skipped, tickets = [], 0, 0, set()
     with transaction.atomic():
-        keys = [key for _moment, key in _fact_keys(since=since, ticket_id=ticket_id, policy=policy)]
-        present = set(SianOperation.objects.filter(source_key__in=keys).values_list("source_key", flat=True))
+        if source_key is not None:
+            keys, present = _fact_for_update(source_key, policy)
+        else:
+            keys = [key for _moment, key in _fact_keys(since=since, ticket_id=ticket_id, policy=policy)]
+            present = set(SianOperation.objects.filter(source_key__in=keys).values_list("source_key", flat=True))
         for key in dict.fromkeys(keys):
             if key in present:
                 existing += 1
@@ -730,6 +750,7 @@ def rebuild(*, actor, since=None, ticket_id=None):
                     tickets.add(line.ticket_id)
         counts = {"created": len(created), "existing": existing, "skipped": skipped}
         audit("sian.rebuilt", {**counts, "since": since.isoformat() if since else None, "ticket_id": ticket_id,
+                               **({"source_key": source_key} if source_key is not None else {}),
                                "operation_ids": created[:200]}, actor=actor)
         publish(created, actor=actor)
     return {**counts, "operation_ids": created, "ticket_ids": sorted(tickets)}

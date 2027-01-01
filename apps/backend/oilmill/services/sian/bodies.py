@@ -136,8 +136,16 @@ def measured_body(line, measured, tolerance):
             "tolerance_percent": str(tolerance), "beyond_tolerance": abs(percent) > tolerance}
 
 
-def _tank(tank):
+def tank_body(tank):
     return {"id": tank.id, "code": tank.code, "name": tank.name, "sian_code": tank.sian_code} if tank is not None else None
+
+
+def customer_body(customer):
+    """The subject of a line for STAFF: number and name, whether it has its SIAN subject code."""
+    if customer is None:
+        return None
+    return {"id": customer.id, "customer_number": customer.customer_number, "name": customer.full_name,
+            "has_subject_code": bool(customer.sian_subject_code)}
 
 
 def ticket_ref(ticket) -> dict | None:
@@ -168,14 +176,13 @@ def line_body(line, *, tolerance, measured, is_head=True, detail=False) -> dict:
         "due_state": line.due_state,
         "campaign": {"id": line.campaign_id, "label": line.campaign.label},
         "is_third_party": line.is_third_party,
-        "customer": {"id": customer.id, "customer_number": customer.customer_number, "name": customer.full_name,
-                     "has_subject_code": bool(customer.sian_subject_code)} if customer is not None else None,
+        "customer": customer_body(customer),
         # the "committente" of a triangulation of the own account (guida v6 p. 83): id and number (the
         # STAFF's page; its name is in the customer's page, never here)
         "principal_customer_id": line.principal_customer_id,
         "principal_customer": {"id": principal.id, "customer_number": principal.customer_number} if principal is not None else None,
-        "tank": _tank(line.tank if line.tank_id else None),
-        "tank_to": _tank(line.tank_to if line.tank_to_id else None),
+        "tank": tank_body(line.tank if line.tank_id else None),
+        "tank_to": tank_body(line.tank_to if line.tank_to_id else None),
         "lot": {"bottling_run_id": run.id, "lot_code": run.lot_code} if run is not None else None,
         "delivery_note": {"id": note.id, "number": note.number, "year": note.year, "issued_on": day_iso(note.issued_on),
                           "status": note.status} if note is not None else None,
