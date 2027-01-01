@@ -3,11 +3,11 @@ const { loginAs } = require('./authHelper')
 const { amountPattern, creditsApi, millDay, withCreditsPolicy } = require('./helpers/credits')
 const { showColumns } = require('./helpers/lists')
 
-// WP-PAG+ADM-5 (docs/specs/amministrazione-sian-pacchetti.md §5.6, ADM5-1…ADM5-4): a payment
-// recorded with "document to be issued" opens an item that linking the receipt resolves; no
-// payment is saved without a document or a reason; closing an item is for the policy's roles
-// (administrators by default); the view per partita with oil, due, paid, certified and the SIAN
-// column (the registry of wave F, ADM-4). No rule ties the SIAN to the fiscal documents.
+// ADM5-1…ADM5-4 (docs/specs/amministrazione-sian-pacchetti.md §5.6): a payment recorded with
+// "document to be issued" opens an item that linking the receipt resolves; no payment is saved
+// without a document or a reason; closing an item is for the policy's roles (administrators by
+// default); the view per partita with oil, due, paid, certified and the SIAN column (ADM-4).
+// No rule ties the SIAN to the fiscal documents.
 // Data of F2REC customers made through the API; the policy is never changed here.
 
 const REASON = 'Registratore guasto, scontrino da emettere domani'
@@ -120,7 +120,7 @@ test.describe.serial('Riconciliazione', () => {
     await expect(row.locator('[data-test-subj="recon-cell-due"]')).toContainText(amountPattern(credit.amount_due))
     await expect(row.locator('[data-test-subj="recon-cell-paid"]')).toContainText(amountPattern(paid))
     await expect(row.locator('[data-test-subj="recon-cell-certified"]')).toContainText(amountPattern(certified))
-    // wave F (ADM-4): the registry has the partita's T0A draft, with its kg and a link
+    // ADM-4: the registry has the partita's T0A draft, with its kg and a link
     const sian = row.locator('[data-test-subj="recon-cell-sian"]')
     await expect(sian.locator('[data-test-subj="recon-sian-kg"]')).toContainText(/48(?:[.,]00)? kg/)
     await expect(sian.locator('[data-test-subj="recon-sian-status"]')).toHaveText(/^(Bozza|Draft)$/)
@@ -131,9 +131,8 @@ test.describe.serial('Riconciliazione', () => {
     await expect(page.locator('[data-test-subj="recon-vat-note"]')).toContainText(/IVA inclusa|VAT included/)
   })
 
-  // Review of wave E, C1 (amministrazione-revisione-ondata-e.md): the amount to certify is the
-  // delivery's total, cash plus the molenda's value; the point opens at once with the grace at 0
-  // (the policy is put back afterwards) and the partita's document closes it.
+  // C1: the amount to certify is the delivery's total (cash plus the molenda's value); the point
+  // opens at once with the grace at 0 (the policy is put back afterwards) and the partita's document closes it.
   test('D2-4: a partita paid with the molenda shows its amount to certify; its document closes MILLING_NOT_CERTIFIED', async ({ page }) => {
     await withCreditsPolicy({ milling_certification_grace_days: 0 }, async () => {
       await loginAs(page, 'office')

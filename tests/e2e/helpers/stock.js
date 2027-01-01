@@ -10,7 +10,7 @@
 //   await s.openingBalance({ tank, customer, kg: '500.00' })
 const { expect } = require('@playwright/test')
 const { apiAs } = require('../authHelper')
-const { api } = require('./fase2')
+const { api } = require('./api')
 const { queueApi, withAdminCapacity } = require('./queue')
 
 const PREFIX = 'F2MOL'

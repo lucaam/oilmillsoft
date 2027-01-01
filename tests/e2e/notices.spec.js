@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test')
 const { login, withSetting } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { openEdit } = require('./helpers/customers')
 const { ticketCard } = require('./helpers/queue')
 

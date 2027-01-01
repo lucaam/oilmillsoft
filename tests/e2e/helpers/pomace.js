@@ -1,4 +1,4 @@
-// Data helpers of the WG-S spec (pomace.spec.js; docs/specs/parere-ondata-g.md §2): the rules the
+// Data helpers of pomace.spec.js (docs/specs/parere-ondata-g.md §2): the rules the
 // spec changes (the pomace fields of the by-products section, the spreading section, the mill's
 // legal data of the DDT) kept as they were and restored in afterAll; a company that receives the
 // pomace (F2WGSD<nn>, with VAT number and SIAN subject code) and a milled partita (F2WGS<nn>)
@@ -12,7 +12,7 @@
 //   const ticket = await w.milledPartita()
 const { expect } = require('@playwright/test')
 const { apiAs } = require('../authHelper')
-const { api } = require('./fase2')
+const { api } = require('./api')
 const { MILL_DATA } = require('./bottling')
 
 const POMACE_FIELDS = ['sian_pomace_percent', 'pomace_ownership_default', 'pomace_value_per_tonne']

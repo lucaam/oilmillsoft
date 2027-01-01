@@ -114,7 +114,7 @@ test.describe.serial('Giacenze, ritiri, storni, conto deposito', () => {
   })
 
   test('ADM2-3: the admin reverses the withdrawal with a reason; the row says "Stornato" and nothing can be deleted', async ({ page }) => {
-    test.skip(!withdrawal, 'needs ADM2-2')
+    expect(withdrawal, 'ADM2-2 must have completed').toBeTruthy()
     await loginAs(page, 'admin')
     const detail = await openTank(page, tank.code)
     const row = detail.locator(`[data-test-subj="tanks-movement-row-${withdrawal.id}"]`)
@@ -128,7 +128,8 @@ test.describe.serial('Giacenze, ritiri, storni, conto deposito', () => {
     expect((await reversed).status()).toBe(201)
     await expect(row.locator('[data-test-subj="tanks-movement-reversed"]')).toBeVisible()
     await expect(row.locator('[data-test-subj="tanks-reverse-movement"]')).toHaveCount(0)
-    await expect(page.locator('[data-test-subj="tanks-delete-movement"]')).toHaveCount(0)
+    // a reversed movement has no actions at all (TankDetailFlyout renders no actions on reversed rows)
+    await expect(row.getByRole('button')).toHaveCount(0)
     await expect(detail.locator(`[data-test-subj="tanks-owner-row-${customer.customer_number}"]`)).toContainText(kgPattern('500.00'))
     // and through the API neither: the movements are immutable
     const s = stockApi(page)
@@ -136,7 +137,7 @@ test.describe.serial('Giacenze, ritiri, storni, conto deposito', () => {
   })
 
   test('ADM2-4: the "Conto deposito" tab of the customer shows load, withdrawal, reversal and the balance', async ({ page }) => {
-    test.skip(!withdrawal, 'needs ADM2-2')
+    expect(withdrawal, 'ADM2-2 must have completed').toBeTruthy()
     await loginAs(page, 'office')
     await page.goto('/customers')
     const form = await openEdit(page, customer.customer_number)
@@ -152,9 +153,8 @@ test.describe.serial('Giacenze, ritiri, storni, conto deposito', () => {
   })
 })
 
-// The domain review of wave E (docs/specs/amministrazione-revisione-ondata-e.md B5): after a
-// confirmed mix of organic oil with conventional oil, the tank keeps the qualification they
-// share (conventional), saved on the load and shown on the tank and its movement.
+// After a confirmed mix of organic oil with conventional oil, the tank keeps the qualification
+// they share (conventional), saved on the load and shown on the tank and its movement.
 test('B5: a confirmed mix of organic and conventional oil leaves the tank conventional, with its badge', async ({ page }) => {
   await loginAs(page, 'admin')
   const s = stockApi(page)

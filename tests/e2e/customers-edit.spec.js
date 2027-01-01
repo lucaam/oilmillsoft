@@ -3,7 +3,7 @@ const { apiAs, login } = require('./authHelper')
 const { dumpIndexedDb, goOffline, goOnline } = require('./helpers/offline')
 const { TEST_TAX_CODE, customerApi, form, formField, openEdit, recordWrites, reloadShowing, row, showRow, withCustomer } = require('./helpers/customers')
 const { creditsApi } = require('./helpers/credits')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { pickCustomer, weighingById } = require('./helpers/weighings')
 
 // Editing a customer (fase-2-ux-offline.md §4.2): F2 from the flyout and from a cell, with the
@@ -238,6 +238,9 @@ test.describe('Modifica dei clienti', () => {
     expect(response.request().postDataJSON()).toEqual({ is_oil_operator: true })
     await expect(form(page)).toHaveCount(0)
     expect(await customerApi(page.request).get(customer.id)).toMatchObject({ is_oil_operator: true })
+    // Reload so the list fetches the freshly-saved row from the server before reopening the form;
+    // without the reload, the form can open from the list's cached pre-save row (race with WS update).
+    await page.reload()
     await openEdit(page, customer.customer_number)
     await expect(formField(page, 'is_oil_operator')).toBeChecked()
   })

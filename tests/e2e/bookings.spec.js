@@ -1,10 +1,10 @@
 const { test, expect, request: playwrightRequest } = require('@playwright/test')
 const { ADMIN, apiAs, apiLogin, loginAs, withSetting } = require('./authHelper')
-const { anonymousContext, api } = require('./helpers/fase2')
+const { anonymousContext, api } = require('./helpers/api')
 const { queueApi, ticketCard, withAdminCapacity } = require('./helpers/queue')
 const { expectTouchTarget } = require('./helpers/weighings')
 
-// WH-B, the online booking of the milling (docs/specs/parere-ondata-h.md §3): the office creates a
+// Online booking of the milling (docs/specs/parere-ondata-h.md §3): the office creates a
 // booking and confirms it; the tablet checks a booking in and its partita lands in the queue; with
 // the policy on, a visitor's public request is verified with the contact's code; a cancellation from
 // the link after the notice is refused and the office cancels with a reason.

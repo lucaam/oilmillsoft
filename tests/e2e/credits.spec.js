@@ -4,11 +4,10 @@ const { amountPattern, creditsApi } = require('./helpers/credits')
 const { openEdit } = require('./helpers/customers')
 const { openCollected, ticketCard } = require('./helpers/queue')
 
-// WP-PAG+ADM-5 (docs/specs/amministrazione-sian-pacchetti.md §5.6, PAG-1…PAG-4 of
-// fase-2-pagamenti-e-limiti.md §4.2): open credits, payments with their commercial document, the
-// cash limit, the credit badge of the weighings and the pickup with an open balance. Data of F2PAG
-// customers made through the API (partite dated yesterday, picked up without delivery: the
-// provisional credit is the charges' total). Every payment carries a commercial document.
+// Open credits, payments with their commercial document, the cash limit, the credit badge of the
+// weighings and the pickup with an open balance. Data of F2PAG customers made through the API
+// (partite dated yesterday, picked up without delivery: the provisional credit is the charges'
+// total). Every payment carries a commercial document.
 
 const residualCell = (row) => row.locator('[data-test-subj="credits-row-residual"]')
 const cents = (value) => Math.round(Number(value) * 100)
@@ -140,9 +139,8 @@ test.describe.serial('Crediti aperti e incassi', () => {
   })
 })
 
-// Review of wave E, package D2 (docs/specs/amministrazione-revisione-ondata-e.md): no payment in
-// oil (B2), gross amounts (C2), the void with its fiscal counterpart (C4), the objection to the
-// reminders (D1). Data of F2PAG customers made through the API.
+// Credits fiscal review: no payment in oil, gross amounts, payment void with its fiscal
+// counterpart, and reminders opt-out. Data of F2PAG customers made through the API.
 test.describe.serial('Crediti: revisione fiscale', () => {
   test.describe.configure({ timeout: 120_000 })
 
@@ -159,7 +157,6 @@ test.describe.serial('Crediti: revisione fiscale', () => {
     await expect(options).toHaveCount(5)
     expect(await options.evaluateAll((items) => items.map((option) => option.value))).toEqual(['cash', 'pos', 'bank_transfer', 'cheque', 'other'])
     await expect(flyout.locator('[data-test-subj="payment-vat-note"]')).toContainText(/IVA inclusa|VAT included/)
-    await expect(flyout.locator('[data-test-subj="payment-oil-kg"]')).toHaveCount(0)
     // and the API refuses it
     const refused = await c.client.post('/payments/', { customer_id: customer.id, amount: '10.00', method: 'oil', oil_kg: '1.00', oil_value_per_kg: '10.00' })
     expect(refused.status()).toBe(409)

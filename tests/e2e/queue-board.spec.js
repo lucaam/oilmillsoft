@@ -225,8 +225,15 @@ test.describe('Bacheca della coda', () => {
       expect(advanceBodies[0]).toHaveProperty('expected_completed_id', oldest.id)
     } finally {
       await page.unroute('**/api/v1/queue-tickets/advance-queue/').catch(() => {})
+      // Wait until the operation is between retries (discard button visible) before discarding it;
+      // an immediate count() check may catch a retry in flight, let the next attempt land, and
+      // the completion go through after the set-status unroute.
+      // If the test failed before the operation was created the button never appears: swallow the timeout.
       const card = ticketCard(page, oldest)
-      if (await card.locator('[data-test-subj="queue-card-discard"]').count()) await card.locator('[data-test-subj="queue-card-discard"]').click()
+      try {
+        await expect(card.locator('[data-test-subj="queue-card-discard"]')).toBeVisible({ timeout: 10_000 })
+        await card.locator('[data-test-subj="queue-card-discard"]').click()
+      } catch { /* operation was not created, or page already closed: nothing to discard */ }
       await page.unroute('**/api/v1/queue-tickets/*/set-status/').catch(() => {})
     }
     expect(await q.ticketStatus(oldest.id)).toBe('milling')

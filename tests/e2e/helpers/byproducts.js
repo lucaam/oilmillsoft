@@ -12,7 +12,7 @@
 //   test.afterAll(restoreByproducts)              // what any helper changed, as it was
 const { expect } = require('@playwright/test')
 const { apiAs } = require('../authHelper')
-const { api } = require('./fase2')
+const { api } = require('./api')
 
 const millDay = (offset = 0) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date(Date.now() + offset * 86_400_000))
 // "40.00" -> /40[.,]00/: an amount in either language

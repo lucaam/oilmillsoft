@@ -10,7 +10,7 @@
 //   const card = ticketCard(page, ticket)       // [data-test-subj=queue-ticket-card][data-ticket-id]
 const { expect } = require('@playwright/test')
 const { apiAs, customerByNumber, withCapacity } = require('../authHelper')
-const { api } = require('./fase2')
+const { api } = require('./api')
 
 const LANES = ['queued', 'milling', 'completed', 'collected']
 const LANE_OF = { registered: 'queued', accepted: 'queued', queued: 'queued', milling: 'milling', completed: 'completed', collected: 'collected' }

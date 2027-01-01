@@ -1,4 +1,4 @@
-// WH-I: member's invoice linked to a cooperative payment (member_invoice_mode=member_issues).
+// Member's invoice linked to a cooperative payment (member_invoice_mode=member_issues).
 //
 // The admin opens the link modal on payment A: both purchase documents of the member are
 // offered. After linking D1 to A the modal on payment B shows only D2 (D1's
@@ -17,7 +17,7 @@
 // settlements of that past campaign.
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { dismissToasts } = require('./helpers/lists')
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 })
@@ -63,7 +63,7 @@ test.afterAll(async () => {
   await setPolicy(DEFAULTS)
 })
 
-test.describe('WH-I: collego la fattura del socio a un pagamento (member_issues)', () => {
+test.describe('Collego la fattura del socio a un pagamento (member_issues)', () => {
   test.beforeAll(async () => {
     // 1. policy: cooperative on, the member issues the invoice
     await setPolicy({ cooperative_mode: 'on', member_invoice_mode: 'member_issues' })

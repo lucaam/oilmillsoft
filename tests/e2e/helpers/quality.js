@@ -1,4 +1,4 @@
-// Data helpers of the WG-Q spec (docs/specs/parere-ondata-g.md §1, E2E quality.spec.js): a laboratory
+// Data helpers of quality.spec.js (docs/specs/parere-ondata-g.md §1): a laboratory
 // and a panel, a sample of the oil of an owner in a tank with its analysis (the values of
 // acceptance criterion Q-01: an extra vergine at every limit), the processing line L1 and the
 // quality policy changed and given back. Paths relative to /api/v1.
@@ -8,7 +8,7 @@
 //   await q.withLine({ extraction_system: 'centrifuge_2ph' }, async () => { ... })
 //   await q.withPolicy({ cold_declaration_submitted_on: '2026-11-01' }, async () => { ... })
 const { expect } = require('@playwright/test')
-const { api } = require('./fase2')
+const { api } = require('./api')
 
 // Q-01: an extra vergine at every limit of table A (inclusive)
 const EVO_AT_LIMIT = {

@@ -4,7 +4,7 @@
 // because G4 mutates unlock_failures and replaces the public_token via reissue.
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs, csrfHeaders } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 
 // Throttle is raised to 1000/min in dev/e2e/compose.yml; UNLOCK_MAX_FAILURES=5 triggers
 // after 5 bad attempts and UNLOCK_MAX_TOTAL_FAILURES=15 disables the link permanently.

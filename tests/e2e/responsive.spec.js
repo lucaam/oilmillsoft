@@ -3,8 +3,8 @@ const { login, loginAs } = require('./authHelper')
 
 // The shell on the milling tablet, in the forklift's fullscreen views and on a phone
 // (fase-2-ux-offline.md §2.4, case J2 of §4.2). The `@tablet` and `@phone` tags select the
-// Playwright projects of WP4; the device is also set here, so the specs mean the same thing in
-// any project.
+// Playwright projects for the respective form factors; the device is also set here, so the specs
+// mean the same thing in any project.
 const TOUCH_TABLET = { viewport: { width: 1280, height: 800 }, hasTouch: true }
 // defaultBrowserType cannot change inside a file (it needs another worker): Pixel 7 is Chromium anyway
 const { defaultBrowserType: _browser, ...PIXEL_7 } = devices['Pixel 7']

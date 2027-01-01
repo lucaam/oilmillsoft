@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
 const { bottlingApi } = require('./helpers/bottling')
 
-// WH-E, the finished product and its labels (docs/specs/parere-ondata-h.md §4): the office creates an
+// The finished product and its labels (docs/specs/parere-ondata-h.md §4): the office creates an
 // article; the label of a classified lot of the mill shows its statements (the category and origin
 // texts, the harvest campaign before the TMC, the lot) and the unverified texts their warning; a
 // lot of the mill produces its stock and a movement out lowers it. The data come through the API:
@@ -84,7 +84,7 @@ test('WH-E-2: the label of a classified lot shows its statements, and the unveri
     const format = await b.format('BOT075')
     const template = await ok(await b.client.post('/labels/templates/', { code: `T${unique()}`, name: 'Etichetta del collaudo', width_mm: '70', height_mm: '50' }),
       'template')
-    // the storage conditions are mandatory on the label (the domain fix of wave H, A-3)
+    // A-3: the storage conditions are mandatory on the label
     const article = await ok(await b.client.post('/labels/articles/', { code: `L${unique()}`, name: 'Olio del collaudo', category: 'evo', format_id: format.id,
       template_id: template.id, storage_text: 'Conservare al riparo dalla luce e dal calore' }), 'article')
     const proposal = await b.client.getJson(`/labels/tmc-proposal/?performed_on=${new Date().toISOString().slice(0, 10)}`)
@@ -306,7 +306,7 @@ test('a lampante lot emptied into extra vergine asks a confirmation and then the
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 
 test('WH-E-4: the office uploads the EU organic logo of an article from its form', async ({ page }) => {
-  // the domain fix of wave H (A-4, Reg. UE 2018/848 art. 32): a label with the organic statement prints the logo
+  // A-4 (Reg. UE 2018/848 art. 32): a label with the organic statement prints the logo
   const article = await withAdmin(async (b) => {
     const format = await b.format('BOT075')
     return ok(await b.client.post('/labels/articles/', { code: `B${unique()}`, name: 'Olio biologico del collaudo', category: 'evo',
@@ -330,7 +330,7 @@ test('WH-E-4: the office uploads the EU organic logo of an article from its form
 })
 
 test('WH-E-5: the print of an article that declares the acidity edits the maximum values at the TMC of the lot', async ({ page }) => {
-  // the domain fix of wave H (A-5, Reg. UE 2022/2104 art. 10 lett. d): the lot's data, never below its analysis
+  // A-5 (Reg. UE 2022/2104 art. 10 lett. d): the lot's data, never below its analysis
   const { run, article } = await withAdmin(async (b) => {
     const tank = await millOil(b, '200.00')
     const format = await b.format('BOT075')

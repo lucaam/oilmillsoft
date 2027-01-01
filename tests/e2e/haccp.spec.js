@@ -1,9 +1,9 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { bottlingApi } = require('./helpers/bottling')
 
-// WG-H, light HACCP (docs/specs/parere-ondata-g.md §4): the administrator switches a register on
+// Light HACCP (docs/specs/parere-ondata-g.md §4): the administrator switches a register on
 // with its frequency and the storage room's thresholds, and is asked before switching an
 // obligation off; the office records a KO water analysis and opens the pre-filled
 // non-conformity (H-01), which closes only with its corrective action (H-02); the non-conformity

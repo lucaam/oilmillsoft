@@ -1,26 +1,27 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { millDay, pomaceApi, pomaceKg, restoreRules, saveRules } = require('./helpers/pomace')
 const { sianApi } = require('./helpers/sian')
 
-// WG-S (docs/specs/parere-ondata-g.md §2; the orchestrator's decision: pomace, vegetation water and
-// spreading are tabs of the by-products page). WGS-1: the administrator sets the pomace percentage
-// declared to SIAN; a completed milling produces its theoretical pomace with no SIAN line (S-01).
-// WGS-2: the office records an exit to a pomace plant with its counterparty: its G3 draft waits for
-// the administrator, its DDT of the "cessione sansa" is issued and printed (S-02); a G9 reuse
-// without a counterparty has its DDT to the mill's own site (fix round, S-8). WGS-3: a waste exit
-// needs its FIR file and has no code; the inventory below the book makes a G6 (S-05, S-14). WGS-4:
-// a vegetation water container, its opening balance (the administrator's) and the waste exit that
-// asks for the FIR.
-// WGS-5: without a region the spreading is off; with the national rules a plot, a notice to the
-// mayor (draft, PDF, sent without the technical report only once confirmed: S-3), a mayor's
-// ordinance that suspends the comune for the day (a spreading refused `spreading_suspended`, the
-// administrator revokes it: S-5) and a spreading with the declarations of the day (S-4) refused
-// by the rules (no plant cycle yet in the E2E stack: `limit_missing`; else the notice of a later
-// year: `notice_missing`, S-1). WGS-7: the office reverses its measure of a milling's water until
-// the milling's SIAN line is confirmed (403 milling_sian_confirmed), then the administrator. The
-// rules and the mill's data are restored in afterAll. UI in either language, patterns for both.
+// Pomace and spreading (docs/specs/parere-ondata-g.md §2; pomace, vegetation water and spreading
+// are tabs of the by-products page):
+// - the administrator sets the pomace percentage declared to SIAN; a completed milling produces
+//   its theoretical pomace with no SIAN line (S-01).
+// - the office records an exit to a pomace plant with its counterparty: its G3 draft waits for
+//   the administrator, its DDT of the "cessione sansa" is issued and printed (S-02); a G9 reuse
+//   without a counterparty has its DDT to the mill's own site (S-8).
+// - a waste exit needs its FIR file and has no code; the inventory below the book makes a G6 (S-05, S-14).
+// - a vegetation water container, its opening balance and the waste exit that asks for the FIR.
+// - without a region the spreading is off; with the national rules a plot, a notice to the
+//   mayor (draft, PDF, sent without the technical report only once confirmed: S-3), a mayor's
+//   ordinance that suspends the comune for the day (a spreading refused `spreading_suspended`, the
+//   administrator revokes it: S-5) and a spreading with the declarations of the day (S-4) refused
+//   by the rules (no plant cycle yet in the E2E stack: `limit_missing`; else the notice of a later
+//   year: `notice_missing`, S-1).
+// - the office reverses its measure of a milling's water until the milling's SIAN line is
+//   confirmed (403 milling_sian_confirmed), then the administrator does.
+// The rules and the mill's data are restored in afterAll. UI in either language, patterns for both.
 
 const PDF = { name: 'documento.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 E2E\n%%EOF\n') }
 

@@ -1,7 +1,7 @@
 const fs = require('fs')
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { queueApi, ticketCard, withAdminCapacity } = require('./helpers/queue')
 const { deleteWeighings } = require('./helpers/weighings')
 
@@ -105,8 +105,6 @@ test.describe.serial('Addebiti di partita', () => {
     await loginAs(page, 'admin')
     const client = api(page)
     const stored = await client.getJson(`/queue-tickets/${ticket.id}/`)
-    // the all-or-nothing repricing comes with the backend fix of wave D (as has_charges)
-    test.skip(!('has_charges' in stored), 'the backend has no all-or-nothing repricing yet')
     const yesterday = millDay(-1)
     const revenue = async () => (await client.getJson(`/revenue/customers/?date_from=${yesterday}&date_to=${yesterday}`))
       .customers.find((item) => item.customer_number === customer.customer_number)
@@ -162,8 +160,6 @@ test.describe('Addebiti di una partita tornata in coda', () => {
 
       const queued = await q.ticket(partita.id)
       expect(queued.status).toBe('queued')
-      // the field comes with the backend fix of wave D (queue tickets serializer)
-      test.skip(!('has_charges' in queued), 'the queue serializer does not send has_charges yet')
       expect(queued.has_charges).toBe(true)
 
       await page.goto('/queue')

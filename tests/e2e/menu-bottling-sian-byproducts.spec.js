@@ -1,26 +1,24 @@
 const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 
-// Wave F foundations (amministrazione-sian-pacchetti.md §2 F0): the three new menu entries with
-// their placeholder pages, by role (ADM-3, ADM-4 and ADM-6 fill them in), and the two new
-// sections of "Regole amministrative", each holding the panel of its package (empty until the
-// package fills it in). The pages are for the staff; the tablet, the forklift and the viewer
-// are denied them.
+// Bottling, SIAN registry and by-products: the three menu entries with their pages, by role,
+// and the two new sections of "Regole amministrative", each holding the panel of its package.
+// The pages are for the staff; the tablet, the forklift and the viewer are denied them.
 const BOTTLING = /^(Confezionamento|Bottling)$/
 const SIAN_REGISTRY = /^(Registro SIAN|SIAN registry)$/
 const BYPRODUCTS = /^(Sottoprodotti|By-products)$/
 const ADMIN_POLICIES = /^(Regole amministrative|Administrative rules)$/
 const DENIED = /Non hai permesso|You do not have permission/i
-// [menu label, path, page]; ADM-3, ADM-4 and ADM-6 filled their pages in (bottling, sian, byproducts specs)
+// [menu label, path, page]; the bottling, sian and byproducts specs fill their pages in
 const PAGES = [
   [BOTTLING, '/bottling', 'bottling-page'],
-  [SIAN_REGISTRY, '/sian_registry', 'sian-page'], // ADM-4 filled it in: its page (sian.spec.js)
-  [BYPRODUCTS, '/byproducts', 'byprod-page'], // ADM-6 filled it in: its page (byproducts.spec.js)
+  [SIAN_REGISTRY, '/sian_registry', 'sian-page'], // sian.spec.js fills its page
+  [BYPRODUCTS, '/byproducts', 'byprod-page'], // byproducts.spec.js fills its page
 ]
-const WAVE_E_SECTIONS = ['compliance', 'stock', 'credits', 'notifications']
-const WAVE_F_SECTIONS = ['bottling', 'sian', 'byproducts']
+const EARLIER_SECTIONS = ['compliance', 'stock', 'credits', 'notifications']
+const NEW_SECTIONS = ['bottling', 'sian', 'byproducts']
 
-test.describe('Ondata F: fondamenta', () => {
+test.describe('Menu e accesso: confezionamento, SIAN e sottoprodotti', () => {
   test("l'amministratore vede confezionamento, registro SIAN e sottoprodotti nel menu e li apre", async ({ page }) => {
     await loginAs(page, 'admin')
     await page.goto('/dashboard')
@@ -39,16 +37,16 @@ test.describe('Ondata F: fondamenta', () => {
       }
     })
 
-    await test.step('The administrative rules gain the bottling and SIAN sections, after the wave E ones', async () => {
+    await test.step('The administrative rules gain the bottling and SIAN sections, after the earlier ones', async () => {
       await sidebar.getByRole('link', { name: ADMIN_POLICIES }).click()
       await expect(page).toHaveURL(/\/admin_policies$/)
       await expect(page.getByRole('heading', { name: ADMIN_POLICIES, level: 1 })).toBeVisible()
       const tabs = page.locator('[data-test-subj^="admin-policies-tab-"]')
       await expect(tabs.first()).toBeVisible()
       const ids = await tabs.evaluateAll((items) => items.map((item) => item.getAttribute('data-test-subj').replace('admin-policies-tab-', '')))
-      // the later waves add theirs after these (wave G: wave-g-scaffold.spec.js)
-      expect(ids.slice(0, WAVE_E_SECTIONS.length + WAVE_F_SECTIONS.length)).toEqual([...WAVE_E_SECTIONS, ...WAVE_F_SECTIONS])
-      for (const section of WAVE_F_SECTIONS) {
+      // the later sections add theirs after these (see menu-quality-einvoices-haccp.spec.js)
+      expect(ids.slice(0, EARLIER_SECTIONS.length + NEW_SECTIONS.length)).toEqual([...EARLIER_SECTIONS, ...NEW_SECTIONS])
+      for (const section of NEW_SECTIONS) {
         await page.locator(`[data-test-subj="admin-policies-tab-${section}"]`).click()
         await expect(page.locator(`[data-test-subj="admin-policies-tab-${section}"]`)).toHaveAttribute('aria-selected', 'true')
         await expect(page.locator(`[data-test-subj="admin-policies-panel-${section}"]`)).toBeAttached()

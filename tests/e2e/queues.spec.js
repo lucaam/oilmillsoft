@@ -116,21 +116,31 @@ test.describe('Coda molitura', () => {
       expect(statusRequests[1].body.oil_liters).toBe('52.4')
       expect(batchPatches).toEqual([])
 
+      // Read the ticket ID before moving to collected: after multiple repetitions, the collected
+      // lane can hold several C0014 tickets (moved there by the finally block), so we must
+      // identify this specific ticket by ID rather than by customer name text alone.
+      const thisTicketId = await ready.getAttribute('data-ticket-id')
       await ready.locator('[data-test-subj="queue-action-collected"]').click()
-      await confirmPickup(page) // WP-PAG: the office confirms the open balance
+      await confirmPickup(page) // the office confirms the open balance
       await openCollected(page)
-      await expect(lane(page, 'collected').locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Cliente E2E 14' })).toBeVisible()
+      await expect(lane(page, 'collected').locator(`[data-test-subj="queue-ticket-card"][data-ticket-id="${thisTicketId}"]`)).toBeVisible()
 
       // E2: the undo of the header undoes the pickup through its audit event
       const undo = page.locator('[data-test-subj="undo-button"]')
       await expect(undo).toBeEnabled()
       await undo.click()
-      await expect(lane(page, 'completed').locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Cliente E2E 14' }).locator('[data-test-subj="queue-action-collected"]')).toBeVisible()
-      const ticketId = Number(await ready.getAttribute('data-ticket-id'))
+      await expect(lane(page, 'completed').locator(`[data-test-subj="queue-ticket-card"][data-ticket-id="${thisTicketId}"]`).locator('[data-test-subj="queue-action-collected"]')).toBeVisible()
+      const ticketId = Number(thisTicketId)
       expect(await q.ticketStatus(ticketId)).toBe('completed')
     } finally {
-      // a partita left milling by a failure would fill the seed's single slot
-      for (const item of (await q.active()).filter((ticket) => ticket.customer?.customer_number === 'C0014' && ticket.status === 'milling')) await q.dispose(item)
+      // a partita left milling by a failure would fill the seed's single slot;
+      // a completed ticket (with oil) blocks a new enqueue for the same customer on the next
+      // repetition: move it to collected so the active-ticket constraint is lifted
+      const c14 = (await q.active()).filter((ticket) => ticket.customer?.customer_number === 'C0014')
+      for (const item of c14) {
+        if (item.status === 'completed') await q.setStatus(item, 'collected').catch(() => {})
+        else await q.dispose(item)
+      }
       expect((await setCapacity(capacity)).ok()).toBeTruthy()
     }
   })

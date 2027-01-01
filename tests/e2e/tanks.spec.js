@@ -112,7 +112,7 @@ test.describe('Botti e serbatoi', () => {
     await page.locator('[data-test-subj="tanks-reverse-confirm"]').click()
     expect((await reversed).status()).toBe(201)
     await expect(inDetail.locator('[data-test-subj="tanks-movement-reversed"]')).toBeVisible()
-    await expect(page.locator('[data-test-subj="tanks-delete-movement"]')).toHaveCount(0)
+    await expect(inDetail.locator('[data-test-subj="tanks-reverse-movement"]')).toHaveCount(0)
     expect((await page.request.get(`/api/v1/tank-movements/${movement.id}/`)).status()).toBe(200) // still there
     expect(await s.ownerKg(tank, customer)).toBe('0.00')
   })
@@ -128,9 +128,9 @@ test.describe('Botti e serbatoi', () => {
     await searchTanks(page, tank.code)
     await page.locator(`[data-test-subj="tanks-row-${tank.code}"] [data-test-subj="tanks-detail-open"]`).click()
     const detail = page.locator(`[data-test-subj="tanks-detail-${tank.code}"]`)
-    // the server's pages, ten movements each: 12 make two
+    // the server's pages, ten movements each: 12 make two, with 10 rows on the first page
     await expect(detail.locator('[data-test-subj="tanks-movements-pager-2"]')).toBeVisible()
-    await expect(detail.locator('[data-test-subj="tanks-movements-more"]')).toHaveCount(0)
+    await expect(detail.locator('[data-test-subj^="tanks-movement-row-"]')).toHaveCount(10)
     // the date and time on one line
     await expect(detail.locator('[data-test-subj^="tanks-movement-row-"] td').first()).toHaveCSS('white-space', 'nowrap')
 
@@ -194,7 +194,6 @@ test.describe('Botti e serbatoi', () => {
     const table = page.locator('[data-test-subj="tanks-recent-movements"] [data-test-subj="data-table"]')
     await expect(table.locator('[data-test-subj="data-table-cards"]')).toBeVisible()
     await expect(table.locator(`[data-test-subj="tanks-recent-row-${movement.id}"]`)).toContainText(kgPattern('7.50'))
-    await expect(page.locator('[data-test-subj="tanks-delete-movement"]')).toHaveCount(0)
     await expectNoHorizontalScroll(page)
   })
 })

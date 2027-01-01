@@ -87,7 +87,7 @@ test.describe('Impostazioni: colori del marchio', () => {
 })
 
 // H3 – Tara per cassetta: impostando 6,000 l'anteprima della pesata manuale usa 6,000 a cassetta.
-// uses manual-weighing-tare-preview (conservato da WP6, vedi spec §5.3 WP4).
+// uses manual-weighing-tare-preview.
 test.describe('H3: Tara per cassetta', () => {
   test('H3: tara 6,000 kg a cassetta nella pesata manuale; API ripristina il valore originale', async ({ page }) => {
     await loginAs(page, 'admin')

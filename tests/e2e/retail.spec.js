@@ -3,7 +3,7 @@ const { apiAs, loginAs } = require('./authHelper')
 const { bottlingApi } = require('./helpers/bottling')
 const { millDay } = require('./helpers/byproducts')
 
-// WH-R, the counter sale with the cash register (docs/specs/parere-ondata-h.md §5): the office sells
+// The counter sale with the cash register (docs/specs/parere-ondata-h.md §5): the office sells
 // two bottles of a lot of the mill and copies the document the till printed, the stock goes down; a
 // return with the restock off goes to quarantine; a void by the office is refused while the policy
 // says administrators; the S0 draft of the week appears for the lot; bulk oil to a consumer is refused
@@ -200,7 +200,7 @@ test('WH-R-4: the S0 draft of the week appears for the lot', async ({ page }) =>
 })
 
 test('WH-R-5: bulk oil is never sold to a consumer and the rules of the counter offer no choice on it', async ({ page }) => {
-  // Reg. UE 2022/2104 art. 4 par. 1: the final consumer gets packages of at most 5 L (domain review of wave H)
+  // Reg. UE 2022/2104 art. 4 par. 1: the final consumer gets packages of at most 5 L
   const office = await apiAs('office')
   try {
     const tank = await withAdmin((b) => b.createTank())

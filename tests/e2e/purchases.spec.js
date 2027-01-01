@@ -1,11 +1,11 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
 const { bottlingApi } = require('./helpers/bottling')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { queueApi, ticketCard, withAdminCapacity } = require('./helpers/queue')
 const { pickCustomer } = require('./helpers/weighings')
 
-// WH-P, the own account (docs/specs/parere-ondata-h.md §1): an own weighing becomes an olive intake,
+// The own account (docs/specs/parere-ondata-h.md §1): an own weighing becomes an olive intake,
 // an own partita (no customer) and a milling into a tank of the mill, with its B3 draft in the SIAN
 // registry; an intake is confirmed, valued and approved, a supplier payment is allocated to it and its
 // payable is settled; a bulk sale of the mill's oil gets its DDT; a bulk sale of oil awaiting
@@ -249,7 +249,7 @@ test('WHP-2: an intake is confirmed, valued and approved; a supplier payment set
     expect(payment.allocated).toBe(amount)
     await expect(flyout).toHaveCount(0)
     await expect(page.locator(`[data-test-subj="payment-row-${payment.id}"]`)).toBeVisible()
-    // WH-C fix round (code review A2): the allocation is named by its own kind
+    // the allocation is named by its own kind (intake, not payment)
     await expect(page.locator(`[data-test-subj="payment-row-${payment.id}"]`)).toContainText(new RegExp(`(assunzione|intake) #${intake.id}`))
     await expect(page.locator(`[data-test-subj="payable-row-intake-${intake.id}"]`)).toHaveCount(0)
     await page.locator('[data-test-subj="payables-include-settled"]').check()
@@ -411,7 +411,7 @@ test('WHP-5: a supplier\'s document and a signed contract are downloaded, never 
 })
 
 test('WHP-6: a contract shorter than twelve months asks the legal length, then keeps its conventional end', async ({ page }) => {
-  // the domain fix of wave H (B-6, D.Lgs. 198/2021 art. 3 c. 4): a confirmation, never a 400; by law it lasts twelve months
+  // B-6 (D.Lgs. 198/2021 art. 3 c. 4): a confirmation, never a 400; by law it lasts twelve months
   const seller = await withAdmin((client) => supplier(client))
   const start = millDay()
   const end = millDay(90)

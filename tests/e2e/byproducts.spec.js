@@ -2,17 +2,16 @@ const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 const { NOTE, amountPattern, byproductsApi, millDay, nextCode, restoreByproducts } = require('./helpers/byproducts')
 
-// ADM-6 (docs/specs/amministrazione-sian-pacchetti.md §10.6, domain opinion of wave F §3): the
-// pit in bags. ADM6-1: the admin creates the article and its "Sottoprodotto" item in the price
-// list in force, with its own VAT rate; the office records a production of 50 bags and sees the
-// stock. ADM6-2: the office sells 10 bags in cash with the commercial document: the stock becomes
-// 40 and the sale shows 40,00 €. ADM6-3: a sale with "Documento da emettere" is an open item
-// "Vendita senza documento" in Riconciliazione → Punti aperti, resolved by linking the document
-// there. ADM6-4: an article not verified asks the office a confirmation (the policy confirm), is
-// refused under the policy block, and the admin voids a sale (the bags come back). ADM6-5 (fix
-// round of wave F): the document of a sale is used by it (never "unlinked", never offered to the
-// next passer-by); left with the voided sale it is unmatched ("only voided sales") and offered
-// again, and the next sale matches it.
+// The pit in bags (docs/specs/amministrazione-sian-pacchetti.md §10.6). ADM6-1: the admin creates
+// the article and its "Sottoprodotto" item in the price list in force, with its own VAT rate; the
+// office records a production of 50 bags and sees the stock. ADM6-2: the office sells 10 bags in
+// cash with the commercial document: the stock becomes 40 and the sale shows 40,00 €. ADM6-3: a
+// sale with "Documento da emettere" is an open item "Vendita senza documento" in Riconciliazione →
+// Punti aperti, resolved by linking the document there. ADM6-4: an article not verified asks the
+// office a confirmation (the policy confirm), is refused under the policy block, and the admin
+// voids a sale (the bags come back). ADM6-5: the document of a sale is used by it (never
+// "unlinked", never offered to the next passer-by); left with the voided sale it is unmatched
+// ("only voided sales") and offered again, and the next sale matches it.
 // The articles have unique codes (the stack may keep an earlier run's); the price items are
 // deactivated and the policy restored in afterAll. UI in English, patterns for both languages.
 
@@ -96,7 +95,7 @@ test.describe.serial('Sottoprodotti: nocciolino', () => {
   })
 
   test('ADM6-2: the office sells 10 bags in cash with the commercial document', async ({ page }) => {
-    test.skip(!product, 'ADM6-1 made the article')
+    expect(product, 'ADM6-1 must have completed').toBeTruthy()
     await loginAs(page, 'office')
     const helper = byproductsApi(page)
     await page.goto('/byproducts?tab=sales')
@@ -127,7 +126,7 @@ test.describe.serial('Sottoprodotti: nocciolino', () => {
   })
 
   test('ADM6-3: a sale with the document to be issued is an open item of the reconciliation', async ({ page }) => {
-    test.skip(!product, 'ADM6-1 made the article')
+    expect(product, 'ADM6-1 must have completed').toBeTruthy()
     await loginAs(page, 'office')
     const helper = byproductsApi(page)
     const customer = await helper.client.createCustomer('F2ADM6')
@@ -222,8 +221,8 @@ test.describe.serial('Sottoprodotti: nocciolino', () => {
   })
 
   test('ADM6-5: the document of a sale is used by it; left with the voided sale, it is unmatched and offered again', async ({ page }) => {
-    // fix round of wave F: the fiscal documents count the sales (paid, unlinked), and the
-    // reconciliation says why a document is unmatched (voided_sales)
+    // the fiscal documents count the sales (paid, unlinked), and the reconciliation says why
+    // a document is unmatched (voided_sales)
     await loginAs(page, 'office')
     const helper = byproductsApi(page)
     const article = await helper.createProduct()

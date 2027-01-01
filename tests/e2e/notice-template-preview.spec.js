@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 
 // The preview of a notification template from the list, without the editor, as an admin: an
 // email is the HTML the customer gets, in a sandboxed frame; an SMS is a message bubble. Both
