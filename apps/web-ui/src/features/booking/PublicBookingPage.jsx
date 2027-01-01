@@ -1,11 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Box, Button, Checkbox, Container, Group, Image, Input, NativeSelect, Paper, ScrollArea, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { IconCalendar } from '@tabler/icons-react'
 import { ApiError } from '../../lib/api'
 import { addDays, apiDecimal, formatNumber, millToday } from '../../lib/format'
-import { DateField, DecimalInput, ErrorAlert, Notice } from '../../ui'
+import { DateField, DecimalInput, ErrorAlert, Notice, focusFirstInvalid } from '../../ui'
 import {
   CERTIFICATIONS,
   DESTINATIONS,
@@ -17,8 +18,6 @@ import {
 } from './bookingApi'
 
 const SLOT_COLORS = { available: 'green', limited: 'yellow', full: 'red' }
-// the fields of a request in the page's order: the first one with a problem takes the focus
-const FIELDS = ['day', 'slot', 'kg', 'name', 'contact', 'phone', 'email', 'privacy']
 // a refusal of the server under its field: the fields it names, or the field its code is about
 const SERVER_FIELDS = { contact_name: 'name', contact: 'contact', contact_phone: 'phone', contact_email: 'email', estimated_kg: 'kg', starts_at: 'slot' }
 const CODE_FIELDS = {
@@ -74,10 +73,7 @@ export default function PublicBookingPage() {
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [slotsError, setSlotsError] = useState('')
   const [slotsAttempt, setSlotsAttempt] = useState(0)
-  const fields = {
-    day: useRef(null), slots: useRef(null), slotsRetry: useRef(null), kg: useRef(null), name: useRef(null), phone: useRef(null), email: useRef(null),
-    privacy: useRef(null),
-  }
+  const formRef = useRef(null)
   const slotLabelId = useId()
   const slotErrorId = useId()
   const contactLabelId = useId()
@@ -140,20 +136,6 @@ export default function PublicBookingPage() {
   const contactInput = (key) => (refused[key]
     ? { error: refused[key] }
     : { error: Boolean(contactError), attributes: contactError ? { input: { 'aria-describedby': contactErrorId } } : undefined })
-  const focusFirst = (key) => {
-    const target = {
-      day: fields.day.current,
-      // the failed read's retry, else the first free slot
-      slot: slotsError ? fields.slotsRetry.current?.querySelector('button') : fields.slots.current?.querySelector('button:not(:disabled)'),
-      kg: fields.kg.current,
-      name: fields.name.current,
-      contact: fields.phone.current,
-      phone: fields.phone.current,
-      email: fields.email.current,
-      privacy: fields.privacy.current,
-    }[key]
-    target?.focus()
-  }
   const edit = (keys, setter) => (value) => {
     setter(value)
     setRefused((current) => (keys.some((key) => current[key]) ? Object.fromEntries(Object.entries(current).filter(([key]) => !keys.includes(key))) : current))
@@ -177,10 +159,9 @@ export default function PublicBookingPage() {
   const submit = async (event) => {
     event?.preventDefault?.()
     if (busy) return
-    const first = FIELDS.find((key) => missing[key] !== null && missing[key] !== undefined)
-    if (first || slotsLoading || !line) {
-      setTried(true)
-      focusFirst(first)
+    if (Object.values(missing).some((problem) => problem !== null) || slotsLoading || !line) {
+      flushSync(() => setTried(true))
+      focusFirstInvalid(formRef.current)
       return
     }
     setBusy(true)
@@ -201,8 +182,8 @@ export default function PublicBookingPage() {
         setError(text)
         return
       }
-      setRefused(Object.fromEntries(keys.map((key) => [key, text])))
-      focusFirst(FIELDS.find((key) => keys.includes(key)))
+      flushSync(() => setRefused(Object.fromEntries(keys.map((key) => [key, text]))))
+      focusFirstInvalid(formRef.current)
     }
   }
 
@@ -220,7 +201,7 @@ export default function PublicBookingPage() {
         {!info && <Stack gap="xs">{[1, 2, 3, 4, 5, 6].map((key) => <Skeleton key={key} height={14} />)}</Stack>}
         {info && info.lines.length === 0 && <Notice tone="info" icon={<IconCalendar size={18} />} title={t('booking.public.no_lines')} data-test-subj="public-booking-no-lines" />}
         {info && info.lines.length > 0 && (
-          <form onSubmit={submit} noValidate>
+          <form ref={formRef} onSubmit={submit} noValidate>
             <Stack gap="md">
               <Paper withBorder p="lg">
                 <Stack gap="md">
@@ -234,7 +215,6 @@ export default function PublicBookingPage() {
                       data-test-subj="public-booking-line"
                     />
                     <DateField
-                      ref={fields.day}
                       label={t('booking.fields.day')}
                       description={t('booking.public.window', { days: info.window_days, hours: info.cutoff_hours })}
                       required
@@ -254,7 +234,8 @@ export default function PublicBookingPage() {
                       {tried && <Text size="sm" role="status" data-test-subj="public-booking-slots-loading">{t('booking.public.slots_loading')}</Text>}
                     </Stack>
                   )}
-                  <Box ref={fields.slotsRetry}>
+                  {/* the slot cannot be chosen: the retry of the failed read takes the focus */}
+                  <Box aria-invalid={tried && slotsError ? true : undefined}>
                     <ErrorAlert error={slotsError} onRetry={() => setSlotsAttempt((attempt) => attempt + 1)} data-test-subj="public-booking-slots-error" />
                   </Box>
                   {day && slots?.length === 0 && <Text size="sm" c="dimmed" data-test-subj="public-booking-no-slots">{t('booking.public.no_slots')}</Text>}
@@ -269,8 +250,9 @@ export default function PublicBookingPage() {
                       role="group"
                       aria-labelledby={slotLabelId}
                       aria-describedby={slotError ? slotErrorId : undefined}
+                      aria-invalid={slotError ? true : undefined}
                     >
-                      <Group ref={fields.slots} gap="xs" wrap="wrap" mt={4}>
+                      <Group gap="xs" wrap="wrap" mt={4}>
                         {slots.map((slot) => {
                           const label = slotLabel(slot)
                           const chosen = startsAt === slot.starts_at
@@ -299,7 +281,6 @@ export default function PublicBookingPage() {
                 <Stack gap="md">
                   <Title order={2} size="h4">{t('booking.public.what')}</Title>
                   <DecimalInput
-                    ref={fields.kg}
                     label={t('booking.fields.estimated_kg')}
                     description={kgLimits(t, line)}
                     required
@@ -337,7 +318,7 @@ export default function PublicBookingPage() {
                     <Title order={2} size="h4">{t('booking.public.who')}</Title>
                     <Text size="xs" c="dimmed">{t('booking.public.who_help')}</Text>
                   </div>
-                  <TextInput ref={fields.name} label={t('booking.fields.contact_name')} required maxLength={120} autoComplete="name" value={name}
+                  <TextInput label={t('booking.fields.contact_name')} required maxLength={120} autoComplete="name" value={name}
                     onChange={(event) => edit(['name'], setName)(event.currentTarget.value)} error={shown('name')} errorProps={{ 'data-test-subj': 'public-booking-name-error' }}
                     data-test-subj="public-booking-name" />
                   {/* one of the two: the group is what is required, each field alone is not */}
@@ -353,9 +334,9 @@ export default function PublicBookingPage() {
                     aria-describedby={contactError ? contactErrorId : undefined}
                   >
                     <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="md" mt={4}>
-                      <TextInput ref={fields.phone} type="tel" label={t('booking.fields.contact_phone')} autoComplete="tel" value={phone} {...contactInput('phone')}
+                      <TextInput type="tel" label={t('booking.fields.contact_phone')} autoComplete="tel" value={phone} {...contactInput('phone')}
                         onChange={(event) => edit(['contact', 'phone'], setPhone)(event.currentTarget.value)} data-test-subj="public-booking-phone" />
-                      <TextInput ref={fields.email} type="email" label={t('booking.fields.contact_email')} autoComplete="email" value={email} {...contactInput('email')}
+                      <TextInput type="email" label={t('booking.fields.contact_email')} autoComplete="email" value={email} {...contactInput('email')}
                         onChange={(event) => edit(['contact', 'email'], setEmail)(event.currentTarget.value)} data-test-subj="public-booking-email" />
                     </SimpleGrid>
                   </Input.Wrapper>
@@ -371,7 +352,6 @@ export default function PublicBookingPage() {
                     </Paper>
                   </ScrollArea.Autosize>
                   <Checkbox
-                    ref={fields.privacy}
                     checked={read}
                     onChange={(event) => edit(['privacy'], setRead)(event.currentTarget.checked)}
                     required
@@ -379,6 +359,7 @@ export default function PublicBookingPage() {
                     error={shown('privacy')}
                     attributes={{ error: { 'data-test-subj': 'public-booking-privacy-error' } }}
                     wrapperProps={{ 'data-test-subj': 'public-booking-privacy' }}
+                    aria-invalid={shown('privacy') ? true : undefined}
                   />
                 </Stack>
               </Paper>
