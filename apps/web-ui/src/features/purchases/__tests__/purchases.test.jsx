@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
+import { clickArmed } from '../../../test/confirm'
 
 // the picker searches the customers on the server: a button that picks the customer 7 is enough here
 vi.mock('../../../ui/CustomerPicker', () => ({
@@ -548,10 +549,44 @@ describe('OilPurchasesTab', () => {
     expect(await within(flyout).findByTestId('oil-purchase-confirm-origin_tank_mismatch')).toHaveTextContent("la riga C avrà l'origine 3")
     expect(within(flyout).getByTestId('oil-purchase-save')).toBeDisabled() // the reason first
     fireEvent.change(within(flyout).getByTestId('oil-purchase-confirm-reason'), { target: { value: 'Miscela UE come da contratto' } })
-    fireEvent.click(within(flyout).getByTestId('oil-purchase-save'))
+    await clickArmed(within(flyout).getByTestId('oil-purchase-save'))
     await waitFor(() => expect(screen.queryByTestId('oil-purchase-flyout')).toBeNull())
     expect(writes[0].body).toEqual({ source: 'supplier', kg: '500', unit_price: '6.5', supplier_id: 7, tank_id: 5, category: 'evo', is_organic: false })
     expect(writes[1].body).toMatchObject({ acknowledge: ['origin_tank_mismatch'], reason: 'Miscela UE come da contratto' })
+  })
+
+  it('asked again after a confirmation, sends a purchase\'s new warning only once the button is armed', async () => {
+    const mismatch = { code: 'origin_tank_mismatch', severity: 'warning', confirm: true, declared_origin_code: '2', proposed_origin_code: '3' }
+    const answers = [
+      [{ code: 'confirmation_required', detail: 'x', warnings: [mismatch] }, 409],
+      [{ code: 'confirmation_required', detail: 'x', warnings: [mismatch, { code: 'tank_mixed_origin', severity: 'warning' }] }, 409],
+    ]
+    const { writes } = server([
+      [/^POST \/purchases\/oil-purchases\/$/, () => answers.shift() ?? [{ id: 3, kg: '500.00', result_warnings: [] }, 201]],
+      ['/storage-tanks/', page([{ id: 5, code: 'P1', name: 'Botte 1' }])],
+      ['/purchases/contracts/', page([])],
+      ['/purchases/oil-purchases/', page([])],
+    ])
+    wrap(<OilPurchasesTab user={office} />)
+    fireEvent.click(await screen.findByTestId('oil-purchase-new'))
+    const flyout = await screen.findByTestId('oil-purchase-flyout')
+    fireEvent.click(within(flyout).getByTestId('oil-purchase-supplier'))
+    await waitFor(() => expect(within(flyout).getByRole('option', { name: 'P1 · Botte 1' })).toBeInTheDocument())
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-tank'), { target: { value: '5' } })
+    fireEvent.change(within(flyout).getByTestId('oil-purchase-kg'), { target: { value: '500' } })
+    const save = within(flyout).getByTestId('oil-purchase-save')
+    fireEvent.click(save)
+    fireEvent.change(await within(flyout).findByTestId('oil-purchase-confirm-reason'), { target: { value: 'Miscela UE come da contratto' } })
+    await clickArmed(save)
+    await within(flyout).findByTestId('oil-purchase-confirm-tank_mixed_origin')
+    expect(within(flyout).getByRole('group', { name: 'Avvisi da confermare' })).toHaveFocus()
+    fireEvent.click(save) // the second half of a double-click: the reason of the first question is still there
+    fireEvent.submit(within(flyout).getByTestId('oil-purchase-kg').closest('form')) // an Enter in a field
+    await waitFor(() => expect(save).toBeEnabled(), { timeout: 2000 })
+    expect(writes).toHaveLength(2)
+    fireEvent.click(save)
+    await waitFor(() => expect(screen.queryByTestId('oil-purchase-flyout')).toBeNull())
+    expect(writes.map((write) => write.body.acknowledge)).toEqual([undefined, ['origin_tank_mismatch'], ['origin_tank_mismatch', 'tank_mixed_origin']])
   })
 
   it('warns before saving when the oil goes into a tank reserved for the customers\' oil, the customer\'s own tank too', async () => {

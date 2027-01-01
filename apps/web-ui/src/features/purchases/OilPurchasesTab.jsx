@@ -6,7 +6,7 @@ import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
-import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
+import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify, useConfirmation } from '../../ui'
 import { ConfirmWarnings, WarningsCallout, reasonOk } from './Warnings'
 import {
   CATEGORIES, CERTIFICATIONS, OIL_SOURCES, REASON_MAX, REASON_MIN, confirmationCodes, errorText, loadContracts, loadOilPurchases, loadTanks, paths,
@@ -28,7 +28,7 @@ const t0a = (ticket) => ['completed', 'collected'].includes(ticket.status) && ti
 // and origin declared), a customer's oil in a tank (T6 + C0), or part of the oil of a customer's
 // milling given back at once (T0A + C0). A tank reserved to the customers' oil is said in its option
 // and, once it is where the oil goes, under the field. A 409 confirmation_required shows its
-// warnings and asks a reason, then the purchase is sent again with `acknowledge`.
+// warnings and asks a reason, then the armed button sends the purchase again with `acknowledge`.
 function OilPurchaseFlyout({ onClose, onSaved }) {
   const { t } = useTranslation()
   const write = useWrite()
@@ -40,6 +40,7 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
   const [error, setError] = useState(null)
   const [dayError, setDayError] = useState(null)
   const [confirm, setConfirm] = useState(null) // the warnings asking a confirmation
+  const confirmation = useConfirmation(confirm)
   const [reason, setReason] = useState('')
   const set = (key) => (value) => {
     setForm((previous) => ({ ...previous, [key]: value }))
@@ -116,8 +117,10 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
     if (result.skipped) return
     if (!result.ok) {
       if (result.error?.code === 'confirmation_required') {
-        setConfirm(result.error.data?.warnings ?? [])
-        setError(null)
+        confirmation.ask(() => {
+          setConfirm(result.error.data?.warnings ?? [])
+          setError(null)
+        })
         return
       }
       if (result.error?.data?.field === 'purchased_at') setDayError(errorText(result.error, 'purchases.oil.failed'))
@@ -141,7 +144,8 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
     <Group justify="space-between" gap="sm">
       <Button variant="default" onClick={onClose} disabled={write.busy} data-test-subj="oil-purchase-cancel">{t('purchases.common.cancel')}</Button>
       <OnlineOnly>
-        <Button variant="filled" type="submit" form="oil-purchase-form" loading={write.busy} disabled={!valid} data-test-subj="oil-purchase-save">
+        <Button variant="filled" {...(confirm ? { onClick: () => submit() } : { type: 'submit', form: 'oil-purchase-form' })} loading={write.busy}
+          disabled={!valid || (Boolean(confirm) && !confirmation.armed)} data-test-subj="oil-purchase-save">
           {confirm ? t('purchases.common.confirm_and_save') : t('purchases.common.save')}
         </Button>
       </OnlineOnly>
@@ -150,7 +154,8 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
 
   return (
     <FormDrawer opened title={t('purchases.oil.new_title')} onClose={onClose} busy={write.busy} footer={footer} data-test-subj="oil-purchase-flyout">
-      <form id="oil-purchase-form" onSubmit={submit} noValidate>
+      {/* with a confirmation asked, Enter shows it: only the footer's button confirms */}
+      <form id="oil-purchase-form" onSubmit={confirmation.guardSubmit(submit)} noValidate>
         <Stack gap="md">
           <Input.Wrapper label={t('purchases.oil.source')} description={t(`purchases.oil.source_help.${form.source}`)} inputWrapperOrder={['label', 'input', 'description']}>
             <Group role="group" gap="xs" aria-label={t('purchases.oil.source')} my={4} data-test-subj="oil-purchase-source">
@@ -228,7 +233,7 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
             </>
           )}
           <Textarea label={t('purchases.common.notes')} autosize minRows={2} value={form.notes} onChange={setText('notes')} data-test-subj="oil-purchase-notes" />
-          <ConfirmWarnings warnings={confirm} reason={reason} onReason={setReason} testSubj="oil-purchase-confirm" disabled={write.busy} />
+          <ConfirmWarnings warnings={confirm} confirmation={confirmation} reason={reason} onReason={setReason} testSubj="oil-purchase-confirm" disabled={write.busy} />
           <ErrorAlert error={error} data-test-subj="oil-purchase-error" />
         </Stack>
       </form>

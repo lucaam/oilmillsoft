@@ -5,7 +5,7 @@ import { IconFileText, IconPlus, IconPrinter, IconTrash, IconX } from '@tabler/i
 import { can } from '../../capabilities'
 import { apiDecimal, formatDate, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
-import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify } from '../../ui'
+import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, notify, useConfirmation } from '../../ui'
 import { TRANSPORTS } from '../bottling/bottlingModel'
 import { printDdt } from '../bottling/ddtPrint'
 import { ConfirmWarnings, WarningsCallout, reasonOk } from './Warnings'
@@ -50,6 +50,7 @@ function BulkSaleFlyout({ onClose, onSaved }) {
   const [contracts, setContracts] = useState([])
   const [error, setError] = useState(null)
   const [confirm, setConfirm] = useState(null)
+  const confirmation = useConfirmation(confirm)
   const [reason, setReason] = useState('')
   // a refusal about the buyer or the recipient, under its field ({ buyer_id | recipient_id: text })
   const [partyErrors, setPartyErrors] = useState({})
@@ -101,7 +102,7 @@ function BulkSaleFlyout({ onClose, onSaved }) {
     if (result.skipped) return
     if (!result.ok) {
       if (result.error?.code === 'confirmation_required') {
-        setConfirm(result.error.data?.warnings ?? [])
+        confirmation.ask(() => setConfirm(result.error.data?.warnings ?? []))
         return
       }
       const field = result.error?.data?.field
@@ -119,7 +120,8 @@ function BulkSaleFlyout({ onClose, onSaved }) {
     <Group justify="space-between" gap="sm">
       <Button variant="default" onClick={onClose} disabled={write.busy} data-test-subj="bulk-sale-cancel">{t('purchases.common.cancel')}</Button>
       <OnlineOnly>
-        <Button variant="filled" type="submit" form="bulk-sale-form" loading={write.busy} disabled={!valid} data-test-subj="bulk-sale-save">
+        <Button variant="filled" {...(confirm ? { onClick: () => submit() } : { type: 'submit', form: 'bulk-sale-form' })} loading={write.busy}
+          disabled={!valid || (Boolean(confirm) && !confirmation.armed)} data-test-subj="bulk-sale-save">
           {confirm ? t('purchases.common.confirm_and_save') : t('purchases.common.save')}
         </Button>
       </OnlineOnly>
@@ -128,7 +130,8 @@ function BulkSaleFlyout({ onClose, onSaved }) {
 
   return (
     <FormDrawer opened size="lg" title={t('purchases.sales.new_title')} onClose={onClose} busy={write.busy} footer={footer} data-test-subj="bulk-sale-flyout">
-      <form id="bulk-sale-form" onSubmit={submit} noValidate>
+      {/* with a confirmation asked, Enter shows it: only the footer's button confirms */}
+      <form id="bulk-sale-form" onSubmit={confirmation.guardSubmit(submit)} noValidate>
         <Stack gap="md">
           <Input.Wrapper label={t('purchases.sales.destination')}>
             <Group role="group" gap="xs" aria-label={t('purchases.sales.destination')} mt={4} data-test-subj="bulk-sale-destination">
@@ -197,7 +200,7 @@ function BulkSaleFlyout({ onClose, onSaved }) {
           {duplicate && <Text size="xs" c="red">{t('purchases.sales.duplicate_tank')}</Text>}
           <Textarea label={t('purchases.common.notes')} autosize minRows={2} value={form.notes} onChange={(event) => set('notes')(event.currentTarget.value)}
             data-test-subj="bulk-sale-notes" />
-          <ConfirmWarnings warnings={confirm} reason={reason} onReason={setReason} testSubj="bulk-sale-confirm" disabled={write.busy} />
+          <ConfirmWarnings warnings={confirm} confirmation={confirmation} reason={reason} onReason={setReason} testSubj="bulk-sale-confirm" disabled={write.busy} />
           <ErrorAlert error={error} data-test-subj="bulk-sale-error" />
         </Stack>
       </form>

@@ -6,7 +6,7 @@ import { onDataChanged } from '../../lib/api'
 import { downloadApiFile } from '../../lib/download'
 import { FOUR_DIGIT_YEAR, apiDecimal, formatDate, formatPercent, formatPricePerKg, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, StatusBadge, notify } from '../../ui'
+import { DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, StatusBadge, notify, useConfirmation } from '../../ui'
 import { MemberSeriesLink } from '../einvoicing/MemberSeries'
 import useWrite from '../purchases/useWrite'
 import { loadDocuments } from '../purchases/purchasesApi'
@@ -340,6 +340,7 @@ function PlanView({ plan, onChanged }) {
   const { t, i18n } = useTranslation()
   const [editing, setEditing] = useState(null)
   const [warnings, setWarnings] = useState(null)
+  const confirmation = useConfirmation(warnings)
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
   // the contributions an approval left out (409 with `errors`: priced as purchases, out of the pools...)
@@ -361,7 +362,7 @@ function PlanView({ plan, onChanged }) {
       const pending = confirmationWarnings(failure)
       const errors = Array.isArray(failure?.data?.errors) ? failure.data.errors : []
       const refusal = fieldRefusal(t, failure, 'cooperative.request_failed')
-      if (pending && name === 'approve') setWarnings(pending)
+      if (pending && name === 'approve') confirmation.ask(() => setWarnings(pending))
       else if (name === 'approve' && errors.length > 0) setExcluded(errors)
       else if (name === 'prices' && refusal && Object.keys(refusal)[0].startsWith('pools.')) setPoolErrors(refusal)
       else setError(cooperativeErrorText(t, failure, 'cooperative.request_failed'))
@@ -441,7 +442,7 @@ function PlanView({ plan, onChanged }) {
             <List size="sm">{errors.map((item) => <List.Item key={`${item.code}-${item.intake_id}`}>{planErrorText(t, item)}</List.Item>)}</List>
           </ErrorAlert>
         )}
-        <ConfirmationFields warnings={warnings} reason={reason} onReason={setReason} testSubj="cooperative-plan-confirm" />
+        <ConfirmationFields warnings={warnings} confirmation={confirmation} reason={reason} onReason={setReason} testSubj="cooperative-plan-confirm" />
         <ErrorAlert error={error} data-test-subj="cooperative-plan-error" />
         <Group gap="sm" wrap="wrap">
           {draft && (
@@ -453,7 +454,7 @@ function PlanView({ plan, onChanged }) {
                 </Button>
               </OnlineOnly>
               <OnlineOnly>
-                <Button variant="light" size="xs" onClick={approve} loading={busy === 'approve'} disabled={Boolean(warnings) && !reasonValid(reason)}
+                <Button variant="light" size="xs" onClick={approve} loading={busy === 'approve'} disabled={Boolean(warnings) && (!reasonValid(reason) || !confirmation.armed)}
                   data-test-subj="cooperative-plan-approve">{warnings ? t('cooperative.confirm.save') : t('cooperative.plans.approve')}</Button>
               </OnlineOnly>
             </>
@@ -486,6 +487,7 @@ function AdvanceForm({ plan, members, campaignId, onSaved }) {
     .map((member) => ({ id: member.id, number: member.number, full_name: member.customer.full_name }))
   const [form, setForm] = useState({ member_id: '', basis: 'flat', amount: '', rate_per_kg: '' })
   const [warnings, setWarnings] = useState(null)
+  const confirmation = useConfirmation(warnings)
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -518,7 +520,7 @@ function AdvanceForm({ plan, members, campaignId, onSaved }) {
       onSaved()
     } catch (failure) {
       const pending = confirmationWarnings(failure)
-      if (pending) setWarnings(pending)
+      if (pending) confirmation.ask(() => setWarnings(pending))
       else setError(cooperativeErrorText(t, failure, 'cooperative.advances.save_failed'))
     } finally {
       setSaving(false)
@@ -526,7 +528,8 @@ function AdvanceForm({ plan, members, campaignId, onSaved }) {
   }
   return (
     <Paper withBorder p="md" data-test-subj="cooperative-advance-form">
-      <form onSubmit={save} noValidate>
+      {/* with a confirmation asked, Enter shows it: only the button confirms */}
+      <form onSubmit={confirmation.guardSubmit(save)} noValidate>
         <Stack gap="sm">
           <Title order={3} size="h5">{t('cooperative.advances.title')}</Title>
           <Group gap="sm" align="flex-end" wrap="wrap">
@@ -542,12 +545,13 @@ function AdvanceForm({ plan, members, campaignId, onSaved }) {
                 value={form.rate_per_kg} onChange={set('rate_per_kg')} data-test-subj="cooperative-advance-rate" />
             )}
             <OnlineOnly>
-              <Button type="submit" loading={saving} disabled={!valid} data-test-subj="cooperative-advance-save">
+              <Button {...(warnings ? { onClick: () => save() } : { type: 'submit' })} loading={saving} disabled={!valid || (Boolean(warnings) && !confirmation.armed)}
+                data-test-subj="cooperative-advance-save">
                 {warnings ? t('cooperative.confirm.save') : t('cooperative.advances.save')}
               </Button>
             </OnlineOnly>
           </Group>
-          <ConfirmationFields warnings={warnings} reason={reason} onReason={setReason} testSubj="cooperative-advance-confirm" />
+          <ConfirmationFields warnings={warnings} confirmation={confirmation} reason={reason} onReason={setReason} testSubj="cooperative-advance-confirm" />
           <ErrorAlert error={error} data-test-subj="cooperative-advance-error" />
         </Stack>
       </form>

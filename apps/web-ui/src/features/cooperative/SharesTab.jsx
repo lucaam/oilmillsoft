@@ -6,7 +6,7 @@ import { can } from '../../capabilities'
 import { onDataChanged } from '../../lib/api'
 import { FOUR_DIGIT_YEAR, formatDate, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, notify } from '../../ui'
+import { DataTable, DateField, DecimalInput, ErrorAlert, ReasonModal, notify, useConfirmation } from '../../ui'
 import ConfirmationFields from './ConfirmationFields'
 import { loadMember, loadMembers, recordShares, voidShareMovement } from './cooperativeApi'
 import { REASON_MAX, SHARE_KINDS, amountValue, confirmationWarnings, cooperativeErrorText, euro, reasonValid } from './cooperativeModel'
@@ -148,6 +148,7 @@ function ShareModal({ member, nominal, onClose, onSaved }) {
   const { t } = useTranslation()
   const [form, setForm] = useState({ kind: 'subscription', occurred_on: millToday(), shares: '', amount: '', reference: '' })
   const [warnings, setWarnings] = useState(null)
+  const confirmation = useConfirmation(warnings)
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -181,7 +182,7 @@ function ShareModal({ member, nominal, onClose, onSaved }) {
       onSaved(saved)
     } catch (failure) {
       const pending = confirmationWarnings(failure)
-      if (pending) setWarnings(pending)
+      if (pending) confirmation.ask(() => setWarnings(pending))
       else setError(cooperativeErrorText(t, failure, 'cooperative.shares.save_failed'))
     } finally {
       setSaving(false)
@@ -191,7 +192,8 @@ function ShareModal({ member, nominal, onClose, onSaved }) {
   return (
     <Modal opened onClose={saving ? () => {} : onClose} title={t('cooperative.shares.record_title', { number: member.number })}
       attributes={{ content: { 'data-test-subj': 'cooperative-shares-modal' } }}>
-      <form id="cooperative-shares-form" onSubmit={save} noValidate>
+      {/* with a confirmation asked, Enter shows it: only the button confirms */}
+      <form id="cooperative-shares-form" onSubmit={confirmation.guardSubmit(save)} noValidate>
         <Stack gap="md">
           <NativeSelect label={t('cooperative.shares.kind')} data={SHARE_KINDS.map((value) => ({ value, label: t(`cooperative.share_kinds.${value}`) }))}
             value={form.kind} onChange={(event) => set('kind')(event.currentTarget.value)} data-test-subj="cooperative-shares-kind" />
@@ -203,12 +205,13 @@ function ShareModal({ member, nominal, onClose, onSaved }) {
             value={form.amount} onChange={set('amount')} data-test-subj="cooperative-shares-amount" />
           <TextInput label={t('cooperative.shares.reference')} maxLength={64} value={form.reference} onChange={(event) => set('reference')(event.currentTarget.value)}
             data-test-subj="cooperative-shares-reference" />
-          <ConfirmationFields warnings={warnings} reason={reason} onReason={setReason} testSubj="cooperative-shares-confirm" />
+          <ConfirmationFields warnings={warnings} confirmation={confirmation} reason={reason} onReason={setReason} testSubj="cooperative-shares-confirm" />
           <ErrorAlert error={error} data-test-subj="cooperative-shares-save-error" />
           <Group justify="flex-end" gap="sm">
             <Button variant="default" onClick={onClose} disabled={saving} data-test-subj="cooperative-shares-cancel">{t('cooperative.cancel')}</Button>
             <OnlineOnly>
-              <Button variant="filled" type="submit" loading={saving} disabled={!valid} data-test-subj="cooperative-shares-save">
+              <Button variant="filled" {...(warnings ? { onClick: () => save() } : { type: 'submit' })} loading={saving}
+                disabled={!valid || (Boolean(warnings) && !confirmation.armed)} data-test-subj="cooperative-shares-save">
                 {warnings ? t('cooperative.confirm.save') : t('cooperative.save')}
               </Button>
             </OnlineOnly>
