@@ -94,10 +94,13 @@ jobs:
               - .github/workflows/ci.yml
             migrations:
               # what the migration tests exercise: the migrations and the models they must match,
-              # the tests themselves, their marker (pyproject.toml) and Django (uv.lock)
+              # the tests themselves, the test database they run on (conftest.py, settings), their
+              # marker (pyproject.toml) and Django (uv.lock)
               - 'apps/backend/oilmill/migrations/**'
               - apps/backend/oilmill/models.py
               - 'apps/backend/oilmill/tests/migrations/**'
+              - apps/backend/oilmill/tests/conftest.py
+              - 'apps/backend/config/settings*.py'
               - apps/backend/pyproject.toml
               - apps/backend/uv.lock
               - .github/workflows/ci.yml
