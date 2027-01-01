@@ -5,9 +5,9 @@ area: Fatture elettroniche e registratore telematico
 attori: [Banco, Ufficio, Amministrazione]
 revisori: [Amministrazione, Banco]
 stato: da revisionare
-versione: 7
-aggiornato: 2026-12-31
-codice: f64fee8f
+versione: 8
+aggiornato: 2027-01-01
+codice: 26fd266a
 ---
 
 # UC-FIS-02 · Registrare i documenti commerciali del registratore telematico
@@ -60,7 +60,7 @@ Così il gestionale sa quali partite, incassi e vendite al banco sono certificat
 | R5 | Il totale del documento è la somma di contanti, pagamento elettronico e non riscosso; nessuno è negativo e il totale deve essere maggiore di zero. | Calcolo |
 | R6 | La ripartizione IVA è facoltativa; se c'è deve dare esattamente il totale. Un'aliquota zero vuole la natura e nessuna imposta. | Blocco |
 | R7 | Lo stesso tipo di documento con la stessa matricola, numero e data non si registra due volte: «Esiste già un documento con lo stesso tipo, matricola, numero e data.» | Blocco |
-| R8 | Un documento di vendita può certificare partite del cliente e documentare suoi incassi; i collegamenti alle partite non superano l'importo del documento. | Blocco |
+| R8 | Un documento di vendita può certificare partite del cliente e documentare suoi incassi; i collegamenti alle partite non superano l'importo del documento. Il documento di una vendita al banco invece non ne collega: «Il documento di una vendita al banco non collega partite né incassi.». | Blocco · cambiata il 01/01/2027 |
 | R9 | Un incasso già documentato da un altro documento non si collega. | Blocco |
 | R10 | Da «Documento commerciale RT» annulli e resi li registrano solo gli amministratori. | Permesso |
 | R11 | Annullo e reso indicano il documento originale: un documento di vendita non ancora annullato. | Blocco |
@@ -135,6 +135,7 @@ Reso parziale 0043-0002 del 13/12 di 20,00 €: resta valido per 30,00 €. Un s
 - UI: `apps/web-ui/src/features/einvoicing/RtDocumentFlyout.jsx` (annullo e reso con `einvoice.override`; la data si chiama `einvoicing.rt.date` «Data del documento», f7361764; originali del banco, `retail_sale_id` non vuoto (`RtDocumentFlyout.jsx:23`, 754f2c26; prima `retail_sales_count > 0`), disabilitati con `einvoicing.rt.counter_option` e `counter_hint`, 409 `use_source_action` tradotto con `einvoicing.codes.use_source_action_<action>`, 96009d72; «Apri le vendite del banco» sul giorno `sold_on` o `issued_on`, 1e63f74e), `pages/EInvoicesPage.jsx`; etichette `einvoicing.rt.*`, `retail.rt.*`.
 - Test: `apps/backend/oilmill/tests/test_rt_documents.py` (F-17, annullo, resi parziali, validazione), `test_retail.py`, `test_fiscal_documents.py`; E2E `tests/e2e/einvoices.spec.js` (documento RT con POS che non torna), `tests/e2e/retail.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-g.md` §3.6; `docs/specs/parere-ondata-h.md` §5.2 (banco); scelte provvisorie 12 e 27 in `docs/piano-ripresa.md` §4. Domande per il commercialista: molitura dei privati con il documento commerciale (§3.11 n. 1), fattura chiesta dopo il documento commerciale (piano §7).
+- Da 26fd266a (#114) un documento RT che nomina una vendita al banco e porta collegamenti o incassi dà 400 `sale_document_without_links` (`services/einvoicing/rt.py:213-216`): il banco blocca la vendita e gli articoli prima di partite, crediti e incassi.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

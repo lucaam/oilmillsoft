@@ -7,7 +7,7 @@ revisori: [Titolare, Molitura]
 stato: da revisionare
 versione: 8
 aggiornato: 2026-12-31
-codice: f64fee8f
+codice: 26fd266a
 ---
 
 # UC-PRP-02 · Molire le olive del frantoio

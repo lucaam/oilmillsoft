@@ -7,7 +7,7 @@ revisori: [Ufficio, Titolare]
 stato: da revisionare
 versione: 8
 aggiornato: 2027-01-01
-codice: f64fee8f
+codice: 26fd266a
 ---
 
 # UC-COM-02 · Avvisare il cliente

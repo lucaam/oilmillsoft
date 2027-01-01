@@ -7,7 +7,7 @@ revisori: [Amministrazione, Titolare]
 stato: da revisionare
 versione: 9
 aggiornato: 2027-01-01
-codice: f64fee8f
+codice: 26fd266a
 ---
 
 # UC-PAG-06 · Riconciliare molitura, incassi, documenti e SIAN

@@ -7,7 +7,7 @@ revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
 versione: 10
 aggiornato: 2027-01-01
-codice: f64fee8f
+codice: 26fd266a
 ---
 
 # UC-PAG-03 · Registrare incassi e crediti
@@ -144,6 +144,7 @@ Cliente privato «Rossi Mario» (cliente n. 123), limite del contante 5.000 €.
 - Test: `apps/backend/oilmill/tests/test_credits.py` (AC-20…AC-27, `test_ac24_an_advance_before_the_delivery_is_allocated_automatically` usa l'imputazione esplicita `{auto: true}`), `test_payments.py`, `test_credit_serializers.py`; E2E `tests/e2e/credits.spec.js`.
 - Specifiche: `docs/specs/fase-2-pagamenti-e-limiti.md` §2.2-§2.5, §2.8; `docs/specs/amministrazione-sian-pacchetti.md` §5.3. La finestra del contante e il limite sono da confermare col commercialista (piano-ripresa §7).
 - Permesso di `PATCH /credits/{id}/`: la specifica §2.9 dà ADMINS alla scadenza concordata (come il codice); la parte STAFF «per il documento» è stata sostituita dai documenti fiscali (amministrazione-sian-pacchetti §5.3). Nessuna differenza.
+- Da 26fd266a (#114) i percorsi degli incassi (`record_payment` con un documento esistente, `allocate`, `unallocate`, `void_payment`) bloccano le partite che citano nell'ordine del §1.4; `_allocate_advances` prende le partite con SKIP LOCKED e lascia l'anticipo se sono tenute.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

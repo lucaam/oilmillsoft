@@ -7,7 +7,7 @@ revisori: [Titolare, Amministrazione]
 stato: da revisionare
 versione: 9
 aggiornato: 2027-01-01
-codice: f64fee8f
+codice: 26fd266a
 ---
 
 # UC-CTR-04 · Regole amministrative e soglie di legge

@@ -7,7 +7,7 @@ revisori: [Banco, Amministrazione, Titolare]
 stato: da revisionare
 versione: 9
 aggiornato: 2026-12-31
-codice: f64fee8f
+codice: 26fd266a
 ---
 
 # UC-PRO-05 · Vendere al banco

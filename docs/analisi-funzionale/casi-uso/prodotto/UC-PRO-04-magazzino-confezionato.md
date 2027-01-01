@@ -7,7 +7,7 @@ revisori: [Ufficio, Banco]
 stato: da revisionare
 versione: 10
 aggiornato: 2027-01-01
-codice: f64fee8f
+codice: 26fd266a
 ---
 
 # UC-PRO-04 · Gestire il magazzino del confezionato

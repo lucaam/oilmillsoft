@@ -5,9 +5,9 @@ area: Clienti
 attori: [Titolare, Ufficio, Installatore]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 7
-aggiornato: 2026-12-31
-codice: f64fee8f
+versione: 8
+aggiornato: 2027-01-01
+codice: 26fd266a
 ---
 
 # UC-CLI-03 · Importare i clienti dal gestionale precedente
@@ -81,7 +81,7 @@ Il trasferimento passa da due programmi che l'installatore lancia da un computer
 | R33 | Una ditta individuale (partita IVA e codice fiscale di persona) tiene il nome com'è scritto e in più ha nome e cognome divisi come una persona. | Calcolo · cambiata il 29/12/2026 |
 | R34 | Senza codice fiscale, o se le sue lettere non corrispondono, il cognome è la prima parola con le sue particelle e il resto è nome e secondo nome; se le divisioni possibili sono più d'una, nel file degli avvisi resta «Nome da verificare: cognome '…', nome '…'». | Avviso · cambiata il 29/12/2026 |
 | R35 | Con la cooperativa già attiva nel gestionale, un cliente con «SOCIO» a 1 entra in anagrafica come non socio, e nel file degli avvisi resta «Socio nel vecchio gestionale (SOCIO=1): da registrare nel libro soci.»: socio lo diventa solo con l'ammissione nel libro soci (vedi [UC-CLI-01](UC-CLI-01-registrare-cliente.md) R25). La prova a vuoto non lo dice: l'avviso nasce solo con l'import vero. | Avviso · decisa dall'integratore il 30/12/2026 · cambiata il 29/12/2026 |
-| R36 | Nei file degli scartati e degli avvisi compaiono in chiaro solo il numero cliente e il nome. Codice fiscale, partita IVA, telefoni, email, indirizzo, data di nascita e gli altri dati sono nascosti, con visibili solo gli ultimi 2 caratteri (tutti nascosti se sono 4 caratteri o meno), anche dentro i messaggi come «Codice fiscale non valido» o «Email non valida omessa». La riga originale del vecchio archivio non c'è più. | Automatico |
+| R36 | Nei file degli scartati e degli avvisi compaiono in chiaro solo il numero cliente e il nome. Codice fiscale, partita IVA, telefoni, email, indirizzo, data di nascita e gli altri dati sono nascosti, con visibili solo gli ultimi 2 caratteri (tutti nascosti se sono 4 caratteri o meno), anche dentro i messaggi come «Codice fiscale non valido» o «Email non valida omessa». La riga originale del vecchio archivio non c'è più. Anche la prova a vuoto mostra in chiaro solo il numero cliente e il nome. | Automatico · cambiata il 01/01/2027 |
 
 ## Esempio
 | Nel vecchio gestionale | Nome | Secondo nome | Cognome | Esito |

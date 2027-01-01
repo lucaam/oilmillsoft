@@ -7,7 +7,7 @@ revisori: [Titolare, Amministrazione]
 stato: da revisionare
 versione: 10
 aggiornato: 2027-01-01
-codice: f64fee8f
+codice: 26fd266a
 ---
 
 # UC-ACC-04 · Impostare i dati del frantoio
@@ -199,6 +199,7 @@ Scadenza (R38): prima pesata validata il 10/11 alle 9:30, «Giorni di scadenza d
 - Test: `apps/backend/oilmill/tests/test_first_run.py`, `test_settings_audit.py`, `test_weighing_settings.py` (audit della tara), `test_roles_devices.py`, `test_permissions.py`, `test_audit_retention.py`, `test_delivery_notes.py`, `test_pdf.py`; E2E `tests/e2e/first-run.spec.js`, `first-run-real.spec.js`, `settings.spec.js`, `admin-page.spec.js`, `branding-qr.spec.js`.
 - Specifiche: `docs/specs/amministrazione-parere-ondata-f.md` (F0-1, dati legali), `docs/specs/parere-ondata-g.md` §3.3 (G0-6, dati FatturaPA), `docs/specs/fase-2-funzioni-competitor.md` (F1, densità e resa). La conservazione del registro riguarda anche il consulente privacy (`docs/piano-ripresa.md` §7); `docs/audit/2026-11-stato-progetto.md` S11 l'aveva già segnalata.
 - Da a7c7fd67 (#108) la scheda marchio di `AdminPage` e il riquadro del marchio di `SettingsPage` non mostrano il modulo senza la lettura (R61; `settings-operational-error` con «Riprova»); da 0e5beb48 (#111) anche l'errore delle impostazioni delle pesate offre «Riprova» finché la lettura non riesce (`settings-weighing-error` con «Riprova», `SettingsPage.jsx:356`).
+- Da c8750247 (#115) una PATCH delle impostazioni con un corpo che non è un oggetto dà 400 `invalid_body`, non più 500.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

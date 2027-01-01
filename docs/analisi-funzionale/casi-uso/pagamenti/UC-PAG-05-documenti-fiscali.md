@@ -7,7 +7,7 @@ revisori: [Amministrazione, Ufficio]
 stato: da revisionare
 versione: 8
 aggiornato: 2027-01-01
-codice: f64fee8f
+codice: 26fd266a
 ---
 
 # UC-PAG-05 · Registrare i documenti fiscali
@@ -83,6 +83,7 @@ Le fatture elettroniche emesse dal gestionale e i documenti del registratore tel
 | R36 | Sullo scontrino di una vendita al banco, qualunque sia lo stato della vendita, «Storna» offre solo «Errore di inserimento», con la spiegazione «Solo per un documento registrato male: lo scontrino stampato resta valido e la vendita torna «Da emettere». Per annullare la vendita usa «Annulla dal banco».» | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
 | R37 | Lo storno per errore di inserimento lascia la vendita al banco confermata, con la merce venduta e le sue registrazioni SIAN, e le toglie il documento: tra le vendite del banco il documento torna «Da emettere» e ricompare «Registra documento». Nella riconciliazione si apre subito il punto «Vendita al banco senza documento commerciale». | Automatico · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
 | R38 | L'annullo fiscale dello scontrino di una vendita al banco si registra dal banco, che riprende anche la merce: «Annulla dal banco» apre le vendite del banco del giorno della vendita, anche se lo scontrino è stato registrato in un giorno successivo («Il documento è di una vendita al banco: annullo e reso si registrano dal Banco, che riprende anche la merce.»). Da qui l'«Annullamento fiscale» non si sceglie (R36); se la richiesta arriva comunque, il sistema la rifiuta con il numero della vendita: «Il documento è della vendita al banco n. 31: l'annullamento fiscale si registra dal Banco.» | Blocco · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
+| R39 | Se nel frattempo il documento ha ricevuto un incasso o un collegamento, lo storno è rifiutato: «Il documento è cambiato nel frattempo: riprova.». | Blocco · cambiata il 01/01/2027 |
 
 ## Esempio
 Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con la molenda, 20,00 € in contanti.
@@ -133,6 +134,7 @@ Partita n. 20, consegna con totale 60,00 € IVA inclusa: 40,00 € pagati con l
 - Test: `apps/backend/oilmill/tests/test_fiscal_documents.py`, `test_fiscal_certification.py` (C1, C3, C4, C5); E2E `tests/e2e/credits.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §5.3; revisione C1-C5 in `docs/specs/amministrazione-revisione-ondata-e.md`; quale documento serve per acconti e saldi è da verificare col commercialista (pagamenti §4.4).
 - Da 231fe52c (#112) un documento rettificativo datato prima di quello annullato dà 400 `corrective_before_voided` (`credits.void_fields`, `services/credits.py:1032-1054`, anche per gli incassi). Da a1103680 (#106) lo storno e il reso di una vendita al banco anonima bloccano per primi, per id, i clienti della vendita, del suo documento e dei suoi incassi (`retail._lock_document_customers`), come `credits.void_document`.
+- Da 26fd266a (#114) `void_document` rilegge incassi e collegamenti sotto il lock del documento e dà 409 `document_changed` se sono cambiati (R39; `services/credits.py:1566-1568`); `record_payment` con un documento esistente, `allocate`, `unallocate`, `void_payment`, `confirm_document` e `void_document` bloccano le partite che citano, nell'ordine del §1.4.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
