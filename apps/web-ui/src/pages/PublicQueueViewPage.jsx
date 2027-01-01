@@ -496,7 +496,7 @@ export default function PublicQueueViewPage() {
                       <Text fz="lg">{t('public_queue.none_ready')}</Text>
                     ) : (
                       // the scheme's readable green: a fixed shade 7 read 2.45:1 on the dark TV's cards
-                      <List spacing="sm" fz="lg" icon={<IconCircleCheckFilled size={24} color="var(--mantine-color-green-light-color)" />}>
+                      <List spacing="sm" fz="lg" icon={<IconCircleCheckFilled size={24} color="var(--app-text-success)" />}>
                         {/* who can pick up what, and since when: the first to finish at the top */}
                         {[...readyNow]
                           .sort((a, b) => String(a.completed_at || '').localeCompare(String(b.completed_at || '')))

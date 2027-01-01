@@ -30,11 +30,11 @@ describe('StatTile', () => {
   it('writes the value in the colour a page gives, the theme\'s by default', () => {
     renderUi(
       <>
-        <StatTile title="Scaduto" value="12,00 €" color="red" testSubj="credits-stat-overdue" />
+        <StatTile title="Scaduto" value="12,00 €" color="var(--app-text-danger)" testSubj="credits-stat-overdue" />
         <StatTile title="Residuo" value="258,52 €" testSubj="credits-stat-residual" />
       </>,
     )
-    expect(screen.getByTestId('credits-stat-overdue-value').style.color).toBe('var(--mantine-color-red-text)')
+    expect(screen.getByTestId('credits-stat-overdue-value').style.color).toBe('var(--app-text-danger)')
     expect(screen.getByTestId('credits-stat-residual-value').style.color).toBe('')
   })
 

@@ -1,8 +1,9 @@
 import { Box, Group, Paper, Skeleton, Text } from '@mantine/core'
 
-// A figure in its tile: the name, the value (`<testSubj>-value`, in `color` when given) or its
-// skeleton while loading, and what goes under it; titlePosition="bottom" puts the name under the
-// value. Extra props (data-*, p, withBorder) go to the tile.
+// A figure in its tile: the name, the value (`<testSubj>-value`, in `color` when given, for a state
+// the scheme's var(--app-text-danger) and the like) or its skeleton while loading, and what goes
+// under it; titlePosition="bottom" puts the name under the value. Extra props (data-*, p,
+// withBorder) go to the tile.
 export function StatTile({ title, value, color, titlePosition = 'top', loading = false, testSubj, children, ...rest }) {
   const below = titlePosition === 'bottom'
   const name = <Text size="sm" c="dimmed" mt={below ? 4 : undefined}>{title}</Text>
