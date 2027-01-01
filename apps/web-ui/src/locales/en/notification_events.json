@@ -91,8 +91,8 @@
       "weighing_created_generic": "New weighing recorded: {{kg}}",
       "weighing_updated_with_number": "Weighing updated for customer {{number}} (#{{id}}): {{kg}}",
       "weighing_updated_generic": "Weighing #{{id}} updated: {{kg}}",
-      "queue_created": "Queue ticket #{{queue_number}} created for customer {{number}}",
-      "queue_updated": "Queue ticket #{{queue_number}} updated: {{status}}",
+      "queue_created": "Batch #{{queue_number}} created for customer {{number}}",
+      "queue_updated": "Batch #{{queue_number}} updated: $t(queue.status.{{status}})",
       "new_notification": "New notification"
     }
   }

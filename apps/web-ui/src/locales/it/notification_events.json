@@ -91,8 +91,8 @@
       "weighing_created_generic": "Nuova pesata registrata: {{kg}}",
       "weighing_updated_with_number": "Pesata aggiornata per cliente {{number}} (#{{id}}): {{kg}}",
       "weighing_updated_generic": "Pesata #{{id}} aggiornata: {{kg}}",
-      "queue_created": "Ticket #{{queue_number}} creato per cliente {{number}}",
-      "queue_updated": "Ticket #{{queue_number}} aggiornato: {{status}}",
+      "queue_created": "Partita n. {{queue_number}} creata per il cliente {{number}}",
+      "queue_updated": "Partita n. {{queue_number}} aggiornata: $t(queue.status.{{status}})",
       "new_notification": "Nuova notifica"
     }
   }
