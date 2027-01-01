@@ -84,9 +84,11 @@ class Line:
             self.problems.append(text)
 
 
-def strip_prefixes(tokens, line: Line):
-    """Skip assignments and wrappers before the command; return (tokens, context)."""
-    context = {"env": dict(line.env), "flock": None, "xargs": False}
+def strip_prefixes(tokens, line: Line, inherited=None):
+    """Skip assignments and wrappers before the command; return (tokens, context). A command run by
+    `flock <lock> sh -c '...'` inherits the outer lock and variables (`inherited`)."""
+    context = {"env": {**dict(line.env), **((inherited or {}).get("env") or {})},
+               "flock": (inherited or {}).get("flock"), "xargs": False}
     i = 0
     while i < len(tokens):
         token = tokens[i]
@@ -137,7 +139,8 @@ PYTEST_SELECTORS = ("-k", "--deselect", "--lf", "--last-failed", "--sw", "--step
 
 def is_full_backend_suite(run_args):
     """run_args: the tokens after "run". True for backend-test with its default command (ruff,
-    migrations, whole pytest) or a pytest without a test file or a -k selection."""
+    migrations, whole pytest), a pytest without a test file or a -k selection, or the migration
+    tests selected or excluded by marker."""
     i = 0
     while i < len(run_args) and run_args[i].startswith("-"):
         option = run_args[i]
@@ -152,12 +155,23 @@ def is_full_backend_suite(run_args):
     rest = command[1:]
     if any(arg in PYTEST_SELECTORS or arg.startswith(("-k", "--deselect=")) for arg in rest):
         return False
+    # an explicit test file (or a documented placeholder, <file>) is targeted work, even a migration
+    # test: one round trip does not load the machine like the suite
     whole = {"oilmill/tests", "oilmill/tests/", "oilmill", "."}
-    # a documented placeholder (<file>, <argomenti>) stands for a selection
-    return not any(not arg.startswith("-") and arg not in whole
-                   and ("/" in arg or arg.endswith(".py") or "::" in arg or arg.startswith("<"))
-                   for arg in rest)
-
+    if any(not arg.startswith("-") and arg not in whole
+           and ("/" in arg or arg.endswith(".py") or "::" in arg or arg.startswith("<")) for arg in rest):
+        return False
+    # -m <marker>: the migration tests, selected or excluded, are heavy ("-m migrations" is 32
+    # migration round trips, as long as a suite; "-m 'not migrations'" is the rest of the suite);
+    # another marker is a subset
+    for index, arg in enumerate(rest):
+        expression = rest[index + 1] if arg == "-m" and index + 1 < len(rest) else arg[2:] if arg.startswith("-m") and len(arg) > 2 else None
+        if expression is None:
+            continue
+        if "migrations" in expression or expression.strip().startswith("not "):
+            return True
+        return False
+    return True
 
 def needs_lock(what, context, line: Line):
     if context["flock"] not in (SUITE_LOCK, LOCK):
@@ -253,7 +267,7 @@ def check_e2e(context, line: Line):
                      "altre sessioni e il seed cancella i dati.")
 
 
-def check_command(command: str, line: Line, depth=0):
+def check_command(command: str, line: Line, depth=0, inherited=None):
     tokens = tokens_of(command)
     if tokens and all(ASSIGNMENT.match(token) for token in tokens):
         line.env.update(token.split("=", 1) for token in tokens)
@@ -261,7 +275,7 @@ def check_command(command: str, line: Line, depth=0):
     if tokens[:1] == ["export"]:
         line.env.update(token.split("=", 1) for token in tokens[1:] if ASSIGNMENT.match(token))
         return
-    tokens, context = strip_prefixes(tokens, line)
+    tokens, context = strip_prefixes(tokens, line, inherited)
     if not tokens:
         return
     program = tokens[0].rsplit("/", 1)[-1]
@@ -269,7 +283,7 @@ def check_command(command: str, line: Line, depth=0):
     if program in SHELLS and depth < 3:
         for i, token in enumerate(args):
             if re.fullmatch(r"-\w*c\w*", token) and i + 1 < len(args):
-                return check_line(args[i + 1], line, depth + 1)
+                return check_line(args[i + 1], line, depth + 1, context)
         if args and args[0].endswith("dev/e2e/run.sh"):
             return check_e2e(context, line)
         return
@@ -287,10 +301,10 @@ def check_command(command: str, line: Line, depth=0):
         check_e2e(context, line)
 
 
-def check_line(text: str, line=None, depth=0):
+def check_line(text: str, line=None, depth=0, inherited=None):
     line = line or Line()
     for command in split_commands(text):
-        check_command(command, line, depth)
+        check_command(command, line, depth, inherited)
     return line.problems
 
 
@@ -360,6 +374,16 @@ CASES = [
     (0, "git log -- dev/e2e/run.sh"),
     (0, 'git commit -m "fix(e2e): dev/e2e/run.sh waits for the backend"'),
     (0, "ls dev/e2e/"),
+    (0, "flock /tmp/oilmill-suite.lock sh -c 'docker compose -p oilmill-tp1-test --profile test run --rm backend-test pytest -q -p no:cacheprovider -n auto --dist worksteal -m \"not migrations\"'"),
+    (2, "sh -c 'docker compose -p oilmill-tp1-test --profile test run --rm backend-test pytest -q -p no:cacheprovider -n auto --dist worksteal -m \"not migrations\"'"),
+    (2, "docker compose -p oilmill-tp1-test --profile test run --rm backend-test pytest -q -p no:cacheprovider -n auto --dist worksteal -m 'not migrations'"),
+    (2, "docker compose -p oilmill-tp1-test --profile test run --rm backend-test pytest -q -p no:cacheprovider -m migrations"),
+    (0, "docker compose -p oilmill-tp1-test --profile test run --rm backend-test pytest -q -m slow"),
+    (0, "docker compose -p oilmill-tp1-test --profile test run --rm backend-test pytest -q -m migrations oilmill/tests/test_migration_0047.py"),
+    (0, "flock /tmp/oilmill-suite.lock sh -c 'docker compose -p oilmill-tp1-test --profile test run --rm backend-test pytest -q -m migrations'"),
+    (0, "flock /tmp/oilmill-e2e.lock bash -c 'env E2E_PROJECT=oilmill-x-e2e dev/e2e/run.sh'"),
+    (0, "env E2E_PROJECT=oilmill-x-e2e flock /tmp/oilmill-e2e.lock sh -c 'dev/e2e/run.sh tests/e2e/queues.spec.js'"),
+    (2, "flock /tmp/oilmill-suite.lock sh -c 'git push origin main'"),
     (2, "docker compose -p oilmill-x-test --profile test run --rm backend-test"),
     (2, "docker compose -p oilmill-x-test --profile test run --rm backend-test pytest -q -p no:cacheprovider"),
     (0, "flock /tmp/oilmill-e2e.lock docker compose -p oilmill-x-test --profile test run --rm backend-test"),
