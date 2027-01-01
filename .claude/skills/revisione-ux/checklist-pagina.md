@@ -5,8 +5,6 @@ Una pagina della web-ui di OilMillSoft si valuta su tre viewport: desktop 1440×
 - **WCAG x.y.z**: criteri WCAG 2.2 AA (w3.org/TR/WCAG22);
 - **UI-n**: catalogo dello slop UI della ricerca (impeccable, modalità "Operate", e antislop-ui), adattato a un gestionale.
 
-**Pagine non ancora migrate.** I componenti di `src/ui/` (`ErrorAlert`, `notify`, `DecimalInput`, `ReasonModal`) esistono solo nei checkout con la migrazione a Mantine. Su una pagina ancora in Elastic UI, oppure in un checkout senza `src/ui/`, B3, B4, C3 e C5 si valutano sul **comportamento**: errore visibile e azionabile, successo non fisso, quantità come stringhe it-IT, motivo con l'aiuto sulla privacy. Il componente usato non è un rilievo: è lavoro della migrazione. Annotalo come "da migrare", senza severità.
-
 Le decisioni del titolare **non sono rilievi**:
 - la palette (beige `#f8edd8`, pesca `#e0b873`, terracotta `#a95a18` primario, verde oliva `#9e9c5c` secondario, marrone `#362518` testo), configurabile dagli amministratori;
 - il motivo delle foglie d'olivo, usato con misura (login, stati vuoti, TV);

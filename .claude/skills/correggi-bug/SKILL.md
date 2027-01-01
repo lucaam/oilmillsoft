@@ -21,7 +21,7 @@ Violare la lettera di queste regole è violarne lo spirito.
 |---|---|
 | "È ovvio, lo correggo e basta" | Se è ovvio, la causa la scrivi in una riga e il test in dieci minuti. Se non riesci, non era ovvio |
 | "Il test lo scrivo dopo" | Un test scritto dopo passa al primo colpo e non dimostra niente. Rimetti il bug (vedi passo 5) e guardalo fallire |
-| "Allungo il timeout, ogni tanto è lento" | Un timeout più lungo nasconde la causa: la condizione da attendere, il deadlock, il test che inquina lo stato. Sotto carico vitest usa già `maxWorkers` al 50 %; con altri agenti in parallelo lancialo con `--maxWorkers=2`. Unica eccezione: i 15 s globali di `src/test/setup.js` durante la convivenza EUI/Mantine, documentati lì |
+| "Allungo il timeout, ogni tanto è lento" | Un timeout più lungo nasconde la causa: la condizione da attendere, il deadlock, il test che inquina lo stato. Sotto carico vitest usa già `maxWorkers` al 50 %; con altri agenti in parallelo lancialo con `--maxWorkers=2`. |
 | "Già che ci sono sistemo anche questo" | Una correzione per volta. Il resto va nel report, come rilievo separato |
 | "Il test era sbagliato, lo adeguo" | Lo cambi solo dimostrando, con la regola o la specifica, che l'atteso era sbagliato. Altrimenti il bug è nel codice |
 | "Dovrebbe funzionare" | "Dovrebbe", "probabilmente" e "sembra" non sono una verifica. Lancia il comando e leggi l'output |
