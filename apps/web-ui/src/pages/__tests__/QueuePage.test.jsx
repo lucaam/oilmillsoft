@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import UiProvider from '../../ui/UiProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TOUCH_MODE_STORAGE_KEY } from '../../hooks/useLayoutMode'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 import { resetOilSettingsForTests } from '../../features/oil/oilSettings'
@@ -333,6 +334,15 @@ describe('QueuePage board', () => {
     expect(within(card('C0022')).getByTestId('queue-card-pending')).toBeInTheDocument()
     expect(within(card('C0022')).getByTestId('queue-card-discard')).toBeInTheDocument()
     expect(undoStore.getLastAction()).toBeNull()
+  })
+
+  it('puts the focus on the title of "Completa" on a touch screen, so no keyboard covers the buttons', async () => {
+    window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'on')
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0023')).getByTestId('queue-action-completed'))
+    const dialog = await screen.findByTestId('queue-complete-dialog')
+    await waitFor(() => expect(within(dialog).getByRole('heading', { name: 'Completa la partita n. 9' })).toHaveFocus())
+    expect(within(dialog).getByTestId('queue-batch-liters')).not.toHaveFocus()
   })
 
   it('completes with the oil in ONE request (litres, then kilos)', async () => {

@@ -360,4 +360,17 @@ test.describe('Bacheca sul tablet @tablet', () => {
     await checkTargets(page, 'portrait')
     await expectNoHorizontalScroll(page)
   })
+
+  test('@tablet "Completa" apre con il focus sul titolo: la tastiera non copre i pulsanti', async ({ page }) => {
+    await loginAs(page, 'tablet')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/queue')
+    const complete = lane(page, 'milling').locator('[data-test-subj="queue-action-completed"]').first()
+    await complete.tap()
+    const dialog = page.locator('[data-test-subj="queue-complete-dialog"]')
+    await expect(dialog.getByRole('heading', { level: 2 })).toBeFocused()
+    await expect(dialog.locator('[data-test-subj="queue-batch-liters"]')).not.toBeFocused()
+    await dialog.locator('[data-test-subj="queue-complete-cancel"]').tap()
+    await expect(dialog).toHaveCount(0)
+  })
 })
