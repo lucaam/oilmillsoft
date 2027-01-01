@@ -162,6 +162,13 @@ for (const voce of VOCI) {
       // best effort: nessun indicatore di caricamento visibile (una barra con aria-valuenow è un valore, non un caricamento)
       await expect(page.locator('[role="progressbar"]:not([aria-valuenow]):visible')).toHaveCount(0, { timeout: 10_000 }).catch(() => {})
       await page.evaluate(() => document.fonts.ready)
+      if (voce.pagina_intera) {
+        // il fullPage di Playwright non ridispone gli elementi fissi (la navbar della shell resta alta
+        // quanto il viewport): per una pagina intera il viewport prende l'altezza del documento
+        const { width } = page.viewportSize()
+        const height = await page.evaluate(() => document.documentElement.scrollHeight)
+        if (height > page.viewportSize().height) await page.setViewportSize({ width, height })
+      }
       const shot = await stableShot(page, {
         fullPage: voce.pagina_intera,
         animations: 'disabled',
