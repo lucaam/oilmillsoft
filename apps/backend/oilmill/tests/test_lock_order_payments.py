@@ -21,7 +21,9 @@ one of the two paths (DeadlockDetected).
    first, FOR NO KEY UPDATE.
 5. The document's void takes the customers of the document and of its payments first, then the
    payments, then all the partite together by id; the RT void locks the same rows in the same order,
-   as the paths of a payment (its void, an allocation, the RT void of its document) do.
+   as the paths of a payment (its void, an allocation, the RT void of its document) do. What it read
+   before the document's lock is read again under it: a payment or a link written meanwhile makes it
+   answer 409 ``document_changed``.
 6. The receipt of an e-invoice: its import takes the document's customers, payments, partite,
    credits and the document before the items, as an allocation of one of those payments holds the
    customer and the payment before it refreshes the payment's items.
@@ -534,6 +536,50 @@ def test_an_allocation_of_a_payment_racing_the_void_of_its_document_never_deadlo
     allocated = list(PaymentAllocation.objects.filter(payment=paid).values_list("credit_id", "amount"))
     assert allocated == ([(credit.id, D("10.00"))] if path == "allocate" else [])
     assert FiscalDocument.objects.get(pk=document.id).voided_at is not None
+    connection.close()
+
+
+# the first lock of a payment or of a link on an existing document, and of a document's void: that document
+DOCUMENT_LOCKS = ((credits, "_existing_document"), (credits, "_locked_document"))
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("path", ["payment", "link"])
+def test_a_payment_or_a_link_added_to_an_anonymous_document_while_it_is_voided_makes_the_void_try_again(monkeypatch, path):
+    """An anonymous commercial document without payments nor links: a payment of the customer names it, or the office
+    links it to the customer's partita, while an administrator voids it. The void reads the document's customers,
+    payments and links (none) before it waits for the document the other one holds, then the other one commits: the
+    void would leave the new payment on a voided document without its PAYMENT_WITHOUT_DOCUMENT, or refresh a partita
+    it never locked. It finds them changed and answers 409 ``document_changed``, nothing voided; tried again, it voids
+    the document with them."""
+    _reseed()
+    customer = eh.company_customer()
+    _ticket, credit = collected_partita(customer)
+    document = FiscalDocumentFactory(customer=None, amount=D("10.00"))
+    admin = UserFactory(role=R.ROLE_ADMIN)
+    if path == "payment":
+        body = {"customer_id": customer.id, "amount": "10.00", "method": "pos", "auto_allocate": False,
+                "fiscal_document_id": document.id}
+        call = partial(credits.record_payment, body, actor=None)
+    else:
+        call = partial(credits.link_credit, document.id, {"credit_id": credit.id, "amount": "10.00"}, actor=None)
+    writer = (path, call, DOCUMENT_LOCKS)
+    void = ("void", partial(credits.void_document, document.id, ENTRY_ERROR, actor=admin), DOCUMENT_LOCKS)
+    result = interleave(monkeypatch, writer, void, refusals=REFUSALS)
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result  # the void waits for the document
+    assert result["outcomes"] == {path: "ok", "void": "document_changed"}
+    assert FiscalDocument.objects.get(pk=document.id).voided_at is None
+    assert not AuditEvent.objects.filter(event_type="fiscal_document.voided").exists()
+    credits.void_document(document.id, ENTRY_ERROR, actor=admin)
+    voided = AuditEvent.objects.get(event_type="fiscal_document.voided")
+    if path == "payment":
+        paid = Payment.objects.get(customer=customer)
+        assert (voided.payload["payment_ids"], voided.payload["credit_ids"]) == ([paid.id], [])
+        assert ReconciliationItem.objects.get(code=reconciliation.PAYMENT_WITHOUT_DOCUMENT, payment=paid).status == (
+            ReconciliationItem.STATUS_OPEN)
+    else:
+        assert (voided.payload["payment_ids"], voided.payload["credit_ids"]) == ([], [credit.id])
     connection.close()
 
 

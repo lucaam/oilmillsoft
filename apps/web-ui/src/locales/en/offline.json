@@ -147,6 +147,7 @@
       "validated_weighing_admins_only": "Validated weighing: only an administrator can change or delete it.",
       "validated_weighing_staff_only": "Validated weighing: the office corrects it.",
       "sale_document_without_links": "The document of a counter sale links no partita and no payment.",
+      "document_changed": "The document changed meanwhile: try again.",
       "weighing_in_partita": "The weighing is already in a batch.",
       "idempotency_key_reused": "Operation inconsistent with an earlier send.",
       "invalid_precondition": "Invalid version.",

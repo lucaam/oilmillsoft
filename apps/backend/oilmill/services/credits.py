@@ -1512,6 +1512,12 @@ def create_document(data, *, actor):
     return document
 
 
+def _document_rows(document_id):
+    """The ids of the document's payments and of its links."""
+    return (set(Payment.objects.filter(fiscal_document_id=document_id).values_list("id", flat=True)),
+            set(FiscalDocumentCredit.objects.filter(document_id=document_id).values_list("id", flat=True)))
+
+
 def _locked_document(document_id):
     document = FiscalDocument.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=document_id).first()
     if document is None:
@@ -1549,12 +1555,17 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
             locked_sale = RetailSale.objects.select_for_update(of=("self",)).filter(pk=sale["id"]).first()
         # then the payments, the partite of their credits and of the links together by id, the credits, the document
         payments = lock_document_payments(document_id)
-        credit_ids = FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False).values_list(
-            "credit_id", flat=True)
-        credits = _locked_credits(credit_ids, ticket_ids=_document_partite(document_id) | _payments_partite(payments))
+        links = list(FiscalDocumentCredit.objects.filter(document_id=document_id).values_list("id", "credit_id"))
+        credits = _locked_credits([credit_id for _pk, credit_id in links if credit_id is not None],
+                                  ticket_ids=_document_partite(document_id) | _payments_partite(payments))
         document = _locked_document(document_id)
         if document.voided_at is not None:
             raise CreditError(409, "document_voided", "Il documento è già stornato.", document_id=document.id)
+        # customers, payments and links were read before the document's lock, which their writers take: one written
+        # meanwhile would be voided with rows this void never locked
+        if _document_rows(document_id) != ({payment.id for payment in payments}, {pk for pk, _credit in links}):
+            raise CreditError(409, "document_changed", "Il documento è cambiato nel frattempo: riprova.",
+                              document_id=document.id)
         fields = void_fields(data, earliest=document.issued_on)
         reason = fields["reason"]
         document.voided_at = timezone.now()
