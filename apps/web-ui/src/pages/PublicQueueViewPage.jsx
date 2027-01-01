@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActionIcon, Box, Group, Image, List, Paper, Progress, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { ActionIcon, Box, Flex, Group, Image, List, Paper, Progress, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { IconCircleCheckFilled, IconChevronLeft, IconChevronRight, IconClock, IconAlertTriangle, IconRefresh } from '@tabler/icons-react'
 import { EmptyState, ErrorAlert, StatusBadge } from '../ui'
 import { apiFetch } from '../lib/api'
@@ -398,8 +398,9 @@ export default function PublicQueueViewPage() {
               ))}
             </SimpleGrid>
 
-            <Group gap="md" align="flex-start" wrap={kiosk ? 'nowrap' : 'wrap'}>
-              <Stack gap="sm" flex={3} miw={0} w={kiosk ? undefined : '100%'}>
+            {/* side by side on the TV; one column on a phone, where a flex basis of 0 squeezed the status beside the cards */}
+            <Flex gap="md" direction={kiosk ? 'row' : 'column'} align={kiosk ? 'flex-start' : 'stretch'} wrap="nowrap">
+              <Stack gap="sm" flex={kiosk ? 3 : undefined} miw={0}>
                 <Group align="center" justify="space-between" gap="sm" wrap="wrap">
                   <Title order={2} fz={{ base: 22, md: 28 }}>{t('public_queue.spotlight_title')}</Title>
                   {readyPagesCount > 1 && (
@@ -450,9 +451,8 @@ export default function PublicQueueViewPage() {
                 withBorder
                 shadow="xs"
                 p="md"
-                flex={1}
+                flex={kiosk ? 1 : undefined}
                 miw={kiosk ? 300 : 0}
-                w={kiosk ? undefined : '100%'}
                 style={kiosk ? { maxHeight: 'calc(100vh - 220px)', overflowY: 'auto' } : undefined}
                 data-test-subj="public-status-panel"
               >
@@ -513,7 +513,7 @@ export default function PublicQueueViewPage() {
                   </Stack>
                 </Stack>
               </Paper>
-            </Group>
+            </Flex>
           </>
         )}
       </Stack>

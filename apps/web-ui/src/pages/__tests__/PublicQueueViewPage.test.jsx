@@ -213,6 +213,27 @@ describe('PublicQueueViewPage', () => {
     expect(within(screen.getByTestId('public-status-panel')).getAllByTestId('public-ready-item')).toHaveLength(1)
   })
 
+  it('puts the state of the milling beside the cards on the TV and under them on a phone', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok(payload)))
+    readCache.saveSnapshot.mockResolvedValue(null)
+    setWidth(1920)
+    const { unmount } = renderPage()
+    await screen.findAllByTestId('public-ticket-card')
+    const panel = () => screen.getByTestId('public-status-panel')
+    const cards = () => screen.getByTestId('public-ticket-list').parentElement
+    expect(panel().parentElement).toBe(cards().parentElement)
+    expect(panel().parentElement.style.flexDirection).toBe('row')
+    expect([cards().style.flex, panel().style.flex]).toEqual(['3 1 0%', '1 1 0%'])
+    unmount()
+
+    setWidth(412)
+    renderPage()
+    await screen.findAllByTestId('public-ticket-card')
+    // one column: no flex basis of 0 that squeezes the panel beside the cards
+    expect(panel().parentElement.style.flexDirection).toBe('column')
+    expect([cards().style.flex, panel().style.flex]).toEqual(['', ''])
+  })
+
   it('names the mill, lists what is ready to pick up and refreshes on request', async () => {
     readCache.saveSnapshot.mockResolvedValue(null)
     const fetchMock = vi.fn().mockResolvedValue(ok(payload))

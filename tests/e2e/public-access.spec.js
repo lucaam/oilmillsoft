@@ -289,5 +289,21 @@ test.describe('Public Access And Layout', () => {
       await expect(lastReady).toContainText('T032')
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     })
+
+    test('@phone la coda pubblica sul telefono mette lo stato della molitura sotto le schede, a tutta larghezza', async ({ page }) => {
+      await page.route(PUBLIC_QUEUE_API, (route) => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(fakePublicQueue({ ready: 3, milling: 1, queued: 2 })),
+      }))
+      await page.goto('/public_queue')
+      const list = page.locator('[data-test-subj="public-ticket-list"]')
+      const panel = page.locator('[data-test-subj="public-status-panel"]')
+      await expect(panel.locator('[data-test-subj="public-ready-item"]')).toHaveCount(3)
+      const [cards, status] = [await list.boundingBox(), await panel.boundingBox()]
+      expect(status.y).toBeGreaterThanOrEqual(cards.y + cards.height)
+      expect(Math.round(status.width)).toBe(Math.round(cards.width))
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    })
   })
 })
