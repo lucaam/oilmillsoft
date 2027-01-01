@@ -114,7 +114,7 @@ Ogni email ai clienti, compresi i messaggi delle prenotazioni, parte in due vers
 | Intestazione | Il logo del frantoio, ridotto se serve per stare in 240 × 64 pixel, con sopra una striscia del colore primario. Senza logo, o con un logo che non si riesce a leggere, il nome del frantoio. | **Logo del frantoio**, **Nome del frantoio** e **Primario** in [Branding del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio) |
 | Testo | Il testo del modello. Una riga vuota separa i paragrafi; gli indirizzi web diventano link. | Questa pagina |
 | Pulsante «Apri l'area cliente» | Il link della partita (`{portal_url}`). Se il link sta da solo su una riga, il pulsante prende il suo posto; se è dentro una frase, il link resta e il pulsante compare dopo il testo. Nei modelli in inglese il pulsante dice «Open your area». C'è solo nell'avviso **Olio pronto**, l'unico con il link. | Il colore **Primario**, scurito quanto serve perché la scritta bianca si legga |
-| Piè di pagina | La **Ragione sociale** (senza, il nome del frantoio), l'**Indirizzo dello stabilimento** e la **Partita IVA**, preceduta da "P. IVA". Una riga per dato: un dato vuoto non compare. | [Dati del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt) |
+| Piè di pagina | La **Ragione sociale** (senza, il nome del frantoio), l'**Indirizzo dello stabilimento**, oppure la **Sede legale** se non è compilato, e la **Partita IVA**, preceduta da "P. IVA". Una riga per dato: un dato vuoto non compare. | [Dati del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt) |
 | Colori di sfondo e del testo | Intorno all'email il colore **Sfondo della pagina di accesso**, schiarito quanto serve perché il piè di pagina si legga. Il testo ha il colore **Testo** se si legge bene sul bianco, altrimenti un colore scuro predefinito. | [Branding del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio) |
 
 L'impaginazione aggiunge solo i dati del frantoio: del cliente c'è solo quello che il testo del modello contiene. Se l'impaginazione non riesce, l'email parte lo stesso, con il solo testo. Il nome del frantoio è anche il testo alternativo del logo.
@@ -141,11 +141,11 @@ Non scrivere nei modelli dati personali fissi, come il numero di cellulare di un
 
 **L'anteprima su una partita non elenca la partita che cerco.** L'elenco mostra le ultime 50 partite completate.
 
-**Il pannello dell'anteprima mostra "Anteprima non disponibile".** Il programma non è riuscito a preparare l'anteprima: sotto c'è il motivo. Nel pannello aperto dalla riga seleziona **Riprova**; nell'editor seleziona di nuovo **Anteprima**.
+**Il pannello dell'anteprima mostra "Anteprima non disponibile".** Il programma non è riuscito a preparare l'anteprima: sotto c'è il motivo. Seleziona **Riprova**, nel pannello aperto dalla riga come nell'editor.
 
 **L'email ha il nome del frantoio al posto del logo.** Il frantoio non ha un logo, oppure il logo salvato non si riesce a leggere. Carica il logo in [Branding del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
 
-**Il piè di pagina dell'email ha solo il nome del frantoio.** Mancano ragione sociale, indirizzo dello stabilimento e partita IVA: compilali in [Dati del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt).
+**Il piè di pagina dell'email ha solo il nome del frantoio.** Mancano ragione sociale, indirizzo (dello stabilimento o della sede legale) e partita IVA: compilali in [Dati del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt).
 
 ## Vedi anche
 

@@ -120,7 +120,11 @@ La vendita è descritta nella sezione successiva.
 L'olio delle confezioni torna sfuso nella botte scelta.
 - I kg caricati nella botte sono i litri delle confezioni per la densità del lotto.
 - L'olio porta con sé la provenienza del lotto: biologico, DOP/IGP e denominazione.
-- Se nella botte c'è olio di provenienza diversa, compare **Olio di provenienza diversa nella botte**. Dopo lo svuotamento la botte perde la qualifica biologica o DOP/IGP e nel registro SIAN nasce la riga del cambio (N o O1) da registrare. Per procedere scegli **Conferma lo svuotamento**.
+- Quando lo svuotamento chiede una conferma compare **Avvisi**, con una riga per ogni caso:
+  - "La botte contiene olio di provenienza diversa (BIO, DOP/IGP): confermando, la botte perde il biologico o la DOP/IGP.": dopo lo svuotamento la botte perde la qualifica biologica o DOP/IGP e nel registro SIAN nasce la riga del cambio (N o O1) da registrare;
+  - "La botte contiene olio di un'altra categoria: conferma lo svuotamento del lampante.": un lotto lampante va in una botte che ha olio di un'altra categoria. Dopo lo svuotamento compare "La botte ha ora olio di più categorie: omogeneizzala con un'operazione O1 (cambio di categoria).", e il cambio di categoria si registra dalla [Classificazione](/manuale/funzioni/sian/classificazione/).
+
+  Per procedere scegli **Conferma lo svuotamento**: la conferma vale per tutte le righe.
 - L'olio svuotato perde sempre la qualifica "a freddo".
 
 Se la regola delle botti con provenienza mista è "solo avviso", lo svuotamento passa senza conferma (scheda **Giacenze** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/)).
