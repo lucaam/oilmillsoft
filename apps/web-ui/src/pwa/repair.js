@@ -94,7 +94,7 @@ export async function canRepair({ timeoutMs = HEALTH_TIMEOUT_MS, now = Date.now(
   if (navigator.onLine === false) return false
   if (!(await hasAppShell())) return false
   try {
-    const { headers } = await apiRequest(`${window.location.origin}/sw.js?repair-probe=${now}`, { method: 'HEAD', timeoutMs, probe: true })
+    const { headers } = await apiRequest(`${window.location.origin}/sw.js?repair-probe=${now}`, { method: 'HEAD', timeoutMs, report: false })
     return /javascript/i.test(headers?.get?.('Content-Type') ?? '')
   } catch {
     return false

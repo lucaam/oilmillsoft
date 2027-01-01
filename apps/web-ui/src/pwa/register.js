@@ -125,10 +125,11 @@ function lookWithWorker(release) {
 }
 
 // The entry module that /index.html names now (/assets/index-<hash>.js), or null when the web
-// does not answer: fetched with a query of its own, so no cache answers it.
+// does not answer: fetched with a query of its own, so no cache answers it, and without a word
+// to the network state (the web front restarting in a rolling deploy is not the API being down).
 async function servedBuild() {
   try {
-    const { blob } = await apiFetchBlob(`${window.location.origin}/index.html?build-probe=${Date.now()}`, { timeoutMs: BUILD_PROBE_TIMEOUT_MS, probe: true })
+    const { blob } = await apiFetchBlob(`${window.location.origin}/index.html?build-probe=${Date.now()}`, { timeoutMs: BUILD_PROBE_TIMEOUT_MS, report: false })
     const page = new DOMParser().parseFromString(await blob.text(), 'text/html')
     return page.querySelector('script[type="module"][src]')?.getAttribute('src') || null
   } catch {

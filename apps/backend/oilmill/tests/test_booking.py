@@ -314,7 +314,8 @@ def test_b03_the_availability_is_only_a_state_per_slot(client, office):
     assert states[timezone.localtime(starts + timedelta(hours=2)).isoformat()] == "available"
     assert {item["availability"] for item in data["slots"]} <= {"available", "limited", "full"}
     _no_personal_data(data, "availability")
-    assert "790" not in json.dumps(data) and "650" not in json.dumps(data)
+    # the booked kg in no slot (the slots alone: line_id is a sequence that can read 790)
+    assert "790" not in json.dumps(data["slots"]) and "650" not in json.dumps(data["slots"])
 
 
 @pytest.mark.django_db
