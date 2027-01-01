@@ -1162,17 +1162,23 @@ describe('WeighingsPage, the link of a notification', () => {
 })
 
 describe('WeighingsPage columns on a touch screen', () => {
-  // a window narrower than 1440 px, and Tare/Source until the device has chosen its columns
-  const narrowWindow = () => vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
-    matches: query === '(max-width: 1439.98px)',
-    media: query,
-    addEventListener() {},
-    removeEventListener() {},
-    addListener() {},
-    removeListener() {},
-  }))
+  // the window's width: narrower than 1440 px or not
+  let media = null
+  const windowWidth = ({ narrow }) => {
+    media = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      matches: narrow && query === '(max-width: 1439.98px)',
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+    }))
+  }
+  const narrowWindow = () => windowWidth({ narrow: true })
   const header = (name) => screen.queryByRole('columnheader', { name: new RegExp(`^${name}`) })
   afterEach(() => {
+    media?.mockRestore()
+    media = null
     window.localStorage.removeItem(TOUCH_MODE_STORAGE_KEY)
     window.localStorage.removeItem('oilmill-table:weighings')
   })
@@ -1192,6 +1198,16 @@ describe('WeighingsPage columns on a touch screen', () => {
     fireEvent.click(await screen.findByTestId('data-table-column-tare_kg'))
     await waitFor(() => expect(header('Tara')).toBeInTheDocument())
     expect(JSON.parse(window.localStorage.getItem('oilmill-table:weighings')).hiddenColumns).toContain('source_key')
+  })
+
+  it('keeps every column on a touch screen of 1440 px or more', async () => {
+    window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'on')
+    windowWidth({ narrow: false })
+    renderPage()
+    await row('e2e-W9')
+    expect(header('Tara')).toBeInTheDocument()
+    expect(header('Fonte')).toBeInTheDocument()
+    expect(header('Stato')).toBeInTheDocument()
   })
 
   it('keeps every column with a mouse, at the same width', async () => {
