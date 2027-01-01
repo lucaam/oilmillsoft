@@ -395,6 +395,7 @@
       "document_note_required": "An \"other\" document needs a note of at least {{min_length}} characters.",
       "void_kind_required": "Choose whether it is a data entry error or a fiscal cancellation.",
       "corrective_document_required": "For a fiscal cancellation give the number and date of the corrective document.",
+      "corrective_before_voided": "The corrective document cannot precede the voided one.",
       "nothing_to_certify": "The batch has neither a delivery nor a credit to certify.",
       "document_not_confirmable": "The document needs no confirmation.",
       "document_confirmed": "The document is already confirmed.",

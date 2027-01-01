@@ -297,8 +297,8 @@ describe('StockTab: returns and emptyings', () => {
     ])
     fireEvent.click(await within(flyout).findByTestId('fg-movement-confirm-mix'))
     await waitFor(() => expect(writes).toHaveLength(2))
-    // a code without a text of its own reads as the server said it
-    expect(await within(flyout).findByTestId('fg-movement-mix-emptying_category_mismatch')).toHaveTextContent('Il lotto lampante va in una botte di altra categoria.')
+    expect(await within(flyout).findByTestId('fg-movement-mix-emptying_category_mismatch'))
+      .toHaveTextContent("La botte contiene olio di un'altra categoria: conferma lo svuotamento del lampante.")
     fireEvent.click(within(flyout).getByTestId('fg-movement-confirm-mix'))
     await waitFor(() => expect(writes).toHaveLength(3))
     expect(writes.map((write) => write.body.acknowledge)).toEqual([undefined, ['tank_mixed_origin'], ['tank_mixed_origin', 'emptying_category_mismatch']])
@@ -336,10 +336,10 @@ describe('StockTab: returns and emptyings', () => {
     expect(writes.map((write) => [write.body.tank_id, write.body.acknowledge])).toEqual([[5, undefined], [5, undefined], [5, ['tank_mixed_origin']]])
   })
 
-  it('never shows a translation key for a code it does not know', async () => {
-    const { flyout } = await emptying([asked([{ code: 'tank_reclassification_needed', severity: 'warning' }], 'La botte va riclassificata dopo lo svuotamento.')])
-    const row = await within(flyout).findByTestId('fg-movement-mix-tank_reclassification_needed')
-    expect(row).toHaveTextContent('La botte va riclassificata dopo lo svuotamento.')
-    expect(flyout).not.toHaveTextContent(/stock\.warnings|labels\.|tank_reclassification_needed/)
+  it('never shows a translation key for a code it does not know: it reads as the server said it', async () => {
+    const { flyout } = await emptying([asked([{ code: 'tank_check_pending', severity: 'warning' }], 'La botte attende un controllo.')])
+    const row = await within(flyout).findByTestId('fg-movement-mix-tank_check_pending')
+    expect(row).toHaveTextContent('La botte attende un controllo.')
+    expect(flyout).not.toHaveTextContent(/stock\.warnings|labels\.|tank_check_pending/)
   })
 })

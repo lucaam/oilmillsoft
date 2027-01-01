@@ -395,6 +395,7 @@
       "document_note_required": "Per un documento \"altro\" scrivi una nota di almeno {{min_length}} caratteri.",
       "void_kind_required": "Scegli se è un errore di inserimento o un annullamento fiscale.",
       "corrective_document_required": "Per un annullamento fiscale indica numero e data del documento rettificativo.",
+      "corrective_before_voided": "Il documento rettificativo non può precedere quello annullato.",
       "nothing_to_certify": "La partita non ha né una consegna né un credito da certificare.",
       "document_not_confirmable": "Il documento non richiede una conferma.",
       "document_confirmed": "Il documento è già confermato.",

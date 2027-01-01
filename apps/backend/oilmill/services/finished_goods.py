@@ -244,6 +244,44 @@ def record_production(run, *, actor):
     return movements
 
 
+def _tank_categories(tank) -> set:
+    """The categories of the oil in ``tank``, every owner's: the register's, else the opening balance's, else "in attesa"."""
+    from ..models import AdminPolicy
+    from .sian import OPEN_STATUSES, SENT_STATUSES, ledger
+
+    owners = stock.owners_with_stock(tank)
+    if not owners:
+        return set()
+    rows = ledger.candidate_rows([tank.id], statuses=OPEN_STATUSES + SENT_STATUSES)
+    register = ledger.Simulation(ledger.base_stock([tank.id], AdminPolicy.get_current())).run(ledger.effective(rows))
+    openings = dict(TankMovement.objects.filter(storage_tank_id=tank.id, kind=TankMovement.KIND_OPENING_BALANCE)
+                    .exclude(opening_category="").order_by("owner_id", "moved_at", "id")
+                    .values_list("owner_id", "opening_category"))
+    categories = set()
+    for owner_id in owners:
+        present = register.present(tank.id, owner_id)
+        categories.update(present)
+        if not present or register.pools.get((tank.id, owner_id), 0) > 0:  # oil of the register's base
+            categories.add(oc.normalize(openings.get(owner_id)) or oc.PENDING)
+    return categories
+
+
+def _lampante_mix(run, storage, category_end, acknowledge) -> list:
+    """The confirmation a lampante emptied into oil of another category asks, then the warning of the tank's O1."""
+    if oc.LAMPANTE not in (oc.normalize(run.category), category_end):
+        return []
+    present = _tank_categories(storage)  # under the tank's lock (7)
+    if not present - {oc.LAMPANTE}:
+        return []
+    # guida SIAN v6 §8.11.4 p. 70: a tank that took oil of another category is homogenised with an O1
+    mismatch = {"code": "emptying_category_mismatch", "severity": "warning", "tank_id": storage.id,
+                "tank_categories": sorted(present)}
+    if mismatch["code"] not in (acknowledge or ()):
+        raise FinishedGoodsError(409, "confirmation_required",
+                                 "La botte contiene olio di un'altra categoria: conferma lo svuotamento.", warnings=[mismatch])
+    return [{"code": "tank_reclassification_needed", "severity": "warning", "tank_id": storage.id}]
+
+
 def lot_origin_keys(run) -> set:
     """The provenance group of a lot's oil (``partita_group_key``'s shape), what its emptying carries into a tank."""
     certification = (run.certification or "").strip().lower()
@@ -309,6 +347,7 @@ def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_no
             category_end = oc.normalize(category_end) or oc.normalize(run.category)
             if category_end not in oc.LABELS:
                 raise FinishedGoodsError(400, "invalid_category", "Categoria finale non valida.", field="category_end")
+            mix_warnings = _lampante_mix(run, storage, category_end, acknowledge)
             bulk_kg = stock.parse_quantity(kg, "kg") if kg not in (None, "") else (liters * run.density_implied).quantize(CENT)
             # the oil emptied carries the lot's provenance into the tank, so that a mix with oil of another
             # provenance is seen (``tank_mixed_origin``); the "a freddo" is lost (services.quality_cold)
@@ -318,7 +357,7 @@ def record_movement(run, format, *, kind, units, occurred_at, actor, delivery_no
                 reason=reason or f"Svuotamento del lotto {run.lot_code}", document_ref=run.lot_code, occurred_at=moment,
                 origin_keys=lot_origin_keys(run), acknowledge=sorted(acknowledge) if acknowledge is not None else None,
             )
-            warnings.extend(move_warnings)
+            warnings.extend(move_warnings + mix_warnings)
         else:
             category_end = ""
         movement = FGM.objects.create(

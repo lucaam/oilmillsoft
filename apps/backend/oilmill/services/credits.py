@@ -1049,7 +1049,7 @@ def void_fields(data, *, earliest):
                               field="corrective_number" if not number or len(number) > 40 else "corrective_date")
         day = parse_day(data.get("corrective_date"), "corrective_date")
         if day < earliest:
-            raise CreditError(400, "invalid_date", "Il documento rettificativo non può precedere quello annullato.",
+            raise CreditError(400, "corrective_before_voided", "Il documento rettificativo non può precedere quello annullato.",
                               field="corrective_date")
     return {"void_kind": kind, "reason": reason, "corrective_number": number, "corrective_date": day}
 

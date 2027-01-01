@@ -233,6 +233,72 @@ test('a lot awaiting classification is only emptied, broken or taken back; a cla
     'fg-movement-kind-breakage', 'fg-movement-kind-return', 'fg-movement-kind-sale'])
 })
 
+// A lot of the mill of 20 bottles, bottled "in attesa" and then lampante with the classification of its tank.
+async function lampanteLot(b) {
+  const format = await b.format('BOT075')
+  const source = await b.createTank()
+  await ok(await b.client.post('/stock/opening-balances/', {
+    tank_id: source.id, customer_id: null, kg: '200.00', category: 'pending', reason: 'Giacenza di avvio del frantoio per il collaudo',
+  }), 'opening balance of the mill in attesa')
+  const lot = await ok(await b.client.post('/finished-goods/lots/', { tank_id: source.id, bulk_kg: '13.74', category: 'pending',
+    acknowledge: ['tl_unclassified'], lines: [{ format_id: format.id, units: 20 }] }), 'lot in attesa')
+  const classification = { tank_id: source.id, category_to: 'lampante', reason: 'Classificazione del collaudo: olio lampante' }
+  let classified = await b.client.post('/sian/classifications/', classification)
+  if (classified.status() === 409) {  // without an analysis the lampante asks its confirmation, with a reason
+    const asked = (await classified.json()).warnings.map((warning) => warning.code)
+    classified = await b.client.post('/sian/classifications/', { ...classification, acknowledge: asked,
+      override_reason: 'Analisi non ancora arrivata dal laboratorio' })
+  }
+  await ok(classified, 'classification lampante')
+  return lot.lot_code
+}
+
+// docs/specs/confezionato-lampante-e-attesa.md CA-1.8: the lampante emptied into extra vergine asks a confirmation
+test('a lampante lot emptied into extra vergine asks a confirmation and then the O1 of the tank; into an empty tank nothing', async ({ page }) => {
+  const { lot, evo, empty } = await withAdmin(async (b) => ({ lot: await lampanteLot(b), evo: await millOil(b, '300.00'), empty: await b.createTank() }))
+  await loginAs(page, 'office')
+  await page.goto('/products?tab=stock')
+  const move = page.locator('[data-test-subj="fg-movement-flyout"]')
+  const emptyTwoBottles = async (tank) => {
+    await page.locator(`[data-test-subj="fg-lot-row-${lot}"] [data-test-subj="fg-lot-move"]`).click()
+    await expect(move).toBeVisible()
+    await move.locator('[data-test-subj="fg-movement-kind"]').selectOption('emptying')
+    await move.locator('[data-test-subj="fg-movement-units"]').fill('2')
+    await move.locator('[data-test-subj="fg-movement-tank"]').selectOption(String(tank.id))
+    await move.locator('[data-test-subj="fg-movement-reason"]').fill('Svuotamento del lotto lampante per il collaudo')
+    const sent = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/v1/finished-goods/movements/'))
+    await move.locator('[data-test-subj="fg-movement-save"]').click()
+    return sent
+  }
+
+  await test.step('Into extra vergine: the confirmation, then the warning of the O1', async () => {
+    const asked = await emptyTwoBottles(evo)
+    expect(asked.status()).toBe(409)
+    expect(await asked.json()).toMatchObject({ code: 'confirmation_required',
+      warnings: [{ code: 'emptying_category_mismatch', tank_id: evo.id, tank_categories: ['evo'] }] })
+    await expect(move.locator('[data-test-subj="fg-movement-mix-emptying_category_mismatch"]')).toHaveText(
+      /La botte contiene olio di un'altra categoria: conferma lo svuotamento del lampante\.|The tank holds oil of another category: confirm the emptying of the lampante oil\./)
+    const confirmed = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/v1/finished-goods/movements/'))
+    await move.locator('[data-test-subj="fg-movement-confirm-mix"]').click()
+    const answer = await confirmed
+    expect(answer.status(), await answer.text()).toBe(201)
+    expect(answer.request().postDataJSON()).toMatchObject({ kind: 'emptying', tank_id: evo.id, acknowledge: ['emptying_category_mismatch'] })
+    expect((await answer.json()).warnings).toEqual([{ code: 'tank_reclassification_needed', severity: 'warning', tank_id: evo.id }])
+    await expect(move).toHaveCount(0)
+    await expect(page.locator('[data-test-subj="toast"]').filter({
+      hasText: /omogeneizzala con un'operazione O1|homogenise it with an O1 operation/ })).toBeVisible()
+  })
+
+  await test.step('Into an empty tank: no confirmation', async () => {
+    const answer = await emptyTwoBottles(empty)
+    expect(answer.status(), await answer.text()).toBe(201)
+    expect(answer.request().postDataJSON()).not.toHaveProperty('acknowledge')
+    expect((await answer.json()).warnings).toEqual([])
+    await expect(move).toHaveCount(0)
+    await expect(page.locator(`[data-test-subj="fg-lot-stock-${lot}-BOT075"]`)).toContainText(/16 (di|of) 20/)
+  })
+})
+
 // a 1×1 PNG: the EU organic logo of the test (the archive checks the bytes are a PNG)
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 

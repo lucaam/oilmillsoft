@@ -78,6 +78,8 @@
     "warnings": {
       "tank_multiple_owners": "The tank holds oil of several owners.",
       "tank_mixed_origin": "The tank holds oil of a different provenance (organic, PDO/PGI).",
+      "emptying_category_mismatch": "The tank holds oil of another category: confirm the emptying of the lampante oil.",
+      "tank_reclassification_needed": "The tank now holds oil of several categories: homogenise it with an O1 operation (change of category).",
       "stock_negative_legacy": "Negative stock from earlier data: {{customer}} {{kg}}.",
       "late_registration": "Late registration: {{days}} days after the fact (term {{term}}). The reason is recorded.",
       "tank_reserved_mismatch": "The tank chosen is reserved to the customers' oil.",
