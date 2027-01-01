@@ -21,8 +21,9 @@ I messaggi delle prenotazioni (codice, conferma, promemoria, annullamento) parto
 recapito di chi prenota: sono in [Prenotazioni](/manuale/funzioni/conferimento/prenotazioni/).
 
 Un'email arriva con il logo e i colori del frantoio e, in fondo, ragione sociale, indirizzo e
-partita IVA del frantoio; l'avviso «olio pronto» ha il pulsante «Apri l'area cliente» con il link
-della partita. Insieme parte la stessa email in testo semplice. Come è fatta, e da dove prende
+partita IVA del frantoio; l'avviso «olio pronto» ha il pulsante «Vedi la tua partita» con il link
+della partita e, sotto, la riga che ricorda il PIN della ricevuta per vedere olio, addebiti e
+ricevuta. Insieme parte la stessa email in testo semplice. Come è fatta, e da dove prende
 logo e dati, è in [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/#email-con-il-marchio-del-frantoio).
 
 ## Chi può fare cosa
