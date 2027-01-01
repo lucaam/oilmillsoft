@@ -699,7 +699,9 @@ describe('QueuePage milling start refused by the server', () => {
     const { card } = await renderQueue()
     fireEvent.click(within(card('C0022')).getByTestId('queue-action-milling'))
     await waitFor(() => expect(statusRequests).toHaveLength(1))
-    expect(await screen.findByTestId('conflict-modal')).toBeInTheDocument()
+    // the conflict's modal replaces a loading one with the same subject: wait for its content, never hold the first node
+    await screen.findByTestId('conflict-mine')
+    expect(screen.getByTestId('conflict-modal')).toHaveTextContent('Lo stato della partita è cambiato nel frattempo.')
     expect(millingStart.onStartRefused).not.toHaveBeenCalled()
   })
 })
