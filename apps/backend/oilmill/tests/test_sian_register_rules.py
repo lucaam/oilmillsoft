@@ -748,6 +748,7 @@ def test_a_partita_with_a_line_sent_is_not_removed_with_a_500(admin):
     with pytest.raises(queue_service.QueueError) as refused:
         queue_service.remove(ticket.id, actor=admin)
     assert (refused.value.status, refused.value.code) == (409, "sian_line_sent")
+    assert refused.value.detail == "La partita ha righe già inviate al registro SIAN: non si può togliere dalla coda."
     assert Q.objects.filter(pk=ticket.id).exists()
 
 
