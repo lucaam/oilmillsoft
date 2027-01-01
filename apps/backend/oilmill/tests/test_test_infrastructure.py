@@ -1,8 +1,9 @@
 """The shared test infrastructure: conftest (the seeds after a flush, the fixtures), the factories'
-numbers."""
+numbers, lock_helpers.run_concurrently."""
 
 import json
 import re
+import threading
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -16,6 +17,7 @@ from oilmill import realtime
 from oilmill.models import AdminPolicy, BottlingRun, Counter, Cultivar, DeliveryNote, UserProfile
 from oilmill.services import bottling, delivery_notes, numbering, receipts
 from oilmill.services.einvoicing import issue
+from oilmill.tests import lock_helpers
 from oilmill.tests.factories import (
     BottlingRunFactory,
     DeliveryNoteFactory,
@@ -134,3 +136,22 @@ def test_the_receipts_the_invoices_and_the_non_conformities_of_the_factories_adv
     assert Counter.objects.get(key=receipts.receipt_key(receipt.campaign)).value == 1
     assert Counter.objects.get(key=issue.series_key(invoice.series, invoice.year)).value == 1
     assert Counter.objects.get(key="nonconformity:2026").value == 1
+
+
+# --- run_concurrently ----------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_run_concurrently_starts_the_calls_together_each_on_its_own_connection():
+    together = threading.Barrier(3, timeout=10)  # passes only while the three calls run at once
+
+    def call(index):
+        if index == 2:
+            raise ValueError("la terza chiamata")
+        together.wait()
+        return lock_helpers.backend_pid()
+
+    answers, errors = lock_helpers.run_concurrently(4, call)
+    assert answers[2] is None and len({answers[0], answers[1], answers[3]}) == 3
+    assert lock_helpers.backend_pid() not in answers
+    assert [(index, str(exc)) for index, exc in errors] == [(2, "la terza chiamata")]
