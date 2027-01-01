@@ -355,7 +355,8 @@ def test_the_race_with_another_device_is_decided_under_the_locks(monkeypatch, se
                 own = cursor.fetchone()[0]
                 while time.monotonic() < deadline:
                     cursor.execute("SELECT pg_stat_clear_snapshot()")
-                    cursor.execute("SELECT count(*) FROM pg_stat_activity WHERE pid <> %s AND wait_event_type = 'Lock'", [own])
+                    cursor.execute("SELECT count(*) FROM pg_stat_activity WHERE pid <> %s AND wait_event_type = 'Lock' "
+                                   "AND datname = current_database()", [own])
                     if cursor.fetchone()[0]:
                         saw_waiter.set()
                         break

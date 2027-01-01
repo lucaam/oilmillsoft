@@ -508,7 +508,7 @@ def test_two_concurrent_requests_with_the_same_key_make_one_mutation(monkeypatch
                     cursor.execute("SELECT pg_stat_clear_snapshot()")
                     cursor.execute(
                         "SELECT count(*) FROM pg_stat_activity WHERE pid <> %s AND wait_event_type = 'Lock' "
-                        "AND query ILIKE %s", [own, "%oilmill_idempotencykey%"],
+                        "AND datname = current_database() AND query ILIKE %s", [own, "%oilmill_idempotencykey%"],
                     )
                     if cursor.fetchone()[0]:
                         saw_waiter.set()

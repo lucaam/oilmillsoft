@@ -385,7 +385,7 @@ def test_a_partita_with_lines_is_never_removed_from_the_queue(client, price_list
 def _waiting_on_a_lock(cursor, own_pid):
     cursor.execute("SELECT pg_stat_clear_snapshot()")  # pg_stat_activity is a snapshot per transaction
     cursor.execute("SELECT count(*) FROM pg_stat_activity WHERE pid <> %s AND wait_event_type = 'Lock' "
-                   "AND query ILIKE %s", [own_pid, "%oilmill_pricelist%"])
+                   "AND datname = current_database() AND query ILIKE %s", [own_pid, "%oilmill_pricelist%"])
     return cursor.fetchone()[0] > 0
 
 
