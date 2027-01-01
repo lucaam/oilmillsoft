@@ -234,6 +234,14 @@ describe('PublicQueueViewPage', () => {
     expect([cards().style.flex, panel().style.flex]).toEqual(['', ''])
   })
 
+  it('marks what is ready with the readable green of the scheme, not a shade that fades on the dark TV', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok(payload)))
+    readCache.saveSnapshot.mockResolvedValue(null)
+    renderPage()
+    const ready = await screen.findAllByTestId('public-ready-item')
+    expect(ready[0].querySelector('svg')).toHaveAttribute('fill', 'var(--mantine-color-green-light-color)')
+  })
+
   it('names the mill, lists what is ready to pick up and refreshes on request', async () => {
     readCache.saveSnapshot.mockResolvedValue(null)
     const fetchMock = vi.fn().mockResolvedValue(ok(payload))

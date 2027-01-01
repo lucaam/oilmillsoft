@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { Anchor, Button, Group, Modal, Stack, Text } from '@mantine/core'
-import { IconAlertTriangle, IconPencil, IconRefresh } from '@tabler/icons-react'
+import { Button, Group, Modal, Stack, Text } from '@mantine/core'
+import { IconAlertTriangle, IconExternalLink, IconPencil, IconRefresh } from '@tabler/icons-react'
 import { can } from '../capabilities'
 import { apiFetch } from '../lib/api'
 import { helpUrlFor } from '../helpLinks'
@@ -186,10 +186,14 @@ export default function SianRegistryPage({ user }) {
       {/* the export layout is provisional until the official one (S-AGE-ABAA-C3-11002) exists */}
       <Group gap="xs" wrap="nowrap" c="yellow.9" data-test-subj="sian-provisional-notice">
         <IconAlertTriangle size={16} aria-hidden />
-        <Text size="sm">
-          {t('sian.provisional.notice')}
-          {provisionalHelp && <>{' '}<Anchor href={provisionalHelp} target="_blank" rel="noopener" size="sm" data-test-subj="sian-provisional-help">{t('sian.provisional.how')}</Anchor></>}
-        </Text>
+        <Text size="sm">{t('sian.provisional.notice')}</Text>
+        {/* a button of the theme, not a link in the sentence: 48 px to tap in touch mode */}
+        {provisionalHelp && (
+          <Button component="a" href={provisionalHelp} target="_blank" rel="noopener" variant="subtle" flex="none" rightSection={<IconExternalLink size={14} aria-hidden />}
+            data-test-subj="sian-provisional-help">
+            {t('sian.provisional.how')}
+          </Button>
+        )}
       </Group>
       {content}
       {operationId && (

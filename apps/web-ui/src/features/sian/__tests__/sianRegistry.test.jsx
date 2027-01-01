@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,6 +10,7 @@ import { ApiError, DATA_CHANGED_EVENT } from '../../../lib/api'
 import i18n from '../../../i18n'
 import { sianErrorText } from '../sianApi'
 import { renderUi } from '../../../test/renderUi'
+import { writeTouchMode } from '../../../hooks/useLayoutMode'
 import { clearToasts, findToast } from '../../../test/toasts'
 
 // The SIAN registry: the lines by tab, the
@@ -1099,3 +1100,18 @@ describe('SianRegistryPage: the flyout puts the fields to edit first', () => {
     expect(within(flyout).getByTestId('sian-op-derived-help')).toBeVisible()
   })
 })
+
+describe('SianRegistryPage: the guide of the provisional file', () => {
+  afterEach(() => act(() => writeTouchMode('auto')))
+
+  it('opens the guide from a button of the theme, 48 px to tap in touch mode', async () => {
+    act(() => writeTouchMode('on'))
+    server([[/^GET \/sian\/operations\/\?/, page([line()])], ...COMMON])
+    renderPage()
+    const help = await screen.findByTestId('sian-provisional-help')
+    expect(help).toBe(screen.getByRole('link', { name: /Come si invia/ }))
+    expect(help).toHaveAttribute('href', expect.stringContaining('funzioni/sian/invio/'))
+    expect(help.style.getPropertyValue('--button-height')).toContain('3rem')
+  })
+})
+
