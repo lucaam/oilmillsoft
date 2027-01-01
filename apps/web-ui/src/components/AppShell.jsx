@@ -17,6 +17,7 @@ import PushPrompt from '../features/pwa/PushPrompt'
 import UpdateBanner from '../features/pwa/UpdateBanner'
 import useLayoutMode, { TOUCH_MODES, isCompact, useBreakpoint, useTouchModePreference } from '../hooks/useLayoutMode'
 import ErrorAlert from '../ui/ErrorAlert'
+import { appVersion } from '../lib/appVersion'
 import { manualUrl } from '../helpLinks'
 import classes from './AppShell.module.css'
 
@@ -41,7 +42,18 @@ function SkipLink() {
   )
 }
 
-function UserMenu({ user, colorMode, toggleColorMode, onLanguageChange, onLogout }) {
+// The server's release when it told it (`app` of /auth/state/), else this bundle's.
+function AppVersion({ app }) {
+  const { t } = useTranslation()
+  const { version, commit } = app?.version ? app : appVersion
+  return (
+    <Text size="xs" c="dimmed" ta="center" data-test-subj="shell-app-version">
+      {commit ? t('common.app_version', { version, commit }) : t('common.app_version_no_commit', { version })}
+    </Text>
+  )
+}
+
+function UserMenu({ user, app, colorMode, toggleColorMode, onLanguageChange, onLogout }) {
   const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   const [touchMode, setTouchMode] = useTouchModePreference()
@@ -86,6 +98,7 @@ function UserMenu({ user, colorMode, toggleColorMode, onLanguageChange, onLogout
             <Group gap={6} wrap="nowrap"><IconHelpCircle size={16} />{t('ui.help')}</Group>
           </Anchor>
           <Button variant="default" fullWidth leftSection={<IconLogout size={16} />} data-test-subj="shell-logout" onClick={onLogout}>{t('logout')}</Button>
+          <AppVersion app={app} />
         </Stack>
       </Popover.Dropdown>
     </Popover>
@@ -98,6 +111,7 @@ export default function AppShell({
   branding,
   currentPage,
   user,
+  app = null,
   error,
   openPanel,
   unreadCount,
@@ -158,7 +172,7 @@ export default function AppShell({
                 <IconBell size={20} />
               </ActionIcon>
             </Indicator>
-            <UserMenu user={user} colorMode={colorMode} toggleColorMode={toggleColorMode} onLanguageChange={onLanguageChange} onLogout={handleLogout} />
+            <UserMenu user={user} app={app} colorMode={colorMode} toggleColorMode={toggleColorMode} onLanguageChange={onLanguageChange} onLogout={handleLogout} />
           </Group>
         </Group>
       </Shell.Header>

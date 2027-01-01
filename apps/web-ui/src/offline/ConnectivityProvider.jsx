@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useInRouterContext, useLocation } from 'react-router-dom'
 import { RESYNC_EVENT, apiFetch } from '../lib/api'
+import { sameVersion } from '../lib/appVersion'
 import ConflictModal from './ConflictModal'
 import LogoutDialog from './LogoutDialog'
 import OutboxFlyout from './OutboxFlyout'
@@ -20,7 +21,9 @@ import { clearSessionCache } from './sessionCache'
 //     user's outbox), user, openOutbox(), closeOutbox(), resolveConflict(opId), probeNow() }
 // When not online it probes /auth/state/ every 10 s, at once on `online` and when the page
 // becomes visible again; back online it emits `oilmill:resync` (pages reload, the outbox
-// sends) and re-reads the session of an offline start.
+// sends) and re-reads the session of an offline start. A probe that finds the server on another
+// release than the bundle (an upgrade while the device was cut off) re-reads it too, once per
+// release: useCurrentUser keeps the server's `app` and offers the update.
 export const PROBE_INTERVAL_MS = 10_000
 const noop = () => {}
 
@@ -152,13 +155,21 @@ export function ConnectivityProvider({ children, user = null, refreshUser }) {
   // down) and also tells whether the session is still this user's.
   // One probe at a time; its own timeout is the one that marks the server unreachable.
   const probing = useRef(null)
+  const releaseReRead = useRef(null)
   const probe = useCallback(() => {
     if (probing.current) return probing.current
     probing.current = (async () => {
       try {
         const state = await apiFetch('/auth/state/', { timeoutMs: 5000, probe: true })
         const current = userRef.current
-        if (current && (current.session_unverified || !state?.authenticated || state.user?.id !== current.id)) refreshRef.current?.()
+        const release = state?.authenticated && !sameVersion(state.app) ? `${state.app.version}+${state.app.commit ?? ''}` : null
+        if (!current) return
+        if (release !== null && release !== releaseReRead.current) {
+          // spent only by a re-read that reached the server: a failed one leaves it to the next probe
+          if ((await refreshRef.current?.()) === true) releaseReRead.current = release
+        } else if (current.session_unverified || !state?.authenticated || state.user?.id !== current.id) {
+          refreshRef.current?.()
+        }
       } catch {
         // the failure is already in offline/network.js
       } finally {

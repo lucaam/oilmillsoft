@@ -181,6 +181,15 @@ test.describe('Shell and Admin Flows', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'it')
   })
 
+  test('il menu utente dice la versione che il server esegue', async ({ page }) => {
+    await page.goto('/dashboard')
+    await page.locator('[data-test-subj="shell-user-menu"]').click()
+    // the development stack: neither the server nor the bundle has a release (the browser is English)
+    await expect(page.locator('[data-test-subj="shell-app-version"]')).toHaveText('Version sviluppo')
+    await page.locator('[data-test-subj="shell-language"]').selectOption('it')
+    await expect(page.locator('[data-test-subj="shell-app-version"]')).toHaveText('Versione sviluppo')
+  })
+
   test('admin routes render without runtime errors', async ({ page }) => {
     const runtimeErrors = []
     page.on('pageerror', (error) => runtimeErrors.push(error.message))

@@ -6,6 +6,10 @@ import undoStore from '../../lib/undoStore'
 import { TOUCH_MODE_STORAGE_KEY, writeTouchMode } from '../../hooks/useLayoutMode'
 import { resetInstallForTests } from '../../pwa/install'
 
+// the bundle's release (lib/appVersion.js), «sviluppo» unless a test builds another one
+const bundle = vi.hoisted(() => ({ version: 'sviluppo', commit: '' }))
+vi.mock('../../lib/appVersion', async (importOriginal) => ({ ...(await importOriginal()), appVersion: bundle }))
+
 vi.mock('../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: vi.fn() }),
 }))
@@ -15,7 +19,7 @@ import AppShell from '../AppShell'
 const setWidth = (width) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
 const initialWidth = window.innerWidth
 
-function renderShell(user, { page = 'queue' } = {}) {
+function renderShell(user, { page = 'queue', app = null } = {}) {
   return render(
     <UiProvider env="test">
       <MemoryRouter initialEntries={[`/${page}`]}>
@@ -26,6 +30,7 @@ function renderShell(user, { page = 'queue' } = {}) {
                 branding={{ mill_name: 'Frantoio', mill_logo_url: '' }}
                 currentPage={page}
                 user={user}
+                app={app}
                 error=""
                 openPanel={vi.fn()}
                 unreadCount={0}
@@ -48,6 +53,7 @@ const TABLET = { username: 'e2e.tablet', role: 'tablet' }
 const OFFICE = { username: 'e2e.office', role: 'office' }
 
 afterEach(() => {
+  Object.assign(bundle, { version: 'sviluppo', commit: '' })
   window.localStorage.clear()
   setWidth(initialWidth)
   act(() => undoStore.clearLastAction())
@@ -157,5 +163,37 @@ describe('AppShell', () => {
     fireEvent.click(screen.getByTestId('shell-user-menu'))
     expect(screen.getByTestId('shell-help')).toBeInTheDocument()
     expect(screen.queryByTestId('pwa-install')).not.toBeInTheDocument()
+  })
+
+  describe('the version in the user menu', () => {
+    const versionLine = (app) => {
+      setWidth(1440)
+      renderShell(OFFICE, { app })
+      fireEvent.click(screen.getByTestId('shell-user-menu'))
+      return screen.getByTestId('shell-app-version')
+    }
+
+    it("is the server's release, with its commit", () => {
+      Object.assign(bundle, { version: '0.3.0', commit: 'a0a0a0a' })
+      const line = versionLine({ version: '0.3.1', commit: 'c45d1fd' })
+      expect(line).toHaveTextContent(/^Versione 0\.3\.1 \(c45d1fd\)$/)
+      // a line to read, not a control
+      expect(line.tagName).toBe('P')
+      expect(line.closest('button, a')).toBeNull()
+    })
+
+    it('has no parentheses without a commit', () => {
+      Object.assign(bundle, { version: '0.3.0', commit: 'a0a0a0a' })
+      expect(versionLine({ version: '0.3.1', commit: '' })).toHaveTextContent(/^Versione 0\.3\.1$/)
+    })
+
+    it("is the bundle's release while the server has not told its own (an offline start)", () => {
+      Object.assign(bundle, { version: '0.3.0', commit: 'a0a0a0a' })
+      expect(versionLine(null)).toHaveTextContent(/^Versione 0\.3\.0 \(a0a0a0a\)$/)
+    })
+
+    it('is «sviluppo» for a development build', () => {
+      expect(versionLine(null)).toHaveTextContent(/^Versione sviluppo$/)
+    })
   })
 })

@@ -17,6 +17,9 @@ import { bindReadCacheUser, saveSnapshot } from '../readCache'
 import { getOutbox } from '../runtime'
 import { useOfflineOperation } from '../useOfflineOperation'
 
+// a bundle of a release (lib/appVersion.js reads it once, at import)
+vi.hoisted(() => vi.stubEnv('VITE_APP_VERSION', '0.3.0'))
+
 const TABLET = { id: 1, username: 'e2e.tablet', role: 'tablet' }
 const json = (data, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => data })
 
@@ -124,6 +127,50 @@ describe('ConnectivityProvider', () => {
     fireEvent.click(await screen.findByTestId('sync-indicator-probe'))
     await waitFor(() => expect(screen.getByTestId('sync-indicator')).toHaveTextContent('Online'))
     expect(fetchMock.mock.calls.some(([url]) => url === '/api/v1/auth/state/')).toBe(true)
+  })
+
+  it('re-reads the user once when a probe finds the server on a newer release (an upgrade while cut off)', async () => {
+    let app = { version: '0.3.0', commit: '' }
+    let probes = 0
+    stubApi({ '/auth/state/': () => {
+      probes += 1
+      return json({ authenticated: true, has_users: true, user: TABLET, app })
+    } })
+    let probeNow = null
+    function ProbeNow() {
+      probeNow = useConnectivity().probeNow
+      return null
+    }
+    // useCurrentUser's: true once the server answered
+    const { refreshUser } = renderApp(<ProbeNow />, { refreshUser: vi.fn(async () => true) })
+    await act(() => probeNow())
+    expect(probes).toBe(1)
+    expect(refreshUser).not.toHaveBeenCalled()
+
+    app = { version: '0.3.1', commit: 'c45d1fd' }
+    await act(() => probeNow())
+    expect(refreshUser).toHaveBeenCalledTimes(1)
+    // the same release again: useCurrentUser already has it
+    await act(() => probeNow())
+    expect(probes).toBe(3)
+    expect(refreshUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the re-read for a newer release when the first one does not reach the server', async () => {
+    stubApi({ '/auth/state/': () => json({ authenticated: true, has_users: true, user: TABLET, app: { version: '0.3.1', commit: 'c45d1fd' } }) })
+    let probeNow = null
+    function ProbeNow() {
+      probeNow = useConnectivity().probeNow
+      return null
+    }
+    const refreshUser = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
+    renderApp(<ProbeNow />, { refreshUser })
+    await act(() => probeNow())
+    expect(refreshUser).toHaveBeenCalledTimes(1)
+    await act(() => probeNow())
+    expect(refreshUser).toHaveBeenCalledTimes(2)
+    await act(() => probeNow())
+    expect(refreshUser).toHaveBeenCalledTimes(2)
   })
 
   it('counts the operations waiting, lists them by number and discards one after a confirmation', async () => {

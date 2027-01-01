@@ -13,10 +13,29 @@ vi.mock('virtual:pwa-register', () => ({
 }))
 let connectivity = { progress: null, items: [] }
 vi.mock('../../../offline/ConnectivityProvider', () => ({ useConnectivity: () => connectivity }))
+// the device's outbox, as the update reads it (pwa/register.js waitForIdleOutbox)
+const outbox = vi.hoisted(() => {
+  const listeners = new Set()
+  return {
+    current: { sending: 0, progress: null },
+    summary: async () => outbox.current,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    change(next) {
+      outbox.current = next
+      listeners.forEach((listener) => listener())
+    },
+  }
+})
+vi.mock('../../../offline/runtime', () => ({ getOutbox: () => outbox }))
+// a bundle older than the server of the tests below
+vi.stubEnv('VITE_APP_VERSION', '0.3.0')
 
 const { default: UpdateBanner } = await import('../UpdateBanner')
 const { default: InstallMenuItem, InstallHelpModal } = await import('../InstallMenuItem')
-const { registerPwa, resetUpdateForTests } = await import('../../../pwa/register')
+const { offerUpdateFor, registerPwa, resetUpdateForTests } = await import('../../../pwa/register')
 const { captureInstallPrompt, resetInstallForTests } = await import('../../../pwa/install')
 
 afterEach(() => {
@@ -24,6 +43,8 @@ afterEach(() => {
   resetInstallForTests()
   updateServiceWorker.mockClear()
   connectivity = { progress: null, items: [] }
+  outbox.current = { sending: 0, progress: null }
+  vi.restoreAllMocks()
 })
 
 describe('UpdateBanner', () => {
@@ -56,6 +77,26 @@ describe('UpdateBanner', () => {
     expect(button).toHaveTextContent('Aggiorna')
     fireEvent.click(button)
     await waitFor(() => expect(updateServiceWorker).toHaveBeenCalledTimes(1))
+  })
+
+  it('without a service worker offers the newer server release the same way, and reloads once nothing is sent', async () => {
+    vi.stubGlobal('navigator', { onLine: true })
+    registerPwa()
+    const reload = vi.fn()
+    vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, reload })
+    renderUi(<UpdateBanner />)
+    expect(screen.queryByTestId('pwa-update-banner')).toBeNull()
+    act(() => offerUpdateFor({ version: '0.3.1', commit: 'c45d1fd' }))
+    expect(screen.getByTestId('pwa-update-banner')).toHaveTextContent('Nuova versione disponibile')
+
+    // another tab of the device is sending
+    outbox.current = { sending: 1, progress: { done: 0, total: 1 } }
+    fireEvent.click(screen.getByTestId('pwa-update-apply'))
+    await act(async () => {})
+    expect(reload).not.toHaveBeenCalled()
+    act(() => outbox.change({ sending: 0, progress: null }))
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+    expect(updateServiceWorker).not.toHaveBeenCalled()
   })
 })
 
