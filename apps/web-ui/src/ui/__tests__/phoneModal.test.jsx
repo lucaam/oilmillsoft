@@ -19,7 +19,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe('a modal on a phone', () => {
   it('takes the screen when it is wide (lg and up, or 620 px and more)', () => {
     vi.stubGlobal('innerWidth', 412)
-    for (const size of ['lg', 'xl', 720]) {
+    for (const size of ['lg', 'xl', 620, 720]) {
       const { unmount } = renderUi(modal(size))
       expect(fullScreen(`modal-${size}`), String(size)).toBe(true)
       expect(screen.getByTestId(`modal-${size}`).closest('.mantine-Modal-inner').style.padding).toBe('0px')
@@ -29,7 +29,7 @@ describe('a modal on a phone', () => {
 
   it('stays a box for a confirmation and a small dialog', () => {
     vi.stubGlobal('innerWidth', 412)
-    for (const size of ['sm', 'md', 440]) {
+    for (const size of ['sm', 'md', 440, 619]) {
       const { unmount } = renderUi(modal(size))
       expect(fullScreen(`modal-${size}`), String(size)).toBe(false)
       unmount()
