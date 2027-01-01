@@ -16,7 +16,7 @@ ricrea anche Caddy, il lettore della bilancia e il daemon del muletto.
 - Scegli un momento senza lavoro in corso. Durante le migrazioni il backend non risponde, e
   worker, beat, `web` e dispositivi ripartono solo quando il backend è di nuovo sano: il compose
   gli concede fino a 20 minuti.
-- Leggi le note di rilascio in `docs/release-notes/`, se ce ne sono per la nuova versione.
+- Leggi le [Novità](/manuale/novita/) della nuova versione.
 - Annota la versione attuale e l'ultima migrazione applicata: servono per tornare indietro.
   ```sh
   cd /opt/oilmillsoft
