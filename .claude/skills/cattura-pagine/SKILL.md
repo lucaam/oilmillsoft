@@ -38,7 +38,7 @@ Un file JSON con una cartella di uscita e le voci:
 | `ruolo` | sì | `superuser`, `admin`, `office`, `tablet`, `forklift`, `viewer` (gli storageState di `tests/e2e/.auth/`), `anonimo` (nessuna sessione) |
 | `viewport` | no, `desktop` | `desktop` 1440×900; `tablet` 1280×800 con touch; `phone` 412×915 mobile e touch (user agent di Pixel 7) |
 | `attendi` | no | `data-test-subj` che deve essere visibile prima dello scatto (15 s). Senza, si aspetta il landmark `main`, ma solo come tentativo: indica sempre un `attendi` |
-| `azioni` | no | in ordine: `{"click": subj}`, `{"fill": [subj, testo]}` (nel testo `{oggi}`, `{oggi+N}` e `{oggi-N}` diventano la data di Roma del giorno della cattura, AAAA-MM-GG), `{"press": "Escape"}`, `{"hover": subj}`, `{"attendi": subj}` |
+| `azioni` | no | in ordine: `{"click": subj}`, `{"fill": [subj, testo]}` (nel testo `{oggi}`, `{oggi+N}` e `{oggi-N}` diventano la data di Roma del giorno della cattura, AAAA-MM-GG). In ogni subj, route, tasto e testo, `{anno}` e `{anno2}` diventano l'anno di Roma della cattura (2027 e 27), per i codici che seguono il calendario come i lotti (L{anno2}-…), `{"press": "Escape"}`, `{"hover": subj}`, `{"attendi": subj}` |
 | `nascondi` | no | `data-test-subj` da mascherare (orologi, dati che cambiano) |
 | `colore_maschera` | no | colore delle maschere, `#rrggbb` o `#rrggbbaa` (default `#d9d9d9`, un grigio neutro al posto del fucsia di Playwright) |
 | `pagina_intera` | no, `false` | `true` per l'intera altezza (liste sul telefono) |

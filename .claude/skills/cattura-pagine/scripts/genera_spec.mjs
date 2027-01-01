@@ -102,10 +102,15 @@ const VIEWPORT = {
 const ANONIMO = { cookies: [], origins: [] }
 const subj = (page, value) => page.locator(\`[data-test-subj="\${value}"]\`)
 // {oggi}, {oggi+N}, {oggi-N} in un fill: la data di Roma (AAAA-MM-GG) del giorno della cattura
-const testo = (value) => value.replace(/\\{oggi(?:([+-])(\\d+))?\\}/g, (_, sign, days) => {
-  const day = new Date(Date.now() + (sign === '-' ? -1 : 1) * Number(days || 0) * 86_400_000)
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(day)
-})
+// {anno} e {anno2} nei subj, nei route e nei tasti: l'anno di Roma della cattura (2027, 27), come i codici dei lotti
+const romeYear = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric' }).format(new Date())
+const testo = (value) => value
+  .replace(/\\{oggi(?:([+-])(\\d+))?\\}/g, (_, sign, days) => {
+    const day = new Date(Date.now() + (sign === '-' ? -1 : 1) * Number(days || 0) * 86_400_000)
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(day)
+  })
+  .replace(/\\{anno\\}/g, () => romeYear())
+  .replace(/\\{anno2\\}/g, () => romeYear().slice(2))
 
 // Stabile = due catture consecutive identiche (font, immagini e transizioni finite), al massimo 8 prove.
 async function stableShot(page, options) {
@@ -143,16 +148,16 @@ for (const voce of VOCI) {
     test(\`\${voce.route} come \${voce.ruolo} su \${voce.viewport}\`, async ({ page }) => {
       // La UI in italiano: gli E2E girano in inglese, il manuale e la revisione no.
       await page.addInitScript(() => window.localStorage.setItem('oilmill-language', 'it'))
-      await page.goto(voce.route)
-      if (voce.attendi) await expect(subj(page, voce.attendi), \`attendi \${voce.attendi}\`).toBeVisible({ timeout: 15_000 })
+      await page.goto(testo(voce.route))
+      if (voce.attendi) await expect(subj(page, testo(voce.attendi)), \`attendi \${testo(voce.attendi)}\`).toBeVisible({ timeout: 15_000 })
       else await page.getByRole('main').first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {})
       for (const azione of voce.azioni) {
         const [tipo, valore] = Object.entries(azione)[0]
-        if (tipo === 'click') await subj(page, valore).click()
-        else if (tipo === 'fill') await subj(page, valore[0]).fill(testo(valore[1]))
-        else if (tipo === 'press') await page.keyboard.press(valore)
-        else if (tipo === 'hover') await subj(page, valore).hover()
-        else if (tipo === 'attendi') await expect(subj(page, valore)).toBeVisible({ timeout: 15_000 })
+        if (tipo === 'click') await subj(page, testo(valore)).click()
+        else if (tipo === 'fill') await subj(page, testo(valore[0])).fill(testo(valore[1]))
+        else if (tipo === 'press') await page.keyboard.press(testo(valore))
+        else if (tipo === 'hover') await subj(page, testo(valore)).hover()
+        else if (tipo === 'attendi') await expect(subj(page, testo(valore))).toBeVisible({ timeout: 15_000 })
       }
       // best effort: nessun indicatore di caricamento visibile (una barra con aria-valuenow è un valore, non un caricamento)
       await expect(page.locator('[role="progressbar"]:not([aria-valuenow]):visible')).toHaveCount(0, { timeout: 10_000 }).catch(() => {})
