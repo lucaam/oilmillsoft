@@ -131,6 +131,7 @@
       "booking_cancel_cutoff": "Troppo tardi per annullare dal link: contatta il frantoio.",
       "booking_not_cancellable": "La prenotazione non si può più annullare.",
       "throttled": "Troppe richieste: riprova più tardi.",
+      "booking_code_limit": "Hai già chiesto il numero massimo di codici per questa prenotazione: contatta il frantoio.",
       "booking_disabled": "La prenotazione online non è attiva.",
       "invalid_slot": "Fascia oraria non disponibile per questa linea.",
       "invalid_booking": "Dati della prenotazione non validi.",

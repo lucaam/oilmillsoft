@@ -131,6 +131,7 @@
       "booking_cancel_cutoff": "Too late to cancel from the link: contact the mill.",
       "booking_not_cancellable": "The booking can no longer be cancelled.",
       "throttled": "Too many requests: try again later.",
+      "booking_code_limit": "You have already asked for the maximum number of codes for this booking: contact the mill.",
       "booking_disabled": "Online booking is not active.",
       "invalid_slot": "Slot not available for this line.",
       "invalid_booking": "Booking data not valid.",

@@ -883,23 +883,23 @@ def remove(ticket_id, *, actor, event_type="queue.removed", expect_status=None):
         if expect_status is not None and ticket.status != expect_status:
             raise _stale(ticket, "La partita non è più in coda: non si può annullare l'inserimento.")
         if ticket.status not in REMOVABLE:
-            raise QueueError("Si possono rimuovere solo partite non ancora in molitura: rimettila in coda prima.",
+            raise QueueError("Si possono togliere solo partite non ancora in molitura: rimettila in coda prima.",
                              code="not_removable", current_status=ticket.status)
         batch = MillingBatch.objects.select_for_update().filter(ticket=ticket).first()
         if _has_oil(batch):
-            raise QueueError("La partita ha olio registrato: non si può rimuovere.", code="has_oil", current_status=ticket.status)
+            raise QueueError("La partita ha olio registrato: non si può togliere dalla coda.", code="has_oil", current_status=ticket.status)
         # Charge lines and notices are CASCADE: a removal would drop billable lines (added from
         # milling on; the milling may come back to the queue without oil) or the log of what
         # the customer was told. They are dealt with first (lines are deleted while the charges
         # are open), so the removal and its undo never lose or bring back half of them.
         if ticket.charges_closed_at is not None or ticket.charges.exists():
-            raise QueueError("La partita ha addebiti registrati: eliminali (con gli addebiti aperti) prima di rimuoverla dalla coda.",
+            raise QueueError("La partita ha addebiti registrati: eliminali (con gli addebiti aperti) prima di toglierla dalla coda.",
                              code="not_removable", current_status=ticket.status)
         if ticket.notifications.exists():
-            raise QueueError("Il cliente ha già ricevuto avvisi per questa partita: non si può rimuovere dalla coda.",
+            raise QueueError("Il cliente ha già ricevuto avvisi per questa partita: non si può togliere dalla coda.",
                              code="not_removable", current_status=ticket.status)
         if ticket.sian_operations.exists():  # a line sent to the SIAN stays (ticket PROTECT): a 409, never a 500
-            raise QueueError("La partita ha righe già inviate al registro SIAN: non si può rimuovere.", code="sian_line_sent",
+            raise QueueError("La partita ha righe già inviate al registro SIAN: non si può togliere dalla coda.", code="sian_line_sent",
                              current_status=ticket.status)
         payload = {
             "ticket_id": ticket.id,
