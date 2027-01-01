@@ -370,6 +370,17 @@ describe('saving', () => {
     expect(panel).toHaveTextContent('Con la cooperativa attiva lo stato di socio si cambia dal libro soci.')
   })
 
+  it('a membership the members\' book refuses stays in the form, with the focus on the switch', async () => {
+    routes['PATCH /customers/7/'] = () => json({ code: 'member_book_managed', detail: 'Lo decide il libro soci.', field: 'is_member' }, 409)
+    renderPage()
+    const panel = await openEdit()
+    fireEvent.click(field(panel, 'is_member'))
+    clickSave(panel)
+    expect(await within(panel).findByTestId('customer-form-error')).toHaveTextContent('Socio: Con la cooperativa attiva lo stato di socio si cambia dal libro soci.')
+    expect(writes()).toEqual([expect.objectContaining({ method: 'PATCH', path: '/customers/7/', body: { is_member: false } })])
+    expect(field(panel, 'is_member')).toHaveFocus()
+  })
+
   it('with the cooperative off the switch stays free', async () => {
     routes['GET /cooperative/overview/'] = () => json({ cooperative_mode: 'off', enabled: false })
     renderPage()
