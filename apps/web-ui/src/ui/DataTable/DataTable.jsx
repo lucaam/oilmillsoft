@@ -373,9 +373,15 @@ function DataTableView({
   const chipCount = (chip) => (chip.count === undefined ? localCounts[chips.indexOf(chip)] : chip.count)
   const selectionFilters = filterDefs.filter((filter) => filter?.field && (filter.type ?? 'field_value_selection') === 'field_value_selection')
   const placeholder = searchProps?.placeholder ?? searchPlaceholder ?? t('common.search')
-  // the chooser is the table's: cards lay out their columns by themselves
-  const columnChooser = choosable.length > 1 && !cards
-  const hasToolbar = chips.length > 0 || searchable || selectionFilters.length > 0 || columnChooser
+  // the hidden columns hide in the cards too: the chooser stays wherever the list is
+  const columnChooser = choosable.length > 1 ? (
+    <ColumnChooser
+      columns={choosable.map((column) => ({ key: columnKey(column), label: typeof column.name === 'string' ? column.name : columnKey(column) }))}
+      hidden={hidden}
+      onToggle={toggleColumn}
+    />
+  ) : null
+  const hasToolbar = chips.length > 0 || searchable || selectionFilters.length > 0 || Boolean(columnChooser)
   const search = searchable ? (
     <SearchBox
       value={query.text}
@@ -403,8 +409,9 @@ function DataTableView({
   ))
   const chosenFilters = activeChips.length + selectionFilters.reduce((count, filter) => count + (query.filters[filter.field]?.length ?? 0), 0)
   let toolbarRow = null
-  if (phone && (chips.length > 0 || selectionFilters.length > 0)) {
-    // on a phone the chips and the filters wait behind «Filtri (n)»: the first row stays in view
+  if (phone && (chips.length > 0 || selectionFilters.length > 0 || Boolean(columnChooser))) {
+    // on a phone the chips, the filters and the columns wait behind «Filtri (n)», which counts the
+    // chosen chips and filter values: the first row stays in view
     toolbarRow = (
       <Stack gap="xs" data-test-subj="data-table-toolbar">
         <Group gap="xs" wrap="nowrap" align="center">
@@ -424,6 +431,7 @@ function DataTableView({
           <Group id={filtersId} gap="xs" wrap="wrap" align="center" data-test-subj="data-table-filters">
             {quickFilterChips}
             {filterButtons}
+            {columnChooser}
           </Group>
         </Collapse>
       </Stack>
@@ -434,13 +442,7 @@ function DataTableView({
         {quickFilterChips}
         {search}
         {filterButtons}
-        {columnChooser && (
-          <ColumnChooser
-            columns={choosable.map((column) => ({ key: columnKey(column), label: typeof column.name === 'string' ? column.name : columnKey(column) }))}
-            hidden={hidden}
-            onToggle={toggleColumn}
-          />
-        )}
+        {columnChooser}
       </Group>
     )
   }

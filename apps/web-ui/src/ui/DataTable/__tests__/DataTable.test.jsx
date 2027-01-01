@@ -676,7 +676,7 @@ describe('DataTable on a phone', () => {
 describe('DataTable toolbar on a phone', () => {
   const props = { items: customers, quickFilters: qualityChips, filters: [provinceFilter], tableId: 'customers-test', columns: [{ field: 'name', name: 'Nome' }, { field: 'province', name: 'Provincia' }] }
 
-  it('keeps the search and puts the chips and the filters behind «Filtri (n)», without columns', async () => {
+  it('keeps the search and puts the chips, the filters and the columns behind «Filtri (n)»', async () => {
     vi.stubGlobal('innerWidth', 412)
     renderTable(props)
     expect(box()).toBeVisible()
@@ -685,7 +685,7 @@ describe('DataTable toolbar on a phone', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByTestId('data-table-chip-blocked')).not.toBeVisible()
     expect(screen.getByTestId('data-table-filter-province')).not.toBeVisible()
-    expect(screen.queryByTestId('data-table-columns')).toBeNull()
+    expect(screen.getByTestId('data-table-columns')).not.toBeVisible()
 
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
@@ -693,6 +693,21 @@ describe('DataTable toolbar on a phone', () => {
     fireEvent.click(screen.getByTestId('data-table-chip-blocked'))
     expect(toggle).toHaveTextContent(/^Filtri \(1\)$/)
     expect(shownIds()).toEqual([3, 5])
+  })
+
+  it('shows a column hidden by default from the panel: the cards hide it too until then', async () => {
+    vi.stubGlobal('innerWidth', 412)
+    const columns = [{ field: 'name', name: 'Nome' }, { field: 'province', name: 'Provincia', defaultHidden: true }]
+    renderTable({ ...props, columns })
+    const card = screen.getByTestId('row-1')
+    expect(within(card).queryByText('Provincia')).toBeNull()
+    fireEvent.click(screen.getByTestId('data-table-filters-toggle'))
+    await waitFor(() => expect(screen.getByTestId('data-table-columns')).toBeVisible())
+    fireEvent.click(screen.getByTestId('data-table-columns'))
+    fireEvent.click(await screen.findByTestId('data-table-column-province'))
+    expect(within(screen.getByTestId('row-1')).getByText('Provincia')).toBeInTheDocument()
+    // the columns are not a filter: the count stays
+    expect(screen.getByTestId('data-table-filters-toggle')).toHaveTextContent(/^Filtri$/)
   })
 
   it('shows them in one row with the columns on a desktop', () => {
