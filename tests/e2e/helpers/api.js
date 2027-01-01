@@ -1,9 +1,9 @@
-// Data helpers of the Phase 2 specs (docs/specs/fase-2-funzioni-competitor.md §3.5 and §5.2,
-// WP0-FE item 6). Specs create their own data through the API instead of relying on seeded
-// partite that other specs change; customers get the package prefix (F2OLIO01, F2LIST01...),
-// outside the C0006-C0060 ranges reserved by the UX spec.
+// Shared API and data helpers: `api(page)` wraps Playwright requests in a domain-specific client
+// with create* methods for customers, partite, weighings, receipts and more.
+// Specs create their own data through the API instead of relying on seeded partite that other
+// specs change; customers get a prefix (F2OLIO01, F2LIST01...) outside the C0006-C0060 UX ranges.
 //
-//   const { api, anonymousContext } = require('./helpers/fase2')
+//   const { api, anonymousContext } = require('./helpers/api')
 //   const f2 = api(page)                                   // the page's session (admin by default)
 //   const customer = await f2.createCustomer('F2LIST')
 //   const ticket = await f2.createCompletedPartita({ customerNumber: customer.customer_number, grossKg: 275, oilLiters: '41.25' })

@@ -1,6 +1,6 @@
 const { test, expect, request: playwrightRequest } = require('@playwright/test')
 const { ADMIN, SEED_USERS, apiLogin, login, loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 
 // Staff notifications: the office's notifications, the morning counts in the notification panel,
 // the `notifications` rules and the manual payment summary. Customers are F2NOTnn (created here);

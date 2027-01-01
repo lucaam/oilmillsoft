@@ -3,7 +3,7 @@ const { apiAs, login } = require('./authHelper')
 const { dumpIndexedDb, goOffline, goOnline } = require('./helpers/offline')
 const { TEST_TAX_CODE, customerApi, form, formField, openEdit, recordWrites, reloadShowing, row, showRow, withCustomer } = require('./helpers/customers')
 const { creditsApi } = require('./helpers/credits')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { pickCustomer, weighingById } = require('./helpers/weighings')
 
 // Editing a customer (fase-2-ux-offline.md §4.2): F2 from the flyout and from a cell, with the

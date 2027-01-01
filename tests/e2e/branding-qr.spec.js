@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test')
 const fs = require('fs')
 const path = require('path')
 const { login, logout, createUser } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 
 // Raster only: SVG/HTML logos are rejected by the backend (they could run script).
 const logoPath = path.join(__dirname, 'fixtures', 'mill-logo.png')

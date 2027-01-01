@@ -12,7 +12,7 @@
 //   const ticket = await w.milledPartita()
 const { expect } = require('@playwright/test')
 const { apiAs } = require('../authHelper')
-const { api } = require('./fase2')
+const { api } = require('./api')
 const { MILL_DATA } = require('./bottling')
 
 const POMACE_FIELDS = ['sian_pomace_percent', 'pomace_ownership_default', 'pomace_value_per_tonne']

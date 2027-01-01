@@ -5,7 +5,7 @@
 // afterAll. PORT-2's delivery and PORT-6 use the delivery and the deposit of F6+ADM-2 (same
 // wave).
 const { test, expect } = require('@playwright/test')
-const { anonymousContext, api } = require('./helpers/fase2')
+const { anonymousContext, api } = require('./helpers/api')
 const { deleteWeighings } = require('./helpers/weighings')
 const { deliver, enterPin, moveToDeposit, openPortal, portalUrl, seededTank, withAdmin, wrongPin } = require('./helpers/portal')
 

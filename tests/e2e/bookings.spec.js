@@ -1,6 +1,6 @@
 const { test, expect, request: playwrightRequest } = require('@playwright/test')
 const { ADMIN, apiAs, apiLogin, loginAs, withSetting } = require('./authHelper')
-const { anonymousContext, api } = require('./helpers/fase2')
+const { anonymousContext, api } = require('./helpers/api')
 const { queueApi, ticketCard, withAdminCapacity } = require('./helpers/queue')
 const { expectTouchTarget } = require('./helpers/weighings')
 

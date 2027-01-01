@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { bottlingApi } = require('./helpers/bottling')
 
 // WG-H, light HACCP (docs/specs/parere-ondata-g.md §4): the administrator switches a register on

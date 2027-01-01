@@ -4,7 +4,7 @@ const { apiAs, login, loginAs } = require('./authHelper')
 const { REASON, dayPattern, kgPattern, millDay, sianApi } = require('./helpers/sian')
 const { qualityApi } = require('./helpers/quality')
 const { stockApi } = require('./helpers/stock')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { ticketCard } = require('./helpers/queue')
 
 // ADM-4 (docs/specs/amministrazione-sian-pacchetti.md §9.6, ADM4-1…ADM4-5; domain opinion of

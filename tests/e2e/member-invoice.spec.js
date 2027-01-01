@@ -17,7 +17,7 @@
 // settlements of that past campaign.
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { dismissToasts } = require('./helpers/lists')
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 })

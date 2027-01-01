@@ -3,7 +3,7 @@
 // weighing created here is deleted in afterAll (the receipt goes with it).
 const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { openRowMenu } = require('./helpers/lists')
 const { WEIGHINGS_PAGE, deleteWeighings, openManualWeighing, pickCustomer, row } = require('./helpers/weighings')
 

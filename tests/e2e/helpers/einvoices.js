@@ -16,7 +16,7 @@
 //   e.signedEnvelope(e.receiptXml('RC', invoice.file_name, { hash: e.currentHash(invoice) }))  // a .p7m
 const { expect } = require('@playwright/test')
 const { csrfHeaders } = require('../authHelper')
-const { api } = require('./fase2')
+const { api } = require('./api')
 
 const PREFIX = 'WGFE'
 const MILL_VAT = '01234567897'

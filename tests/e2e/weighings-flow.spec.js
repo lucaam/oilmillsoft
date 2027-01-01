@@ -21,7 +21,7 @@ const {
 } = require('./helpers/weighings')
 
 const { millDay } = require('./helpers/credits')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 
 const manualPosts = (page) => page.waitForResponse((response) => response.url().includes('/api/v1/weighings/manual/') && response.request().method() === 'POST')
 

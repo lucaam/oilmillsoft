@@ -1,7 +1,7 @@
 const fs = require('fs')
 const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 
 // F7 (docs/specs/fase-2-funzioni-competitor.md §4): campaign statistics. The data comes from
 // the API (customers F7STATnn); the UI runs in English, the regexes cover both languages.

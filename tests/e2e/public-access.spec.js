@@ -1,6 +1,6 @@
 const { test, expect, devices } = require('@playwright/test')
 const { apiAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 
 // defaultBrowserType cannot change inside a file (it needs another worker): Pixel 7 is Chromium anyway
 const { defaultBrowserType: _browser, ...PIXEL_7 } = devices['Pixel 7']

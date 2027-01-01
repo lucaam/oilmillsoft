@@ -4,7 +4,7 @@
 // partita and weighing a test makes is removed in `finally`.
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
-const { anonymousContext, api } = require('./helpers/fase2')
+const { anonymousContext, api } = require('./helpers/api')
 const { openRowMenu } = require('./helpers/lists')
 const { queueApi, ticketCard, openAddFlyout } = require('./helpers/queue')
 const { WEIGHINGS_PAGE, deleteWeighings, openManualWeighing, pickCustomer, row } = require('./helpers/weighings')

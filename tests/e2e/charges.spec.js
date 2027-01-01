@@ -1,7 +1,7 @@
 const fs = require('fs')
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { queueApi, ticketCard, withAdminCapacity } = require('./helpers/queue')
 const { deleteWeighings } = require('./helpers/weighings')
 

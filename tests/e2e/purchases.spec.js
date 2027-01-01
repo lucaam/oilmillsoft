@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
 const { bottlingApi } = require('./helpers/bottling')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { queueApi, ticketCard, withAdminCapacity } = require('./helpers/queue')
 const { pickCustomer } = require('./helpers/weighings')
 

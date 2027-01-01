@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 
 // F3 (docs/specs/fase-2-funzioni-competitor.md §4): the services price list. The admin creates
 // a list valid from yesterday (milling per quintal with a minimum): the weighings validated

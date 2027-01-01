@@ -8,7 +8,7 @@
 //   await q.withLine({ extraction_system: 'centrifuge_2ph' }, async () => { ... })
 //   await q.withPolicy({ cold_declaration_submitted_on: '2026-11-01' }, async () => { ... })
 const { expect } = require('@playwright/test')
-const { api } = require('./fase2')
+const { api } = require('./api')
 
 // Q-01: an extra vergine at every limit of table A (inclusive)
 const EVO_AT_LIMIT = {

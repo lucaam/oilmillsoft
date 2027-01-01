@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
-const { anonymousContext, api } = require('./helpers/fase2')
+const { anonymousContext, api } = require('./helpers/api')
 
 // Initial Phase 2 menu entries (price list, open credits, notification templates) with their
 // pages, by role, and the data helpers the Phase 2 specs build on.

@@ -1,9 +1,9 @@
 // Helpers of the customer portal spec (F5, portal.spec.js; amministrazione-sian-pacchetti.md
-// §1.6): the set-up through an administrator's API session (helpers/fase2.js), the PIN form of
-// the public page, and the delivery and the deposit of F6+ADM-2 (wave E).
+// §1.6): the set-up through an administrator's API session (helpers/api.js), the PIN form of
+// the public page, and the delivery and the deposit by the customer.
 const { expect } = require('@playwright/test')
 const { apiAs } = require('../authHelper')
-const { api } = require('./fase2')
+const { api } = require('./api')
 
 const PIN_PATH = /\/api\/v1\/public\/links\/[^/]+\/pin\/$/
 const REASON = 'Collaudo E2E del portale cliente'

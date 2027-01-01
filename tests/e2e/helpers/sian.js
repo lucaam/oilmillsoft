@@ -8,7 +8,7 @@
 //   await adm4.withPolicy({ sian_four_eyes: true }, async () => { ... })
 //   const { customer, tank, ticket, line } = await adm4.pendingT0B()   // oil "in attesa" in a new tank
 const { expect } = require('@playwright/test')
-const { api } = require('./fase2')
+const { api } = require('./api')
 const { stockApi } = require('./stock')
 
 const PREFIX = 'F2ADM4'

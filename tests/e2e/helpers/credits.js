@@ -9,7 +9,7 @@
 //   await c.pay(customer, '10.00', { method: 'pos' })  // with a new commercial document
 const { expect } = require('@playwright/test')
 const { apiAs } = require('../authHelper')
-const { api } = require('./fase2')
+const { api } = require('./api')
 
 const millDay = (offset = 0) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date(Date.now() + offset * 86_400_000))
 // "26.38" -> /26[.,]38/: an amount in either language

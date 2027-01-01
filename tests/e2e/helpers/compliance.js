@@ -8,7 +8,7 @@
 //   await adm1.withPolicy({ self_use_policy: 'block' }, async () => { ... })
 const { expect } = require('@playwright/test')
 const { apiAs } = require('../authHelper')
-const { api } = require('./fase2')
+const { api } = require('./api')
 
 async function json(response, what) {
   expect(response.ok(), `${what}: HTTP ${response.status()} ${await response.text()}`).toBeTruthy()

@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test')
 const { apiAs, loginAs } = require('./authHelper')
-const { api } = require('./helpers/fase2')
+const { api } = require('./helpers/api')
 const { millDay, pomaceApi, pomaceKg, restoreRules, saveRules } = require('./helpers/pomace')
 const { sianApi } = require('./helpers/sian')
 
