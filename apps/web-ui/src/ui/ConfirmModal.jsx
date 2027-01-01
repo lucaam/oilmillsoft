@@ -3,6 +3,7 @@ import { Button, Group, Modal, Stack, Text } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import OnlineOnly from '../offline/OnlineOnly'
 import ErrorAlert from './ErrorAlert'
+import useReturnFocus from './useReturnFocus'
 
 // "Are you sure?" before an action that is hard to undo. `onConfirm` may return a promise: the
 // modal waits for it, and on a refusal shows the error and stays open. A dangerous action opens
@@ -22,6 +23,7 @@ export default function ConfirmModal({
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const panel = useReturnFocus(opened)
 
   const confirm = async () => {
     setBusy(true)
@@ -42,7 +44,7 @@ export default function ConfirmModal({
   )
 
   return (
-    <Modal opened={opened} onClose={busy ? () => {} : onClose} title={title} attributes={{ content: { 'data-test-subj': testSubj } }}>
+    <Modal ref={panel} opened={opened} onClose={busy ? () => {} : onClose} title={title} attributes={{ content: { 'data-test-subj': testSubj } }}>
       <Stack gap="md">
         {typeof children === 'string' ? <Text size="sm">{children}</Text> : children}
         <ErrorAlert error={error} data-test-subj={`${testSubj}-error`} />

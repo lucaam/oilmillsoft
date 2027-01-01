@@ -3,6 +3,7 @@ import { Button, Group, Modal, Stack, Text, Textarea } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import OnlineOnly from '../offline/OnlineOnly'
 import ErrorAlert from './ErrorAlert'
+import useReturnFocus from './useReturnFocus'
 
 // A confirmation that needs a written reason (voids, cancellations, reversals). The reason is
 // trimmed and between `minLength` and `maxLength` characters. Extra fields (a date) go in
@@ -31,6 +32,7 @@ export default function ReasonModal({
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const panel = useReturnFocus(opened)
   const trimmed = reason.trim()
   const valid = trimmed.length >= minLength && trimmed.length <= maxLength
 
@@ -50,7 +52,7 @@ export default function ReasonModal({
   }
 
   return (
-    <Modal opened={opened} onClose={busy ? () => {} : onClose} title={title} attributes={{ content: { 'data-test-subj': modalTestSubj } }}>
+    <Modal ref={panel} opened={opened} onClose={busy ? () => {} : onClose} title={title} attributes={{ content: { 'data-test-subj': modalTestSubj } }}>
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
           {description && <Text size="sm">{description}</Text>}

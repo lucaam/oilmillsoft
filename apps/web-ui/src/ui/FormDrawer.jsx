@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import useLayoutMode from '../hooks/useLayoutMode'
 import OnlineOnly from '../offline/OnlineOnly'
 import ErrorAlert from './ErrorAlert'
+import useReturnFocus from './useReturnFocus'
 
 const SIZES = { sm: 420, md: 560, lg: 720, xl: 960 }
 
@@ -31,6 +32,7 @@ export default function FormDrawer({
   const { layout } = useLayoutMode()
   const width = layout === 'phone' ? '100%' : SIZES[size] ?? size
   const formId = useId()
+  const panel = useReturnFocus(opened)
 
   const submit = (event) => {
     event.preventDefault()
@@ -63,7 +65,7 @@ export default function FormDrawer({
     // the panel never scrolls itself (overflow hidden): its body does, as the containing block of
     // what is placed absolutely inside it (the tables' hidden captions), which would otherwise
     // stretch the panel and slide body and footer up under the wheel
-    <Drawer.Root opened={opened} onClose={busy ? () => {} : onClose} position="right" size={width} styles={{ content: { display: 'flex', flexDirection: 'column', overflow: 'hidden' } }}>
+    <Drawer.Root ref={panel} opened={opened} onClose={busy ? () => {} : onClose} position="right" size={width} styles={{ content: { display: 'flex', flexDirection: 'column', overflow: 'hidden' } }}>
       <Drawer.Overlay />
       {/* the subject on the visible panel: the root has no box of its own */}
       <Drawer.Content data-test-subj={testSubj}>
