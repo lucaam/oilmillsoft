@@ -1,0 +1,17 @@
+/* The skip link: above the header, out of sight until the keyboard reaches it. */
+.skip {
+  position: fixed;
+  top: var(--mantine-spacing-xs);
+  inset-inline-start: var(--mantine-spacing-xs);
+  z-index: 1000;
+  transform: translateY(calc(-100% - var(--mantine-spacing-md)));
+}
+
+.skip:focus {
+  transform: none;
+}
+
+/* The page it leads to takes the focus without a ring around the whole of it. */
+.main:focus {
+  outline: none;
+}
