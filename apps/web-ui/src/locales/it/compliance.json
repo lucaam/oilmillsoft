@@ -215,7 +215,7 @@
       "mode": "Oltre la soglia, all'avvio della molitura",
       "modes": {
         "warn": "Avvisa e lascia partire",
-        "confirm": "Chiedi un motivo, che va nell'audit",
+        "confirm": "Chiedi un motivo, che resta nel Registro attività",
         "block": "Blocca"
       },
       "forecast_title": "Resa prudente",
