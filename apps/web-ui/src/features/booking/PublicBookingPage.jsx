@@ -235,7 +235,7 @@ export default function PublicBookingPage() {
                     </Stack>
                   )}
                   {/* the slot cannot be chosen: the retry of the failed read takes the focus */}
-                  <Box aria-invalid={tried && slotsError ? true : undefined}>
+                  <Box data-invalid={tried && slotsError ? true : undefined}>
                     <ErrorAlert error={slotsError} onRetry={() => setSlotsAttempt((attempt) => attempt + 1)} data-test-subj="public-booking-slots-error" />
                   </Box>
                   {day && slots?.length === 0 && <Text size="sm" c="dimmed" data-test-subj="public-booking-no-slots">{t('booking.public.no_slots')}</Text>}

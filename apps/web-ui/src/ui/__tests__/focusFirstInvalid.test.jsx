@@ -29,6 +29,18 @@ describe('focusFirstInvalid', () => {
     expect(screen.getByRole('button', { name: '10:00 · Libero' })).toHaveFocus()
   })
 
+  it('takes a box marked data-invalid, without an ARIA meaning, in the same order as the fields', () => {
+    const { container } = render(
+      <form>
+        <input aria-label="Giorno" />
+        <div data-invalid="true"><p>Lettura delle fasce non riuscita.</p><button type="button">Riprova</button></div>
+        <input aria-label="Chili" aria-invalid="true" />
+      </form>,
+    )
+    focusFirstInvalid(container.querySelector('form'))
+    expect(screen.getByRole('button', { name: 'Riprova' })).toHaveFocus()
+  })
+
   it('passes over a disabled field in error, and focuses nothing without an error', () => {
     const { container, rerender } = render(
       <form>

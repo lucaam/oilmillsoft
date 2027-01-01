@@ -631,6 +631,8 @@ describe('public booking pages', () => {
       fillTheRest()
       fireEvent.click(screen.getByTestId('public-booking-submit'))
       await waitFor(() => expect(screen.getByTestId('public-booking-slots-error-retry')).toHaveFocus())
+      // the box of the alert is a hook for the focus, no field: it says nothing to assistive technology
+      expect(screen.getByTestId('public-booking-slots-error').parentElement).not.toHaveAttribute('aria-invalid')
       expect(screen.queryByTestId('public-booking-day-error')).toBeNull()
       expect(screen.queryByTestId('public-booking-slot-error')).toBeNull()
       expect(writes).toEqual([])
