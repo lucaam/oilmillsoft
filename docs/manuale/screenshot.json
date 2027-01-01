@@ -2222,10 +2222,10 @@
     ]
   },
   "products-magazzino": {
-    "attendi": "fg-lot-row-L27-0001",
+    "attendi": "fg-lot-row-L{anno2}-0001",
     "azioni": [
       {
-        "attendi": "fg-lot-row-L27-0002"
+        "attendi": "fg-lot-row-L{anno2}-0002"
       }
     ]
   },
