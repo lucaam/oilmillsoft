@@ -1,6 +1,6 @@
 # Re-exports so existing imports (e.g. `from oilmill.views import X` in config/urls.py)
 # keep working after the split of the former monolithic views.py into this package.
-from .auth import auth_login, auth_logout, auth_state, bootstrap_first_user
+from .auth import auth_login, auth_logout, auth_seen_version, auth_state, bootstrap_first_user
 from .common import health, home
 from .customers import CustomerViewSet
 from .oidc_views import (
@@ -71,6 +71,7 @@ __all__ = [
     "auth_login",
     "bootstrap_first_user",
     "auth_logout",
+    "auth_seen_version",
     "dashboard_summary",
     "operations_insights",
     "todays_customer_charges",
