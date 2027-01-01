@@ -44,6 +44,16 @@ def test_a_patch_that_changes_nothing_or_is_refused_writes_no_event(client):
     assert _events() == [] and AppConfiguration.get_current().mill_name == name
 
 
+@pytest.mark.parametrize("body", [["mill_name", "Frantoio nuovo"], "Frantoio nuovo", 7])
+def test_a_body_that_is_not_an_object_is_a_400_and_changes_nothing(client, body):
+    login(client, R.ROLE_ADMIN)
+    name = AppConfiguration.get_current().mill_name
+    answer = patch(client, URL, body)
+    assert answer.status_code == 400
+    assert answer.json()["code"] == "invalid_body"
+    assert AppConfiguration.get_current().mill_name == name and _events() == []
+
+
 def test_a_credential_is_audited_by_its_name_never_its_value(client):
     login(client, R.ROLE_SUPERUSER)
     answer = patch(client, URL, {"notification_smtp_password": "Segreto-SMTP-2026"})

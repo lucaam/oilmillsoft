@@ -367,6 +367,8 @@ class AppSettingsView(APIView):
         return Response(public_data)
 
     def patch(self, request):
+        if not isinstance(request.data, dict):  # a JSON list or scalar; a form is a QueryDict, a dict
+            return error_response("Corpo della richiesta non valido.", "invalid_body")
         config = AppConfiguration.get_current()
         clear_logo_raw = request.data.get("clear_mill_logo")
         clear_mill_logo = False
