@@ -2172,28 +2172,7 @@
         "press": "Shift+Tab"
       },
       {
-        "press": "L"
-      },
-      {
-        "press": "2"
-      },
-      {
-        "press": "7"
-      },
-      {
-        "press": "-"
-      },
-      {
-        "press": "0"
-      },
-      {
-        "press": "0"
-      },
-      {
-        "press": "0"
-      },
-      {
-        "press": "1"
+        "digita": "L{anno2}-0001"
       },
       {
         "attendi": "label-lot-tmc"
