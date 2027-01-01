@@ -721,6 +721,16 @@ describe('public booking pages', () => {
     expect(screen.queryByTestId('public-manage-error-retry')).toBeNull()
   })
 
+  it("a booking's own page says a read failed on the way, never that the booking does not exist", async () => {
+    window.history.replaceState({}, '', '/public/booking/manage?t=tok-1')
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    wrap(<PublicBookingManagePage />, '/public/booking/manage?t=tok-1')
+    const failure = await screen.findByTestId('public-manage-error')
+    expect(failure).toHaveTextContent('Impossibile caricare la prenotazione.')
+    expect(failure).not.toHaveTextContent('non trovata')
+    expect(within(failure).getByTestId('public-manage-error-retry')).toBeInTheDocument()
+  })
+
   it("a booking's own page stops its reloads at a booking that does not exist, and keeps them after a failure on the way", async () => {
     window.history.replaceState({}, '', '/public/booking/manage?t=tok-1')
     vi.useFakeTimers({ shouldAdvanceTime: true })

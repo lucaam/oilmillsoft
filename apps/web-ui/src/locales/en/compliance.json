@@ -215,7 +215,7 @@
       "mode": "Above the threshold, at the milling start",
       "modes": {
         "warn": "Warn and let it start",
-        "confirm": "Ask for a reason, kept in the audit",
+        "confirm": "Ask for a reason, kept in the Activity log",
         "block": "Block"
       },
       "forecast_title": "Prudent yield",
