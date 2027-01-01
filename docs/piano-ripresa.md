@@ -1,4 +1,4 @@
-# Piano di ripresa (aggiornato al 30/12/2026, v0.1.9 in UAT)
+# Piano di ripresa (aggiornato all'1/1/2027, v0.5.4)
 
 Questo documento serve a riprendere il lavoro su un altro PC, con o senza Claude Code. È scritto per il titolare e per le sessioni di Claude che riprendono il lavoro. Raccoglie:
 - lo stato del progetto;
@@ -32,41 +32,54 @@ Gli altri documenti di riferimento:
 - [.claude/README.md](../.claude/README.md): agenti e skill di Claude Code;
 - [specs/](specs/): specifiche e pareri di dominio.
 
-## 1. Stato al 30/12/2026 sera
+## 1. Stato all'1/1/2027 sera
 
 ### Repository e versioni
-- Il repository `lucaam/oilmillsoft` su GitHub è **pubblico** dal 30/12. `main` è a `e95aa83e`, cioè la release **v0.1.9**. Non ci sono più branch locali da pubblicare. Il branch di integrazione `release/produzione` si è fermato al primo push (`ef943bde`) e non si usa più.
+- Il repository `lucaam/oilmillsoft` su GitHub è **pubblico** dal 30/12. `main` è a `fe49ea6d`, cioè la release **v0.5.4**. Il branch di integrazione `release/produzione` si è fermato al primo push (`ef943bde`) e non si usa più.
 - **Regole di `main`** (ruleset di GitHub):
   - si entra solo con una PR unita con squash, con storia lineare;
   - 21 controlli obbligatori, più la regola del code scanning: una PR non passa con errori di CodeQL, Semgrep, Trivy o Hadolint, né con avvisi di sicurezza high o superiori.
 - I tag `v*` sono immutabili (ruleset «release tags»).
 - **Release automatiche** ([RELEASE.md](../RELEASE.md)):
-  - ogni PR fusa con un titolo `fix` o `feat` produce una versione: dalla v0.1.0 alla v0.1.9 il 30/12;
-  - ogni versione pubblica tre immagini su GHCR (backend, web, ingestion; amd64 e arm64), firmate con cosign e attestate, e il chart Helm OCI con la stessa versione.
+  - ogni PR fusa con un titolo `fix` o `feat` produce una versione: dalla v0.1.0 alla v0.1.9 il 30/12, poi 34 versioni dalla v0.1.10 alla v0.5.4, tra il 30/12 sera e l'1/1;
+  - le minori vengono dai `feat`: v0.2.0 le email HTML (#105), v0.3.0 lo svuotamento di un lotto lampante (#112), v0.4.0 la versione nelle immagini (#127), v0.5.0 la versione nel menu utente (#135);
+  - ogni versione pubblica tre immagini su GHCR (backend, web, ingestion; amd64 e arm64), firmate con cosign e attestate, e il chart Helm OCI con la stessa versione. Dalla v0.4.0 le immagini conoscono la propria versione e il commit.
 - **Documentazione online** (GitHub Pages): <https://lucaam.github.io/oilmillsoft/> e il manuale su <https://lucaam.github.io/oilmillsoft/manuale/>.
 - **Licenza**: PolyForm Noncommercial 1.0.0 ([LICENSE.md](../LICENSE.md)).
-- **Renovate** è installato. I major del runtime e React 19 con Mantine 9 sono upgrade pianificati: Renovate non li propone come aggiornamenti.
+- **Renovate** è installato. React 19, Mantine 9, Vite 8 ed ESLint 10 sono arrivati il 31/12 (#69). I major del runtime (Django, Python, Postgres, Node, Redis) restano upgrade pianificati: Renovate non li propone.
 - **Analisi statica** su ogni PR: CodeQL, Semgrep CE, Trivy, Hadolint, Dependency review; OpenSSF Scorecard su `main`. Le segnalazioni di sicurezza seguono [SECURITY.md](../SECURITY.md).
 - **UAT** nel cluster Kubernetes del titolare, gestito con Flux da un'altra sessione («Upgrade versioni app e Immich»):
   - indirizzo `https://oilmillsoft.${DOMAIN}`: il dominio vero non si scrive nel repository pubblico;
-  - versione v0.1.9, migrazioni fino alla `0159`;
+  - versione v0.4.3, verificata l'1/1: pod pronti, nessuna migrazione nuova (lo schema si ferma alla `0159`), la versione non si vede da anonimi. Alla sessione Flux è stato chiesto il deploy della v0.5.4;
   - accesso con Authentik (OIDC): il primo accesso, con il primo utente, è fatto;
   - database CNPG con Postgres 16, HSTS;
+  - nessun server SMTP: le email degli avvisi non partono (§8.3, n. 81);
   - guida all'installazione: [docs/deploy/kubernetes.md](deploy/kubernetes.md).
 
 | Branch | Contenuto | Stato |
 |---|---|---|
-| `main` su GitHub | tutto il lavoro, v0.1.9 | `e95aa83e` |
-| `docs/piano-ripresa-uat` | questo aggiornamento | PR da aprire |
+| `main` su GitHub | tutto il lavoro, v0.5.4 | `fe49ea6d` |
+| `docs/piano-ripresa-2027-01-01` | questo aggiornamento | PR da aprire (sessione principale) |
+| `docs/pwa-version-update` | la specifica della PWA dopo la #135 | PR #136 aperta, controlli verdi, senza auto-merge |
+| `fix/web-ui-confirm-guard-everywhere` | sessione dell'interfaccia (§5) | in locale, in corso |
 | i branch delle PR già unite | uno per PR, sul remoto | contenuti in `main` |
 | i branch locali storici (`fase-*`, `refactor/*`, `feat/*`, `fix/*`, `docs/*`, `release/produzione`, `dev`…) | storici dei pacchetti | il loro lavoro è in `main` |
 
-La storia è stata riscritta e pubblicata con un force push il 25/11, con un solo autore e senza l'indirizzo di lavoro precedente. Un clone fatto prima del 25/11 va rifatto. Dal 30/12 i commit usano l'indirizzo anonimo di GitHub (§3). Quelli già pubblicati conservano l'indirizzo di prima: la storia di `main` non si riscrive.
+La storia è stata riscritta e pubblicata con un force push il 25/11, con un solo autore e senza l'indirizzo di lavoro precedente. Un clone fatto prima del 25/11 va rifatto.
+
+Indirizzo email nei commit:
+- i commit fatti in locale usano l'indirizzo anonimo di GitHub (§3);
+- gli squash con cui GitHub unisce le PR hanno invece come autore l'indirizzo personale del titolare, come la storia precedente. Oggi lo hanno tutti i commit di `main` tranne uno (#12, di Renovate);
+- finché il titolare non attiva «Keep my email addresses private», l'API di GitHub rifiuta l'indirizzo anonimo come autore del merge (§8.3, n. 80);
+- toglierlo dai commit già pubblicati vuol dire riscrivere la storia con un force push: si fa solo con un suo OK esplicito.
 
 ### Stack di sviluppo del titolare
-- È lo stack locale (`docker compose` senza `-p`), non la UAT. Il backend gira ancora con il codice del 29/12 (`1ac3c400`), senza le migrazioni `0147`-`0159`.
+- È lo stack locale (`docker compose` senza `-p`), non la UAT. Il backend gira ancora con il codice del 29/12 (`1ac3c400`, container creati il 29/12), senza le migrazioni `0147`-`0159`.
 - Il 29/12 la sessione dell'interfaccia l'ha ricostruito su richiesta del titolare (`22deafea`), poi l'ha riavviato su `1ac3c400` senza un nuovo OK. Da allora nessuno lo tocca.
-- Non è più il riferimento: lo è la UAT. Si riallinea alla chiusura dell'ondata in corso (§3, decisione sulla domanda 63), dalla radice del checkout principale su `main` aggiornato: `docker compose up -d --build`.
+- Non è più il riferimento: lo è la UAT. Lo riallinea l'integratore alla fine del lavoro in corso (§3, decisione sulla domanda 63), con cura per i suoi dati:
+  - prima un dump del database (§2);
+  - poi, dalla radice del checkout principale su `main` aggiornato, `docker compose up -d --build`;
+  - per aprire l'interfaccia da un tablet della LAN servono, nel `.env` della radice, `OILMILL_EXTRA_CSRF_ORIGINS` e `VITE_ALLOWED_HOSTS`: l'IP della LAN non è più nel repository (#86).
 
 ### Lavoro concluso
 
@@ -80,7 +93,7 @@ La storia è stata riscritta e pubblicata con un force push il 25/11, con un sol
 | Fase 5 (26-27/11) | Conto proprio (acquisti di olive e di olio, vendita di sfuso, autofatture), prenotazione della molitura, prodotto finito ed etichette, vendita al banco, cooperativa. |
 
 **Dicembre 2026** (28-30/12, rilascio di produzione):
-- **Interfaccia nuova** su Mantine 8, con il design system in `apps/web-ui/src/ui/`. Elastic UI è stata tolta. Undici checkpoint sono nella release:
+- **Interfaccia nuova** su Mantine 8 (Mantine 9 dal 31/12), con il design system in `apps/web-ui/src/ui/`. Elastic UI è stata tolta. Undici checkpoint sono nella release:
   - fino al 4: la riscrittura di tutte le pagine;
   - 5: rifiniture (niente codici grezzi, date leggibili, tabelle comuni, annulla uniforme, virgola nei decimali) e l'interfaccia dei 64 seguiti (P18-P21);
   - 6: i difetti trovati scrivendo il manuale (P23);
@@ -104,8 +117,8 @@ La storia è stata riscritta e pubblicata con un force push il 25/11, con un sol
   - revisione di sicurezza e privacy: 10 rilievi, nessuno bloccante, tutti corretti nei seguiti 57-64;
   - revisione delle correzioni dell'analisi: nessun rilievo critico o alto, i medi e i bassi corretti;
   - revisione UX della palette: 7 rilievi maggiori e 11 minori, corretti.
-- **Manuale utente** in `docs/manuale/` (Astro Starlight, solo italiano), allineato al checkpoint 11 e pubblicato anche sulle Pages. nginx lo serve su `/manuale/` e l'interfaccia lo apre dal link «Guida». Gli screenshot usano dati di prova propri, con nomi inventati (`seed_e2e --manuale`).
-- **Analisi funzionale** in `docs/analisi-funzionale/`: 72 casi d'uso con regole, domande e scelte provvisorie, e fascicoli HTML per ruolo da far rivedere al personale. La [sintesi delle differenze](analisi-funzionale/sintesi-differenze.md) ordina i 39 problemi principali per gravità. I casi d'uso sono allineati al checkpoint 11 (`main` `7181a8d7`).
+- **Manuale utente** in `docs/manuale/` (Astro Starlight, solo italiano), allineato al checkpoint 11 (poi alle PR dell'1/1, sotto) e pubblicato anche sulle Pages. nginx lo serve su `/manuale/` e l'interfaccia lo apre dal link «Guida». Gli screenshot usano dati di prova propri, con nomi inventati (`seed_e2e --manuale`).
+- **Analisi funzionale** in `docs/analisi-funzionale/`: 72 casi d'uso con regole, domande e scelte provvisorie, e fascicoli HTML per ruolo da far rivedere al personale. La [sintesi delle differenze](analisi-funzionale/sintesi-differenze.md) ordina i 39 problemi principali per gravità. Il 30/12 i casi d'uso erano allineati al checkpoint 11 (`main` `7181a8d7`); dall'1/1 lo sono a `30246f49` (sotto).
 - **Agenti e skill di Claude Code** in `.claude/`: 17 agenti e 16 skill, compresi quelli per CI, release e Renovate e la skill `flusso-pr`, più una guardia dei comandi.
 - **Pubblicazione e UAT** (30/12, su richiesta del titolare):
   - scansione dei segreti su tutta la storia prima del primo push;
@@ -115,22 +128,84 @@ La storia è stata riscritta e pubblicata con un force push il 25/11, con un sol
   - il deploy della UAT con Flux;
   - le ultime correzioni (PR #3, #9, #31, #35, #37, #43).
 
-### Verifica
-- **Ogni PR** passa i 21 controlli obbligatori di GitHub prima del merge: backend (ruff, migrazioni, pytest su Postgres, in parti parallele), ingestion, simulatori, interfaccia (lint, vitest, build), manuale, sito della documentazione, chart Helm, stack di produzione, smoke E2E, lint dei workflow, scansione dei segreti, titolo della PR, prova della release, analisi statica.
-- **Release**: verdi da v0.1.0 a v0.1.9. Ogni release ripete gli stessi controlli prima di pubblicare.
-- **E2E completo**: gira ogni notte su GitHub (`e2e.yml`, alle 01:41 UTC) e su richiesta. Il primo giro completo su GitHub è partito a mano il 30/12 sera; prima girava solo in locale (337/337).
-- **Ultimi conteggi completi** in locale, prima del push del 30/12:
+**Dal 30/12 sera all'1/1** (da v0.1.10 a v0.5.4): l'ondata «limiti noti», chiesta dal titolare il 30/12, e i suoi seguiti. Circa 100 PR, per tema:
+- **Ordine dei lock e deadlock**:
+  - ogni percorso di crediti, incassi e documenti blocca prima le partite che cita, nello stesso ordine di coda e molenda (#59, #66, #82, #106, #114, #141); le ricevute NS si bloccano in ordine (#93);
+  - i test in `oilmill/tests/test_lock_order_payments.py` forzano le corse tra due thread: prima delle correzioni finivano in deadlock;
+  - un deadlock che il database ha annullato risponde 503 `database_conflict` con `Retry-After: 1`, non più 500, e la coda offline riprova (#143).
+- **Codici d'errore**: un `code` ha un solo status; il conflitto con una riga salvata è 409; la data futura è solo `date_in_future`; tolti i campi doppi della dashboard e dei ricavi; un `code` anche sui link pubblici e su `PATCH /me/` (#67, #85, #107, #114, #129, #137).
+- **Backend**:
+  - una sola regola per le scadenze SIAN (#59);
+  - un lotto lampante o «in attesa» non va nemmeno al punto vendita aziendale (#62), e svuotare un lotto lampante in olio di un'altra categoria chiede una conferma (#112);
+  - la partita prenotata prende un posto libero in coda, senza pari merito (#66);
+  - il numero del cliente non si svuota in modifica (#139);
+  - scritture concorrenti di modelli e listini danno 409 (#93); la creazione degli utenti è atomica (#85).
+- **Pulizie del backend**, a contratto invariato: codice morto (#60); un solo `get_current` per le configurazioni, e i contratti di import-linter tutti rispettati (#71); docstring più corte e un solo invio realtime (#90); un solo `parse_day` (#94); la politica SIAN letta in un punto e gli audit da `services.audit` (#95); un solo `NoStoreMixin` (#96).
+- **Infrastruttura dei test**:
+  - i test di migrazione in una cartella propria e in un job a parte (#119, #121, #140); il Postgres dei test senza fsync (#119);
+  - i seed sopravvivono al flush, ogni worker clona un database template, un `conftest.py` comune (#122);
+  - test ed E2E validi anche il 1° gennaio (#59, #126); nel seed E2E le moliture vengono dopo le pesate (#59, #73);
+  - E2E nominati per area, senza skip che nascondono una regressione, con assert che possono fallire e tre corse corrette (#132);
+  - il test della privacy non scambia più un orario o una sequenza per un importo (#144); il timer dei toast non sopravvive al file di test (#146).
+- **CI e release**:
+  - il controllo delle docs su ogni file che le tocca, l'E2E completo in parallelo, la prova di backup e restore, gli shard bilanciati sulle durate salvate (#81);
+  - un solo script di guardia, un giro notturno di sicurezza della release, i chart fissati per digest, i push delle immagini ripetuti (#80);
+  - lo SHA-256 dei binari scaricati da GitHub (#113);
+  - dipendenze: minimatch, e pytest-xdist con pytest-split nel `uv.lock` (#58); glob e js-yaml (#65); nginx 1.31 e il modulo DNS di Caddy (#78).
+- **Container**: i servizi di produzione senza capability, con `no-new-privileges` e limiti di memoria; il backup con la prova di restore (`OILMILL_BACKUP_VERIFY_RESTORE=1`); nessun IP della LAN nel repository (#86). I dispositivi si fermano su SIGTERM (#93).
+- **Bilancia e muletto**: il lettore della bilancia limita la riga, le connessioni e l'attesa di un dispositivo muto (#115); il daemon del K54 legge al massimo 64 KiB per riga (#63), e una riga senza un peso valido va tra gli scarti senza fermarlo (#79).
+- **Sicurezza**, i seguiti della revisione del 30/12: report dell'import mascherati e fuori da git, permessi dell'ingest in `permissions.py`, loghi oltre 4096 pixel per lato rifiutati (#63); un logo salvato troppo grande non si decodifica (#92); il manuale esegue solo i propri script (#51).
+- **Email**: le email ai clienti in HTML con il marchio del frantoio, e l'anteprima dei modelli dall'elenco (#105); senza l'indirizzo dello stabilimento, il piè di pagina mostra la sede legale (#109).
+- **Interfaccia**: React 19, Mantine 9, Vite 8 ed ESLint 10 (#69). Poi due giri di correzioni:
+  - limiti noti e caccia allo slop del 31/12 (#57, #64, #68, #76, #83, #84, #89, #97-#102, #108, #110, #111): errori di lettura con «Riprova» invece di pagine vuote, niente salvataggi senza la lettura, altre pagine sul design system, testi senza citazioni di legge;
+  - revisione UX dell'1/1 (#125, #128, #130, #131, #134, #142): testi leggibili in modo scuro, il focus che torna dopo un drawer, bersagli da 48 px, il link «Vai al contenuto», la TV su una colonna sul telefono, la prenotazione pubblica che dice cosa manca.
+- **PWA**: il soggetto VAPID senza email (#48); nessuna CDN inietta script nelle pagine, e il nonce della #46 è tolto (#53); una release trovata sul server si cerca di nuovo, e la ricarica si propone solo per un bundle diverso (#138); le sonde non cambiano lo stato della rete (#145).
+- **Versione nell'interfaccia**, chiesta dal titolare: le immagini conoscono versione e commit, e l'API li dà solo agli utenti autenticati (#127); il menu utente mostra la versione, e una pagina più vecchia del server propone l'aggiornamento (#135).
+- **Revisioni**, ognuna con i suoi seguiti:
+  - infrastruttura, 31/12 (#80, #81, #86, #113);
+  - caccia allo slop del backend e dell'interfaccia, 31/12 (#60, #71, #83, #89-#98);
+  - suite di test del backend, 1/1 (#119, #121, #122);
+  - il range `efdface0..0e5beb48` (#114);
+  - backend su più PR, 1/1: ha trovato un deadlock vero (#141, #143);
+  - UX, 1/1 (sopra).
+- **Manuale**: tutti gli screenshot rifatti, con username neutri e i due che mancavano (#54, #70); i seguiti dell'interfaccia, delle email e gli screenshot del nuovo anno (#44, #50, #56, #72, #74, #88, #91, #116).
+- **Analisi funzionale**: i casi d'uso allineati a `main` fino a `30246f49` (#49, #103, #118, #133); gli obblighi di legge separati dalle scelte, e le decisioni dell'integratore del 30-31/12 (#55, #104).
+- **Agenti e skill**: la skill delle catture (#75, #87, #117, #123, #124) e la guardia dei comandi (#120).
+- **Punti del piano del 30/12 chiusi** e verificati su `main`:
+  - il contratto degli errori e i campi doppi (#67, #85); i `code` di `views/profile_public.py` (#67);
+  - le tre copie di `get_current`, ora il mixin `SingleRowConfiguration` (#71); le tre funzioni usate solo dai test (#60); i contratti di import-linter (#60, #71);
+  - l'avviso di minimatch (#58); pytest-xdist e pytest-split nel `uv.lock` (#58); React 19 con Mantine 9 (#69);
+  - l'ordine dei lock tra `link_credit`, `create_document`, riconciliazione e coda o molenda (#59, #66, #114, #141);
+  - la pagina Crediti mostra gli errori di lettura (#57); il link di una notifica trova la pesata anche se non è caricata (#57, #99); la barra di avanzamento scura a 3:1 (#57, #100); la parità delle traduzioni inglesi (#57);
+  - il filtro `due_state=soon` del SIAN (#59); l'E2E delle fatture che si saltava il 1° gennaio (#59, #132); `PriceListFactory` data nel passato (#59); il test a thread tra ordinanza e spandimento (#59); il seed E2E (#59, #73);
+  - le posizioni a pari merito delle prenotazioni (#66);
+  - il soggetto VAPID senza email (#48) e il nonce della CSP (#53);
+  - i 2 screenshot mancanti del manuale e gli username `e2e.*` (#54, #70);
+  - i casi d'uso dopo `7181a8d7` (#49, #103, #118, #133);
+  - le etichette tagliate sulle card della coda: la revisione UX dell'1/1 trova a posto la coda al tablet.
 
-| Controllo | Esito | Commit |
+### Verifica
+- **Ogni PR** passa i 21 controlli obbligatori di GitHub prima del merge: backend (ruff, migrazioni, pytest su Postgres in 2 parti parallele, più i test di migrazione in un job a parte quando servono), ingestion, simulatori, interfaccia (lint, vitest, build), manuale, sito della documentazione, chart Helm, stack di produzione, smoke E2E, lint dei workflow, scansione dei segreti, titolo della PR, prova della release, analisi statica.
+- **Release**: verdi da v0.1.0 a v0.5.4. Ogni release ripete gli stessi controlli prima di pubblicare.
+  - Un run in coda sostituito dal successivo risulta «annullato» e non perde commit: il run dopo pubblica tutto quello che è entrato dall'ultimo tag.
+  - Dal 30/12 sera 9 run sono falliti (test instabili, un push su GHCR rifiutato); ogni volta il run successivo ha pubblicato.
+  - Ogni notte, alle 03:29 UTC, un giro di sicurezza pubblica i fix rimasti indietro (#80).
+- **E2E completo**: gira ogni notte su GitHub (`e2e.yml`, alle 01:41 UTC, ma GitHub può partire più tardi), in cinque job paralleli (#81), e su richiesta. Il primo notturno dopo la #132 è quello del 2/1.
+- **Ultimi conteggi**, letti dai log dei run di GitHub:
+
+| Controllo | Esito | Da dove |
 |---|---|---|
-| Backend | 4050 passati, 2 saltati (i test con gli XSD ufficiali di FatturaPA 1.2.3 e 1.2.4, che non sono nel repository) | `5879a10e` |
-| Interfaccia: vitest | 2450 passati | aggiornamenti di sicurezza delle dipendenze (PR #8) |
-| E2E chromium, tablet, phone | 337 su 337 | checkpoint 10 (PR #2) |
-| E2E della PWA (build di produzione dietro Caddy) | 33 su 33 | `5879a10e` |
-| Audit della PWA sulla UAT | 22 su 23 alla prima installazione; i punti aperti sono passati alla sessione Flux (HSTS poi aggiunto, Cloudflare nella domanda 76) | v0.1.0 |
+| Backend, senza i test di migrazione | 4348 passati (2174 per shard); 2 saltati, i test con gli XSD ufficiali di FatturaPA 1.2.3 e 1.2.4, che non sono nel repository; 2 «xfail» attesi, i lotti riclassificati con la botte (§5) | gate della release v0.5.4, `fe49ea6d` |
+| Backend, test di migrazione | 32 passati (17 e 15 nei due shard) | stesso run |
+| Interfaccia: vitest | 2872 passati, in 172 file | stesso run |
+| Ingestion; simulatori | 106 passati; 462 passati | stesso run |
+| Smoke E2E | 37 passati | stesso run |
+| E2E completo su GitHub | chromium 327, tablet 20, phone 14, database vuoto 1, PWA 33: tutti passati | notturno dell'1/1 su `e527f9fc` (#113) |
+| E2E completo in locale | 347 su 347 | PR #132 (`30246f49`) |
+| Audit della PWA | 23 su 23 sullo stack HTTPS locale; sulla UAT 22 su 23 alla prima installazione (v0.1.0), con i punti girati alla sessione Flux | PR #135; v0.1.0 |
 
 ### Migrazioni
-- Sono lineari da `0001` a `0159`. La prossima è la `0160`.
+- Sono lineari da `0001` a `0159`. La prossima è la `0160`. Dal 30/12 non ne sono nate altre: la v0.5.4 ha lo stesso schema della v0.1.9.
 - Dicembre:
   - `0134` colori del frantoio;
   - `0135`-`0150` pacchetti e seguiti, con `0146`, le preferenze push degli account esistenti;
@@ -203,8 +278,10 @@ Senza i vecchi dati non serve nulla: il primo avvio crea l'ambiente. `manage.py 
 - Due lock per la macchina: le suite complete (pytest, vitest completo) girano una alla volta sotto `/tmp/oilmill-suite.lock`, gli E2E uno alla volta sotto `/tmp/oilmill-e2e.lock`. Insieme girano al massimo una suite e un E2E. Mentre si lavora si lanciano solo test mirati, senza lock.
 
 **Comandi**:
-- **Backend, suite completa** (ruff, `makemigrations --check`, pytest su Postgres):
+- **Backend, suite completa** (ruff, `makemigrations --check`, pytest su Postgres senza i test di migrazione):
   `flock /tmp/oilmill-suite.lock docker compose -p oilmill-<nome>-test --profile test run --rm backend-test`
+- **Backend, test di migrazione**, quando si toccano migrazioni o modelli, sotto lo stesso lock:
+  `flock /tmp/oilmill-suite.lock docker compose -p oilmill-<nome>-test --profile test run --rm backend-test pytest -q -p no:cacheprovider -n auto --dist worksteal -m migrations`
 - **Backend, test mirati**: `docker compose -p oilmill-<nome>-test --profile test run --rm backend-test pytest -q -p no:cacheprovider <file o -k>`. Alla fine: `docker compose -p oilmill-<nome>-test --profile test down -v`.
 - **Nuove migrazioni** (file dell'utente host): `docker compose -p oilmill-<nome>-test --profile test run --rm --user "$(id -u):$(id -g)" backend-test python manage.py makemigrations oilmill --name <descrizione>`.
 - **Ingestion**: `docker compose -p oilmill-<nome>-test --profile test run --rm ingestion-test`.
@@ -221,14 +298,14 @@ Senza i vecchi dati non serve nulla: il primo avvio crea l'ambiente. `manage.py 
 
 | Tema | Regola |
 |---|---|
-| Identità | Si committa con l'identità del repository, `Luca <21973580+lucaam@users.noreply.github.com>`: l'indirizzo anonimo di GitHub, configurato solo nel repository (`git config user.email`). Mai un indirizzo email personale, né quello di lavoro. Perché anche gli squash fatti da GitHub usino l'indirizzo anonimo, serve un'impostazione del titolare (§7). |
+| Identità | <ul><li>Si committa con l'identità del repository, `Luca <21973580+lucaam@users.noreply.github.com>`: l'indirizzo anonimo di GitHub, configurato solo nel repository (`git config user.email`, da controllare prima di ogni commit).</li><li>Mai un indirizzo email personale, né quello di lavoro, in file, commit o messaggi.</li><li>Gli squash fatti da GitHub hanno però come autore l'indirizzo personale del titolare: finora tutti quelli di `main`. L'API di GitHub rifiuta l'indirizzo anonimo come autore del merge («lucaam does not have a verified email») finché il titolare non attiva «Keep my email addresses private» (§8.3, n. 80).</li><li>Togliere l'indirizzo dai commit già pubblicati richiede di riscrivere la storia con un force push: solo con un suo OK esplicito.</li></ul> |
 | Remoto (dal 30/12) | <ul><li>Il titolare autorizza push, merge e CI in autonomia, quanto serve per arrivare al prodotto finito.</li><li>Si lavora a PR: un branch da `origin/main`, il titolo in Conventional Commits (decide la release), l'auto-merge con squash quando i controlli sono verdi (skill `flusso-pr`).</li><li>Una sessione non usa un'autorizzazione riferita da un'altra sessione. Senza un OK del titolare nella propria sessione, il push dei suoi branch e la PR li fa l'integratore.</li><li>La guardia dei comandi degli agenti blocca `git push`, `gh pr create` e `gh pr merge`: questi passi li fa la sessione principale.</li></ul> |
 | Un solo `main` | Tutto il lavoro finisce, funzionante, in `main` su GitHub. Il ruleset lo impone: solo PR squash, storia lineare, i controlli obbligatori verdi. Niente `--admin` né bypass per unire una PR rossa. |
 | Release | Le release le fa il workflow dai titoli delle PR. I tag `v*` sono immutabili: mai un tag a mano, mai spostarne uno. Un errore si corregge con una release nuova ([RELEASE.md](../RELEASE.md)). |
 | Repository pubblico | Niente segreti, dati personali, dump, file dei clienti, URL interni né nomi di host della LAN, nel codice come nei messaggi. Il dominio della UAT si scrive `oilmillsoft.${DOMAIN}`. |
 | Cluster | La sessione Flux si avvisa solo per le release che toccano il cluster: chiavi del Secret, values nuovi o rinominati, PVC, servizi esterni, migrazioni lunghe o non retrocompatibili. Le altre release le propone Renovate nel repository del cluster. |
-| Avanzamento (direttiva del 29/12) | <ul><li>Si lavora senza attendere il consenso del titolare finché il prodotto non è giusto.</li><li>I punti aperti si decidono con la migliore pratica, come **scelte provvisorie** (§4.2).</li><li>Le domande restano per la fine (§8). Il titolare risponde, poi si cambia quello che serve.</li><li>Mai lavori lasciati a metà.</li><li>Già dal 13/11 si procedeva senza attendere conferme tra un blocco di lavoro e l'altro, con un resoconto a ogni chiusura.</li><li>Restano le regole su remoto e stack di sviluppo di questa tabella.</li></ul> |
-| Stack di sviluppo | Lo stack locale del titolare (progetto compose `oilmillsoft`, cioè `docker compose` senza `-p`) non è più il riferimento: lo è la UAT. Si riallinea alla chiusura di un'ondata, con `docker compose up -d --build` sul `main` aggiornato. Fuori da quel momento non si ferma e non si riavvia senza un OK del titolare. |
+| Avanzamento (direttiva del 29/12) | <ul><li>Si lavora senza attendere il consenso del titolare finché il prodotto non è giusto.</li><li>I punti aperti si decidono con la migliore pratica, come **scelte provvisorie** (§4.2).</li><li>Le domande restano per la fine (§8). Il titolare risponde, poi si cambia quello che serve.</li><li>Dal 30/12 sera le domande aperte di sua competenza si risolvono subito nel modo migliore: risposte «tra una settimana» non gli vanno bene (§4.1).</li><li>Mai lavori lasciati a metà.</li><li>Già dal 13/11 si procedeva senza attendere conferme tra un blocco di lavoro e l'altro, con un resoconto a ogni chiusura.</li><li>Restano le regole su remoto e stack di sviluppo di questa tabella.</li></ul> |
+| Stack di sviluppo | Lo stack locale del titolare (progetto compose `oilmillsoft`, cioè `docker compose` senza `-p`) non è più il riferimento: lo è la UAT. Lo riallinea l'integratore alla chiusura di un'ondata, con cura per i suoi dati: prima un dump, poi `docker compose up -d --build` sul `main` aggiornato. Fuori da quel momento non si ferma e non si riavvia senza un OK del titolare. |
 | Isolamento dei test | Test ed E2E girano in progetti compose propri: `-p oilmill-<nome>-test`, `E2E_PROJECT=oilmill-<nome>-e2e`. Valgono i due lock del §2. |
 | Agenti in parallelo | <ul><li>Un branch per pacchetto, in un worktree.</li><li>L'harness può creare il worktree da un commit vecchio: ogni brief inizia con `git fetch origin` e `git checkout -b <branch> origin/main`.</li><li>Ogni pacchetto diventa una PR. Prima: le revisioni (`revisore`; `esperto-frantoio` per il dominio) e un giro di correzioni.</li><li>Ogni sessione ha i suoi file: l'interfaccia `apps/web-ui/`, il manuale `docs/manuale/`, l'analisi `docs/analisi-funzionale/`, agenti e skill `.claude/`. L'integratore ha il backend e la numerazione delle migrazioni.</li><li>Un cambio del contratto API che toglie o vieta qualcosa lo approva la sessione dell'interfaccia prima del merge.</li></ul> |
 | Permessi | Un rifiuto del sistema di permessi non si aggira: si riporta al titolare. |
@@ -264,7 +341,7 @@ Requisiti raccolti dal personale amministrativo, dettagli in [specs/amministrazi
 #### Dicembre
 - **28/12, rilascio**: togliere lo slop dal backend e dall'interfaccia, completare i pezzi mancanti e chiudere tutto su un unico branch pronto per la produzione.
 - **28/12, interfaccia**:
-  - Mantine al posto di Elastic UI, dopo una valutazione (scartati Ant Design e shadcn). Elastic UI è uscita del tutto con il checkpoint 3; il passo successivo è React 19 con Mantine 9 (§5).
+  - Mantine al posto di Elastic UI, dopo una valutazione (scartati Ant Design e shadcn). Elastic UI è uscita del tutto con il checkpoint 3; React 19 con Mantine 9 è arrivato il 31/12 (#69).
   - Palette di default del frantoio, configurabile dagli amministratori: beige `#f8edd8`, pesca `#e0b873`, terracotta `#a95a18` (primario), verde oliva `#9e9c5c` (secondario), marrone `#362518` (testo). Un motivo a foglie d'olivo, usato con misura. Dal 29/12 questi colori sono solo accenti (sotto).
   - Nessun riferimento all'azienda del titolare: solo colori e stile.
 - **28/12, PWA e HTTPS** ([specs/pwa-notifiche.md](specs/pwa-notifiche.md) §1):
@@ -288,11 +365,15 @@ Requisiti raccolti dal personale amministrativo, dettagli in [specs/amministrazi
 - **30/12, analisi statica**: strumenti gratuiti e open source su ogni PR.
 - **30/12, UAT**: il deploy nel suo cluster su `oilmillsoft.${DOMAIN}`, con l'accesso da Authentik. Le PR del repository del cluster le ha approvate lui, nella sessione Flux.
 - **30/12 sera, risposte alle domande**:
-  - le domande aperte di sua competenza si risolvono nel modo migliore: le decide l'integratore con la migliore pratica, e lui può sempre cambiarle (§4.3);
-  - il suo indirizzo email non deve comparire nel repository: i commit nuovi usano l'indirizzo anonimo di GitHub (§3);
-  - i dati reali si vedranno più avanti; le risposte del commercialista anche;
-  - SIAN ufficiale, intermediario SdI e registratore telematico sono **in pausa**;
-  - si continua a risolvere i limiti noti e gli altri punti tecnici aperti (§5).
+  - le domande aperte di sua competenza si risolvono subito nel modo migliore, perché risposte «tra una settimana» non gli vanno bene. Le decide l'integratore con la migliore pratica, e lui può sempre cambiarle (§4.3);
+  - il suo indirizzo email in chiaro va tolto. Dal piano è tolto e nei file del repository non compare; resta come autore degli squash di GitHub finché lui non cambia un'impostazione (§3, azione 80);
+  - il primo accesso con Authentik è fatto;
+  - le domande della PWA hanno avuto risposta nella sessione PWA;
+  - il `mailto` del VAPID è in sospeso: intanto il soggetto è l'origine https del sito (#48);
+  - dati reali, risposte del commercialista, SIAN ufficiale, intermediario SdI e registratore telematico sono **in pausa**;
+  - si continua con i limiti noti e gli altri punti tecnici aperti (§5, §6).
+- **31/12, email**: le email ai clienti con il marchio del frantoio, e l'anteprima dei modelli dall'elenco (#105). I dettagli sono la scelta 86.
+- **1/1, versione**: vedere nell'interfaccia la versione in uso (#127, #135). I dettagli sono la scelta 87.
 
 ### 4.2 Scelte dell'integratore e delle sessioni
 **Non sono decisioni del titolare.** Le hanno prese le sessioni di sviluppo con la migliore pratica, perché il lavoro non si fermasse. Ognuna ha una domanda nei casi d'uso ([analisi-funzionale/scelte-provvisorie.md](analisi-funzionale/scelte-provvisorie.md)); le principali sono nel §4.3 e nel §8.
@@ -434,11 +515,26 @@ Vengono dall'ultima pulizia del backend, dalle correzioni dell'analisi, dai segu
 77. Una linea disattivata nel frattempo non diventa la linea della molitura da una lettura. (integratore, PR #35)
 78. Anche le olive proprie con l'approvazione revocata tornano «da valorizzare», come i conferimenti della scelta 75. (integratore, PR #3)
 79. [SECURITY.md](../SECURITY.md): le vulnerabilità si segnalano in privato su GitHub. Si leggono e si correggono appena possibile, senza tempi garantiti; la correzione esce nella release patch successiva, con un advisory. (agente di sicurezza, PR #41; senza tempi dal 30/12, domanda 79)
-80. Si resta su Django 5.2 LTS, Python 3.12, Postgres 16 e Node 24 fino a un upgrade pianificato. Renovate non propone i major del runtime né React 19 con Mantine 9. (integratore, PR #25 e #42)
+80. Si resta su Django 5.2 LTS, Python 3.12, Postgres 16, Node 24 e Redis 7 fino a un upgrade pianificato. Renovate non propone i major del runtime. React 19 con Mantine 9, pianificato allo stesso modo, è fatto (#69). (integratore, PR #25 e #42)
 81. Discovery dell'SSO: si legge solo dall'issuer configurato, scritto senza query né frammento, solo in https e senza seguire redirect. La configura solo il superuser. Una risposta che non è JSON è un errore del provider. (agente di sicurezza, PR #41 e #43)
 82. Una molitura senza linea prende la linea della sua prima lettura di temperatura scritta a mano; le letture dei dispositivi non la impostano. (integratore, PR #9)
 
-### 4.3 Domande decise o risolte il 30/12
+#### Scelte del 31/12 e dell'1/1 (83-87)
+Le altre decisioni dell'integratore di questi giorni stanno nei casi d'uso ([analisi-funzionale/scelte-provvisorie.md](analisi-funzionale/scelte-provvisorie.md)).
+
+83. Svuotare un lotto lampante in una botte con olio di un'altra categoria chiede una conferma; dopo, un avviso dice che la botte va omogeneizzata con un O1. Con una botte vuota o di solo lampante non chiede nulla. (integratore, UC-PRO-04 D12, PR #112)
+84. Una partita prenotata prende il posto della prima partita in attesa dopo la sua fascia oraria, e quella e le successive scalano di uno. Annullando l'accodamento tornano indietro solo quelle ancora spostate. (integratore, PR #66)
+85. Errori dell'API:
+    - un `code` ha un solo status;
+    - il conflitto con una riga salvata è 409, un doppione dentro la stessa richiesta è 400;
+    - una data futura è sempre `date_in_future`;
+    - un deadlock o un conflitto di serializzazione, che il database ha già annullato, è 503 `database_conflict` con `Retry-After: 1`, e la coda offline riprova.
+
+    (integratore su delega del titolare, PR #67, #85, #143)
+86. Email ai clienti: un layout HTML intorno al testo del modello, con il logo, il pulsante «Apri l'area cliente» e un piè di pagina con ragione sociale, indirizzo dello stabilimento (se manca, quello della sede legale) e P.IVA. Se il layout fallisce, l'email parte con il solo testo. (la richiesta è del titolare, i dettagli dell'integratore; PR #105, #109)
+87. Versione dell'app: la vedono solo gli utenti autenticati, nel menu utente e in `/api/v1/auth/state/`; mai nella risposta anonima, in `/healthz` o negli header. Una pagina più vecchia del server propone l'aggiornamento e non ricarica mai senza un clic. (la richiesta è del titolare, i dettagli dell'integratore e della sessione dell'interfaccia; PR #127, #135)
+
+### 4.3 Domande decise o risolte dal 30/12
 Il titolare ha chiesto di risolvere le domande aperte nel modo migliore. Queste le ha decise l'integratore, con la migliore pratica; il titolare può sempre cambiarle. I numeri sono quelli del §8 dei giorni prima, citati anche altrove. Le domande ancora aperte sono nel §8.
 
 | N. | Domanda | Decisione | Scelta |
@@ -489,35 +585,38 @@ Il titolare ha chiesto di risolvere le domande aperte nel modo migliore. Queste 
 | 79 | Tempi di SECURITY.md | Decisa: nessun tempo garantito, «appena possibile» | 79 |
 | 60 | Scelte della PWA | Risolta il 29/12: le ha decise la sessione PWA su delega del titolare (§4.1) | — |
 | 62 | Push e tag | Risolta il 30/12: repository pubblico, release automatiche | — |
-| 74 | Indirizzo `mailto` del VAPID | Risolta senza email: il soggetto VAPID diventa l'origine https del sito, che RFC 8292 ammette (lavoro della sessione PWA, in corso) | — |
+| 74 | Indirizzo `mailto` del VAPID | Risolta senza email: senza `OILMILL_VAPID_SUBJECT` il soggetto VAPID è l'origine https del sito, che RFC 8292 ammette (#48). Il `mailto` resta in sospeso per il titolare (30/12 sera) | — |
 | 75 | Gruppi di Authentik | Risolta: il primo accesso, con il primo utente, è fatto; gli altri utenti entrano nei gruppi quando servono | — |
-| 77 | Email del titolare nel piano | Risolta: tolta | — |
+| 76 | Cache Rule di Cloudflare per l'host della UAT | Risolta nella sessione PWA (30/12 sera). Il nonce della CSP è tolto: con `no-transform` Cloudflare non inietta script, e il rilevamento dei bot resta acceso (#53). Lo stato sulla UAT si ricontrolla con l'audit della PWA (skill `/pwa`) | — |
+| 77 | Email del titolare nel piano | Risolta: tolta. Resta come autore degli squash di GitHub (§3, azione 80) | — |
 
 ## 5. Prossimo lavoro
 
-Il rilascio è chiuso: v0.1.9 è in UAT. Resta il lavoro qui sotto.
+L'ondata «limiti noti» è chiusa (§1): la v0.5.4 è pubblicata, e la UAT passa dalla v0.4.3 alla v0.5.4. Resta il lavoro qui sotto.
 
-### In corso
-- **Ondata «limiti noti»**, chiesta dal titolare il 30/12 per risolvere i limiti noti e gli altri punti tecnici aperti. Cinque pacchetti: dipendenze; bug e test del backend; pulizie del backend; coerenza dei `code` d'errore; interfaccia.
-- **Revisione di sicurezza** delle aree non ancora riviste (§6).
-- **Sessione PWA**: il soggetto VAPID senza email e il nonce della CSP per Cloudflare.
+### In corso (1/1 sera)
+- **Sessione dell'interfaccia**, sul branch `fix/web-ui-confirm-guard-everywhere`:
+  - la guardia contro il doppio clic sulle conferme degli avvisi, che oggi c'è solo per i lotti;
+  - un helper che porta il focus sul primo campo non valido;
+  - i commenti che raccontano la storia;
+  - il doppio avviso della pagina delle botti (`TanksPage`);
+  - `percentText` duplicato.
+
+  Ha in revisione anche R5-A, i seguiti del design system dopo la revisione UX dell'1/1, e un agente E2E sulla corsa D8b del tabellone della coda (`queue-board.spec.js`).
+- **Sessione della documentazione**: un giro UX del manuale. I testi sono fatti, gli screenshot no.
+- **Sessione dell'analisi**: allinea i casi d'uso alle PR fuse dopo `30246f49` (#134-#146).
+- **Sessione Flux**: le è stato chiesto il deploy della v0.5.4 sulla UAT. La v0.4.3 è verificata l'1/1: pod pronti, nessuna migrazione, la versione non si vede da anonimi.
+- **PR #136**: la specifica della PWA sull'aggiornamento legato alla release del server (#135). Aperta, con i controlli verdi, senza auto-merge.
+- **Stack di sviluppo del titolare**: gira ancora con il codice vecchio (§1). Lo riallinea l'integratore alla fine, con cura per i suoi dati.
 
 ### Dopo il rilascio
 - **Risposte in sospeso** (§8): i consulenti e il commercialista (in pausa) e i dati del frantoio. Le risposte ai fascicoli vanno in `docs/analisi-funzionale/revisioni/`. Ogni regola da cambiare si riscrive e si corregge nel codice nello stesso commit, citando il suo ID (per esempio `UC-CON-01/R11`).
 - **Revisione dei fascicoli** con il personale del frantoio: due giri, prima le domande poi le regole ([analisi-funzionale/README.md](analisi-funzionale/README.md)).
-- **Upgrade pianificati**:
-  - React 19 con Mantine 9;
-  - il runtime: Django, Python, Postgres, Node e Redis, oggi fermi alle versioni della scelta 80.
-- **Analisi funzionale**:
-  - riportare nei casi d'uso le PR dopo `7181a8d7` (#31, #35, #37, #41, #43);
-  - la D5 di UC-SIA-04: dalla pagina SIAN, segnare come registrata a mano un'operazione chiede la chiave interna del fatto; serve un elenco dei fatti senza riga SIAN.
-- **Manuale**:
-  - i 2 screenshot mancanti;
-  - gli username `e2e.*` dei dati di prova, che si vedono in qualche screenshot.
-- **Test**: pytest-xdist e pytest-split nei dev extra di `uv.lock`, oggi fissati solo nel workflow.
-- **Interfaccia**:
-  - la barra di avanzamento in modo scuro, a 2,65:1 (accettata nella revisione UX perché il valore è scritto anche nel testo): da portare a 3:1;
-  - le etichette tagliate sulle card della coda sul tablet: la sessione dell'interfaccia le dà corrette in `ac8bde54`, da ricontrollare.
+- **Upgrade pianificato del runtime**: Django, Python, Postgres, Node e Redis, oggi fermi alle versioni della scelta 80.
+- **Registro SIAN**:
+  - la D5 di UC-SIA-04, la vista «Fatti senza riga»: la specifica è scritta ([specs/sian-fatti-senza-riga.md](specs/sian-fatti-senza-riga.md), #49), il codice non c'è ancora. Oggi, per segnare come registrata a mano un'operazione di un fatto senza riga, si scrive la chiave interna del fatto;
+  - la classificazione del lotto ([specs/confezionato-lampante-e-attesa.md](specs/confezionato-lampante-e-attesa.md) §3): un lotto «in attesa» riclassificato insieme alla sua botte non riceve una riga propria in litri, e il registro resta incoerente. Lo dimostrano i due test `xfail` di `oilmill/tests/test_sian_reclassified_lots.py`.
+- **Interfaccia**: i seguiti della revisione UX dell'1/1 che restano dopo R5-A (per esempio il raggruppamento delle migliaia con `useGrouping: 'always'`). L'elenco è fuori dal repository, in `~/oilmillsoft-notes/ux/round5-followups.md`.
 - **PWA**: il «fuori ambito» del §10 di [specs/pwa-notifiche.md](specs/pwa-notifiche.md), cioè matrice evento × canale, sincronizzazione ad app chiusa, manifest con nome e colori del frantoio, elenco dei dispositivi.
 - **Ciò che resta della [ROADMAP.md](ROADMAP.md)**, ciascuno con un parere di `esperto-frantoio` prima del codice:
   - integrazione con gli impianti (OPC-UA/Modbus, sola lettura), facoltativa;
@@ -525,9 +624,9 @@ Il rilascio è chiuso: v0.1.9 è in UAT. Resta il lavoro qui sotto.
   - multi-sede.
 
 ### Limiti noti
-- **Pillow**: un avviso medium senza una versione corretta.
-- **minimatch**: due avvisi medium, arriva da `workbox-build`.
-- **OpenSSF Scorecard**: 6 voci aperte che dipendono da impostazioni e storia del repository (protezione dei branch, review del codice, fuzzing, badge CII, SAST sulla storia, vulnerabilità note).
+- **Pillow**: un avviso medium (GHSA-rr9w-vmjp-9cg9) senza una versione corretta. Su Dependabot è chiuso come «codice non usato» (30/12); Scorecard lo conta ancora tra le vulnerabilità note.
+- **OpenSSF Scorecard**: 5 voci aperte che dipendono da impostazioni e storia del repository: protezione dei branch, review del codice, fuzzing, badge CII, vulnerabilità note (Pillow). Il SAST è chiuso dal 31/12.
+- **CodeQL**: due avvisi high, una regex costruita da un argomento della riga di comando, in `docs/analisi-funzionale/strumenti/fascicolo.mjs`, lo strumento che genera i fascicoli. Il rischio pratico è basso: lo lancia in locale chi scrive il ruolo. Va corretto con un escape della regex, oppure chiuso con un motivo (sessione dell'analisi).
 - **Migrazione `0158`**: ricava il numero di una partita rimossa dagli altri eventi della stessa partita. Se non ce ne sono, l'evento resta senza numero.
 
 ### Verso la produzione vera
@@ -542,49 +641,35 @@ Vedi il §7: dati reali, prova della PWA sui dispositivi, registratore telematic
 
 ## 6. Punti aperti non bloccanti
 
-L'ondata «limiti noti» e la revisione di sicurezza (§5) stanno affrontando molti di questi punti.
+L'ondata «limiti noti» ha chiuso molti dei punti del piano del 30/12: sono nel §1, con la loro PR. Qui restano quelli aperti, ricontrollati su `main` all'1/1.
 
 **Dal rilascio di dicembre**
-- **Coerenza del contratto API**, da decidere con l'interfaccia:
-  - la data futura ha tre `code` (`invalid_date`, `date_in_future`, `future_date`);
-  - alcuni `code` hanno due status (per esempio `code_taken` 400 e 409);
-  - i campi doppi `daily_weights` della dashboard ed `estimated_price` dei ricavi.
 - **Residuo dopo la pulizia finale** (report fuori dal repository, `~/oilmillsoft-notes/refactor/refactor-slop-finale-2026-12-29.md`):
-  - i rifiuti senza `code` di `views/profile_public.py`: aggiungerli è un cambio di contratto;
-  - `PushError` e `views/push.py` non usano ancora il nucleo comune degli errori;
-  - le tre copie di `get_current` (il passo successivo è un mixin, senza migrazione);
-  - tre funzioni usate solo dai test (`quality_cold.run_cold`, `countries.AREAS`, una parte di `einvoicing.tables`): togliere o tenere come API;
-  - i file di test rinominati per area ma non fusi, perché mescolano aree;
-  - gli stessi tre contratti di import-linter rotti della base.
+  - `PushError` (`push_notifications.py`) e `views/push.py` hanno ancora un'eccezione e un `handle_exception` propri, fuori dal nucleo comune degli errori (`errors.DomainError`);
+  - i file di test rinominati per area ma non fusi, perché mescolano aree; e le copie locali delle fixture, che il `conftest.py` comune (#122) non ha ancora sostituito.
 - **Sicurezza, da completare**:
-  - Caddy non fissa `trusted_proxies none` (consigliato, a costo zero);
-  - con Caddy (installazione compose) va provato che i limiti per IP vedano l'IP vero (`OILMILL_NUM_PROXIES`), e che non ci sia un NAT davanti al server. In UAT l'IP reale arriva già, attraverso Cloudflare e Traefik;
-  - non sono stati rivisti: `services/ingestion`, il SIAN oltre il download del file, i permessi tra ruoli dello STAFF su botti, confezionamento, HACCP, etichette e banco, l'interfaccia oltre storage, menu delle serie e CSP.
+  - Caddy non fissa `trusted_proxies none` in `infra/https/Caddyfile` (consigliato, a costo zero);
+  - con Caddy (installazione compose) va provato che i limiti per IP vedano l'IP vero (`OILMILL_NUM_PROXIES=2` in `infra/https/compose.yml`), e che non ci sia un NAT davanti al server. Per il cluster la regola dei proxy è documentata (#63), e in UAT l'IP reale arriva già, attraverso Cloudflare e Traefik;
+  - la revisione del 30/12 sulle aree non ancora riviste ha dato i seguiti della #63: import, daemon del K54, permessi dell'ingest e del mulettista, loghi, proxy. Da ricontrollare se ha coperto anche il SIAN oltre il download del file, i permessi tra ruoli dello STAFF su botti, confezionamento, HACCP, etichette e banco, e l'interfaccia oltre storage, menu delle serie e CSP: nel repository non c'è un suo report.
 - **TV**: il token della pagina della partita non scade nel tempo. Finisce con il ritiro e torna valido se il ritiro si annulla (sensibilità bassa).
-- **Prenotazioni**: la rinumerazione delle posizioni a pari merito non è fatta.
-- **Test**: `PriceListFactory` data ogni listino un giorno dopo il precedente; in una suite lunga può superare oggi (corretto solo nei test del prezzo).
+- **Test**:
+  - `test_races_own_account_booking.py::test_an_own_partita_extended_while_it_is_removed` è fallito una volta nel gate della release dell'1/1 su `0e5beb48`, e poi è passato: un test a thread forse instabile, da ricontrollare;
+  - la #146 corregge un errore dei toast che compare solo con il carico della CI: la prova sono i prossimi run.
+- **Renovate**: la regola che spegne i major di React e Mantine descrive ancora la migrazione a React 19 e Mantine 9, fatta con la #69. Da riscrivere per i major successivi (agente `renovate-deps`).
 
-**Dai blocchi di lavoro di novembre** (limiti noti, non ricontrollati tutti il 30/12)
-- **Interfaccia**:
-  - la pagina Crediti nasconde l'errore di lettura del riepilogo di cassa e delle campagne, mostrandoli vuoti (verificato il 30/12);
-  - l'anteprima dei modelli degli avvisi, se non legge le partite, usa i valori d'esempio senza dirlo: è voluto, dice il codice;
-  - il link di una notifica evidenzia la pesata solo se è tra le righe già caricate della pagina Pesate.
+**Dai blocchi di lavoro di novembre** (limiti noti: dal 30/12 nessuna PR li ha cambiati; quelli chiusi dall'ondata sono nel §1)
+- **Interfaccia**: se non legge le partite, l'anteprima dei modelli degli avvisi usa i valori d'esempio. Lo scrive («Dati di esempio, non di un cliente reale», #105), ma non dice che la lettura delle partite è fallita.
 - **IVA**: cambiare la modalità IVA non ricalcola i crediti provvisori già aperti; vale dal successivo cambio degli addebiti.
-- **Registro SIAN**:
-  - un'uscita registrata nello stesso giorno di una classificazione prende la nuova categoria, perché l'ordine nel giorno non conta: conviene confermare T0B e T10 prima del TL o del T6;
-  - le righe esportate ma non ancora caricate possono mostrare «in scadenza» mentre il filtro `due_state=soon` le esclude.
+- **Registro SIAN**: un'uscita registrata nello stesso giorno di una classificazione prende la nuova categoria, perché l'ordine nel giorno non conta: conviene confermare T0B e T10 prima del TL o del T6.
 - **Confezionamento**:
   - i litri dell'etichettatura TL2 sono quelli del lotto meno quelli già restituiti con DDT precedenti (`labelling_liters`);
-  - la creazione di un lotto DOP non ha un E2E proprio.
+  - la creazione di un lotto DOP non ha un E2E proprio: `products.spec.js` prova solo che una botte non certificata non offre le origini DOP e IGP.
 - **Fatture**:
   - la data di default di una bozza si calcola alla creazione: se dopo si numera una fattura più tarda della serie, compare `date_before_previous` e la data va corretta a mano;
-  - una ricevuta di un file firmato dall'ufficio (`.p7m`) è accettata anche con un hash diverso, con un avviso;
-  - **un E2E delle fatture si salta da solo il 1° gennaio**, quando le serie ricominciano.
-- **Lock**: non sono verificati i percorsi che scrivono righe che citano una partita tenendo i crediti (`link_credit`, `create_document`, riconciliazione) contro coda o molenda che tengono la partita.
+  - una ricevuta di un file firmato dall'ufficio (`.p7m`) è accettata anche con un hash diverso, con un avviso.
 - **Spandimento**:
   - un'ordinanza vale per tutto il comune, non per singoli terreni;
-  - la destinazione di un'uscita G5 va nelle note del DDT;
-  - manca un test a thread tra ordinanza e spandimento.
+  - la destinazione di un'uscita G5 va nelle note del DDT.
 - **Qualità**: il ricalcolo di «a freddo» riguarda solo la botte T0B della molitura; un cambio di linea o di dichiarazione richiede «Ricalcola»; il confezionamento non memorizza il flag.
 - **Cooperativa**:
   - un conferimento entrato in un piano approvato non si corregge più;
@@ -599,24 +684,24 @@ L'ondata «limiti noti» e la revisione di sicurezza (§5) stanno affrontando mo
   - la soglia delle cifre della quantità è unica per tutti i formati;
   - il logo biologico è alto 9 mm;
   - le origini 11 e 14 sono rifiutate sull'etichetta biologica.
-- **Seed E2E**: alcune moliture iniziano prima della loro pesata.
-- **Rinviati dalla Fase 1**: l'annulla come registro di comandi; la parità completa delle traduzioni inglesi è da ricontrollare dopo la riscrittura dell'interfaccia.
+- **Rinviato dalla Fase 1**: l'annulla come registro di comandi.
 
 ## 7. Prima della produzione vera
 
 La procedura di installazione, HTTPS, backup e aggiornamenti è in [go-live.md](go-live.md) per compose e in [docs/deploy/kubernetes.md](deploy/kubernetes.md) per il cluster. Qui c'è solo quello che manca davvero prima di usare il gestionale con il frantoio vero:
 1. **Azioni del titolare** (§8.3):
-   - GitHub → Settings → Emails → «Keep my email addresses private», così anche gli squash fatti da GitHub usano l'indirizzo anonimo;
-   - la Cache Rule di Cloudflare per l'host della UAT (in corso con la sessione PWA);
-   - la prova della PWA su un dispositivo vero, sulla UAT.
+   - GitHub → Settings → Emails → «Keep my email addresses private»: finché manca, ogni squash fatto da GitHub pubblica il suo indirizzo personale (§3);
+   - la prova della PWA su un dispositivo vero, sulla UAT;
+   - dopo il deploy della v0.5.4, la versione nel menu utente della UAT;
+   - se vuole vedere le email HTML degli avvisi, un SMTP di prova per la UAT.
 2. **Accessi**: il primo accesso con Authentik è fatto. Gli altri utenti entrano nei gruppi `oilmill-*` quando servono; resta un superuser locale per le emergenze.
-3. **Notifiche push**: il soggetto VAPID diventa l'origine https del sito, senza email (sessione PWA, in corso).
+3. **Notifiche push**: senza `OILMILL_VAPID_SUBJECT` il soggetto VAPID è l'origine https del sito, senza email (#48). Il `mailto` resta in sospeso (titolare, 30/12 sera).
 4. **Dati del frantoio** (§8.2): linee, laboratorio e sonde, DOP e biologico, sansa, spandimento, esercizio della cooperativa.
-5. **Dati reali**, più avanti («poi si vede», titolare, 30/12):
+5. **Dati reali**, in pausa (titolare, 30/12 sera):
    - la configurazione iniziale di [go-live.md](go-live.md) §1.1, con il numero di partenza delle fatture prima della prima fattura;
    - l'import dei clienti dal vecchio gestionale;
    - chi accede al namespace e ai backup, che conterranno i dati personali dei clienti;
-   - i messaggi in uscita: con i contatti veri, `outboundMessages` va deciso prima (email, SMS e push).
+   - i messaggi in uscita: con i contatti veri, `outboundMessages` va deciso prima (email, SMS e push), e serve un server SMTP vero.
 6. **Collegamenti esterni, in pausa** (titolare, 30/12): il registratore telematico e l'intermediario SdI (domanda 61); il tracciato SIAN ufficiale S-AGE-ABAA-C3-11002 con le credenziali. Finché mancano, i codici SIAN restano `verified=False` e il file è nel formato provvisorio.
 7. **Conferme normative, in pausa** (titolare, 30/12): le risposte del commercialista e dei consulenti (domande 35-54). Toccano il primo uso:
    - aliquote IVA della molitura, del nocciolino e dei sottoprodotti (domande 44 e 45);
@@ -632,7 +717,7 @@ Il 30/12 il titolare ha chiesto di risolvere le domande aperte nel modo migliore
 - (b) i **dati del frantoio**, che solo il titolare conosce;
 - (c) le **azioni del titolare**.
 
-I numeri non cambiano; la 80 è nuova. Su 80: 44 decise, 5 risolte, 21 in pausa, 7 dati del frantoio, 3 azioni del titolare.
+I numeri non cambiano; la 81, la 82 e la 83 sono nuove, e la 76 è risolta (§4.3). Su 83: 44 decise, 6 risolte, 21 in pausa, 7 dati del frantoio, 5 azioni del titolare.
 
 Le domande regola per regola (oltre 300 per il titolare) sono nei fascicoli dell'analisi funzionale: [domande-aperte.md](analisi-funzionale/domande-aperte.md).
 
@@ -689,5 +774,7 @@ Solo il titolare li conosce. Fino alla risposta vale la colonna «Oggi».
 | N. | Azione | Dove | Stato |
 |---|---|---|---|
 | 64 | Provare la PWA su un dispositivo vero: Android, iPhone o iPad (app aggiunta alla schermata Home), Edge, con una notifica di prova | sulla UAT, che ha HTTPS pubblico, quando ha un dispositivo sotto mano | da fare: finora l'hanno provata solo gli E2E e l'audit |
-| 76 | Creare la Cache Rule di Cloudflare per l'host della UAT, che rispetti le intestazioni di cache dell'origine | dashboard di Cloudflare | in corso con la sessione PWA. Il rilevamento dei bot resta acceso: la sessione PWA aggiunge un nonce alla CSP, che lascia passare lo script di Cloudflare |
-| 80 | Attivare «Keep my email addresses private», così anche gli squash fatti da GitHub usano l'indirizzo anonimo | GitHub → Settings → Emails | da fare |
+| 80 | Attivare «Keep my email addresses private», così anche gli squash fatti da GitHub usano l'indirizzo anonimo | GitHub → Settings → Emails | **da fare, urgente**. Finché manca, l'API di GitHub rifiuta l'indirizzo anonimo come autore del merge («lucaam does not have a verified email»), e ogni squash su `main` pubblica il suo indirizzo personale. Toglierlo dai commit già pubblicati richiede una riscrittura della storia con force push: solo con il suo OK esplicito |
+| 81 | Un server SMTP di prova per la UAT, se vuole vedere le email HTML degli avvisi (#105) | Secret della UAT, con la sessione Flux | facoltativo: sulla UAT non c'è un SMTP, quindi le email non partono |
+| 82 | Dopo l'accesso alla UAT, controllare la versione nel menu utente | menu utente della UAT | da fare dopo il deploy della v0.5.4. La riga c'è dalla v0.5.0, solo per gli utenti autenticati |
+| 83 | Dire se la riga dello stack in CLAUDE.md (React 18, Vite 7, Mantine 8) diventa React 19, Mantine 9, Vite 8, come la web-ui dalla #69 | risposta a una sessione | in attesa: CLAUDE.md non si cambia senza un suo OK |
