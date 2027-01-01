@@ -200,7 +200,7 @@ describe('customerErrorText: the refusals about a customer', () => {
     expect(customerErrorText(refusal('member_book_managed', { field: 'is_member' }), 'customers.delete_failed'))
       .toBe('Con la cooperativa attiva lo stato di socio si cambia dal libro soci.')
     expect(FIELD_CODES.member_book_managed).toBe('is_member')
-    expect(customerErrorText(new ApiError('x', 400, { detail: '', code: 'customer_in_use', related: ['weighings', 'payments'] }), 'customers.delete_failed'))
+    expect(customerErrorText(new ApiError('x', 409, { detail: '', code: 'customer_in_use', related: ['weighings', 'payments'] }), 'customers.delete_failed'))
       .toBe('Il cliente ha registrazioni collegate e non si può eliminare: pesate, incassi.')
     expect(customerErrorText(refusal('merge_blocked', { blockers: ['sian_operations', 'member', 'nuova_relazione'] }), 'customers.delete_failed'))
       .toBe('Il doppione non si può unire, perché ha a suo nome: operazioni SIAN, libro soci, nuova relazione.')

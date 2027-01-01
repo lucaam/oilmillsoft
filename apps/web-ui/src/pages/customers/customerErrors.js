@@ -17,4 +17,4 @@ export function customerErrorText(error, fallbackKey) {
 }
 
 // the refusals that belong to one field of the form, by their code
-export const FIELD_CODES = Object.freeze({ member_book_managed: 'is_member' })
+export const FIELD_CODES = Object.freeze({ member_book_managed: 'is_member', customer_number_taken: 'customer_number' })

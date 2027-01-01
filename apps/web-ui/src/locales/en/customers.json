@@ -239,6 +239,7 @@
     "errors": {
       "member_book_managed": "With the cooperative on, membership is changed in the members' book.",
       "customer_in_use": "The customer has linked records and cannot be deleted: {{related}}.",
+      "customer_number_taken": "Customer number already used by another customer: choose another one.",
       "merge_blocked": "The duplicate cannot be merged, because it has in its name: {{blockers}}.",
       "merge_same_customer": "Choose a customer other than this one.",
       "address_lookup_busy": "Too many address searches: try again in a second.",

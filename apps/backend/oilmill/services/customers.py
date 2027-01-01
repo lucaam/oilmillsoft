@@ -3,7 +3,7 @@ audited by its actor.
 
 The audit names the changed fields, never their values (personal data)."""
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.db.models.deletion import ProtectedError
 from rest_framework.exceptions import NotFound
@@ -38,6 +38,22 @@ def _refuse_membership_change(validated, customer=None):
                             field="is_member")
 
 
+def _refuse_taken_number(number, customer_id=None):
+    if number and Customer.objects.filter(customer_number=number).exclude(pk=customer_id).exists():
+        raise CustomerError(409, "customer_number_taken", "Numero cliente già usato: scegline un altro.",
+                            field="customer_number")
+
+
+def _save(serializer, customer_id=None, **fields):
+    """``serializer.save()``, with the number another INSERT took meanwhile refused as already taken."""
+    try:
+        with transaction.atomic():
+            return serializer.save(**fields)
+    except IntegrityError:
+        _refuse_taken_number(fields.get("customer_number") or serializer.validated_data.get("customer_number"), customer_id)
+        raise
+
+
 def _serializer(*args, **kwargs):
     from ..serializers import CustomerSerializer  # serializers import the services
 
@@ -51,7 +67,8 @@ def create(data, *, actor, context=None):
     _refuse_membership_change(serializer.validated_data)
     customer_number = (serializer.validated_data.get("customer_number") or "").strip()
     with transaction.atomic():
-        customer = serializer.save() if customer_number else serializer.save(customer_number=next_customer_number())
+        _refuse_taken_number(customer_number)
+        customer = _save(serializer) if customer_number else _save(serializer, customer_number=next_customer_number())
         audit(
             "customer.created",
             {"customer_id": customer.id, "customer_number": customer.customer_number, "version": customer.version},
@@ -73,7 +90,8 @@ def update(pk, data, *, actor, expected_version=None, partial=True, context=None
         changed = sorted(field for field, value in serializer.validated_data.items() if getattr(customer, field) != value)
         if not changed:
             return customer
-        customer = serializer.save()
+        _refuse_taken_number(serializer.validated_data.get("customer_number"), customer.pk)
+        customer = _save(serializer, customer.pk)
         audit(
             "customer.updated",
             {"customer_id": customer.id, "customer_number": customer.customer_number, "fields": changed, "version": customer.version},
@@ -84,7 +102,7 @@ def update(pk, data, *, actor, expected_version=None, partial=True, context=None
 
 
 def delete(pk, *, actor):
-    """400 ``customer_in_use``, the audit rolled back, when other records cite the customer."""
+    """409 ``customer_in_use``, the audit rolled back, when other records cite the customer."""
     try:
         with transaction.atomic():
             customer = Customer.objects.select_for_update().filter(pk=pk).first()
@@ -93,7 +111,7 @@ def delete(pk, *, actor):
             audit("customer.deleted", {"customer_number": customer.customer_number}, actor=actor, target=customer)
             customer.delete()
     except ProtectedError:
-        raise CustomerError(400, "customer_in_use", "Il cliente ha pesate, partite o documenti collegati: non si può eliminare.",
+        raise CustomerError(409, "customer_in_use", "Il cliente ha pesate, partite o documenti collegati: non si può eliminare.",
                             related=sorted(references(pk))) from None
 
 

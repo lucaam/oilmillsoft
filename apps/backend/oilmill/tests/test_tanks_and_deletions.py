@@ -172,8 +172,9 @@ def test_a_refused_customer_deletion_leaves_no_event(client):
     _login(client, UserProfile.ROLE_ADMIN)
     weighing = WeighingFactory()
 
-    assert client.delete(f"/api/v1/customers/{weighing.customer_id}/").status_code == 400  # protected: it has a weighing
-    assert _events("customer.deleted") == []
+    refused = client.delete(f"/api/v1/customers/{weighing.customer_id}/")  # protected: it has a weighing
+    assert (refused.status_code, refused.json()["code"]) == (409, "customer_in_use")
+    assert Customer.objects.filter(pk=weighing.customer_id).exists() and _events("customer.deleted") == []
 
 
 def test_a_tablet_cannot_delete_a_customer(client):

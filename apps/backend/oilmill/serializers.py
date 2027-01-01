@@ -317,7 +317,8 @@ class CustomerSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             "tax_code": {"validators": []},
             "vat_number": {"validators": []},
-            "customer_number": {"required": False, "allow_blank": True},
+            # one customer per number: services.customers answers 409 customer_number_taken
+            "customer_number": {"required": False, "allow_blank": True, "validators": []},
             # computed from first/middle/last name for people; required for companies in validate()
             "full_name": {"required": False},
         }

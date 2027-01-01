@@ -239,6 +239,7 @@
     "errors": {
       "member_book_managed": "Con la cooperativa attiva lo stato di socio si cambia dal libro soci.",
       "customer_in_use": "Il cliente ha registrazioni collegate e non si può eliminare: {{related}}.",
+      "customer_number_taken": "Numero cliente già usato da un altro cliente: scegline un altro.",
       "merge_blocked": "Il doppione non si può unire, perché ha a suo nome: {{blockers}}.",
       "merge_same_customer": "Scegli un cliente diverso da questo.",
       "address_lookup_busy": "Troppe ricerche di indirizzi: riprova tra un secondo.",
