@@ -588,8 +588,11 @@ def test_c4_a_void_says_why_and_a_fiscal_cancellation_names_its_corrective_docum
     too_early = post(admin, url, {"void_kind": "fiscal_cancellation", "reason": "Reso del cliente",
                                   "corrective_number": "0013-0001",
                                   "corrective_date": (timezone.localdate() - timedelta(days=3)).isoformat()})
-    assert (too_early.status_code, too_early.json()["code"]) == (400, "invalid_date")
+    assert (too_early.status_code, too_early.json()) == (400, {
+        "detail": "Il documento rettificativo non può precedere quello annullato.", "code": "corrective_before_voided",
+        "field": "corrective_date"})
     assert FiscalDocument.objects.get(pk=document.pk).voided_at is None
+    assert not AuditEvent.objects.filter(event_type="fiscal_document.voided").exists()
 
     voided = post(admin, url, {"void_kind": "fiscal_cancellation", "reason": "Reso del cliente",
                                "corrective_number": "0013-0001", "corrective_date": timezone.localdate().isoformat()})

@@ -43,4 +43,16 @@ describe('the refusals of a document', () => {
     await i18n.changeLanguage('it')
     expect(errorText(refused, 'credits.fiscal.void_failed')).toBe("Il documento è della vendita al banco n. 31: l'annullamento fiscale si registra dal Banco.")
   })
+
+  it('says that the corrective document cannot precede the voided one, never "invalid date"', async () => {
+    const { ApiError } = await import('../../../lib/api')
+    const { errorText } = await import('../creditsApi')
+    const { default: i18n } = await import('../../../i18n')
+    const refused = new ApiError('Il documento rettificativo non può precedere quello annullato.', 400,
+      { code: 'corrective_before_voided', field: 'corrective_date' })
+    await i18n.changeLanguage('en')
+    expect(errorText(refused, 'credits.fiscal.void_failed')).toBe('The corrective document cannot precede the voided one.')
+    await i18n.changeLanguage('it')
+    expect(errorText(refused, 'credits.fiscal.void_failed')).toBe('Il documento rettificativo non può precedere quello annullato.')
+  })
 })
