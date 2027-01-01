@@ -12,3 +12,8 @@
 .tabs[data-scroll]::before {
   display: none;
 }
+
+/* The list clips what overflows it: a focused tab draws its ring inside itself. */
+.tabs[data-scroll] :global(.mantine-Tabs-tab):focus-visible {
+  outline-offset: -2px;
+}
