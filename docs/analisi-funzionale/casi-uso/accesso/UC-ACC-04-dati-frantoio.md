@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 10
+versione: 11
 aggiornato: 2027-01-01
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-ACC-04 · Impostare i dati del frantoio
@@ -40,10 +40,10 @@ Questi dati finiscono su ricevute, DDT, fatture elettroniche, etichette e sul te
 3. Nel riquadro «Dati del frantoio per la fattura elettronica» scrive regime fiscale, sede (indirizzo, civico, CAP, comune, provincia, nazione), REA, IBAN, codice destinatario e PEC, e preme «Salva i dati per la fattura elettronica».
 
 **Nome, logo e colori**
-1. Un amministratore apre «Impostazioni», riquadro «Branding del frantoio». Il superuser trova lo stesso riquadro anche in «Configurazione», scheda «Branding».
+1. Un amministratore apre «Impostazioni», riquadro «Marchio del frantoio». Il superuser trova lo stesso riquadro anche in «Configurazione», scheda «Marchio».
 2. Scrive il «Nome del frantoio», carica il «Logo del frantoio» (o lo toglie con «Rimuovi logo»).
 3. In «Colori» può cambiare «Primario», «Secondario», «Sfondo della pagina di accesso», «Evidenza» e «Testo»; l'«Anteprima» mostra il risultato. Un campo vuoto tiene il colore predefinito.
-4. Preme «Salva branding».
+4. Preme «Salva il marchio».
 5. Ognuno, dal proprio menu, può accendere il «Tema scuro».
 
 **Impostazioni operative**
@@ -77,7 +77,7 @@ Questi dati finiscono su ricevute, DDT, fatture elettroniche, etichette e sul te
 | R14 | Il logo deve essere PNG, JPEG, WebP o GIF; un altro formato (anche SVG) è rifiutato con «Formato logo non ammesso: usare PNG, JPEG, WebP o GIF.». | Blocco |
 | R15 | Il logo non può superare 2 MB: «Logo troppo grande (massimo 2 MB).». | Blocco |
 | R16 | Un logo che non si riesce a leggere non blocca nessun documento: il documento si stampa senza logo. Lo stesso per un logo caricato prima del limite di R60 e più grande di 4096 pixel per lato. | Automatico · cambiata il 31/12/2026 |
-| R17 | Nome, logo e colori li cambiano gli amministratori, nel riquadro «Branding del frantoio» di «Impostazioni»; il superuser anche dalla scheda «Branding» di «Configurazione», che è lo stesso riquadro. | Permesso · cambiata il 29/12/2026 |
+| R17 | Nome, logo e colori li cambiano gli amministratori, nel riquadro «Marchio del frantoio» di «Impostazioni»; il superuser anche dalla scheda «Marchio» di «Configurazione», che è lo stesso riquadro. | Permesso · cambiata il 29/12/2026 |
 | R18 | I cinque colori dell'interfaccia («Primario», «Secondario», «Sfondo della pagina di accesso», «Evidenza», «Testo») partono da quelli predefiniti (terracotta, verde oliva, beige, pesca, marrone) e sono solo accenti: pagine, barre e riquadri restano di un grigio chiaro neutro, uguale per ogni frantoio. Il primario colora l'azione principale di ogni pagina o finestra, i collegamenti e la pagina attiva del menu, scurito quanto serve perché si legga bene sul bianco (la terracotta diventa #8e4c14); l'evidenza colora la riga selezionata; lo sfondo solo il riquadro della pagina di accesso; il testo vale se si legge bene sulla pagina, altrimenti resta un grigio scuro. Un colore cambiato vale per tutti, su ogni dispositivo, anche nella pagina di accesso e sul televisore; svuotando il campo torna quello predefinito. | Automatico · configurabile · cambiata il 30/12/2026 |
 | R19 | Il «Tema scuro» vale solo per il dispositivo su cui lo si accende, non per la persona. | Automatico |
 | R20 | Dati del frantoio e dati per la fattura elettronica li cambiano solo gli amministratori, e la pagina «Impostazioni» li mostra solo a loro. Il sistema li manda comunque anche ai computer dell'ufficio, che non li vedono nella pagina. | Permesso |
@@ -119,9 +119,9 @@ Questi dati finiscono su ricevute, DDT, fatture elettroniche, etichette e sul te
 | R56 | Se il «Primario» scelto non si legge bene sul bianco, sotto i colori compare «Per la leggibilità i pulsanti usano il primario scurito, #…» con il colore usato davvero (R18). Se somiglia al colore di uno stato (errore, conferma, avviso, informazione), compare «Il primario somiglia al colore di …: un'azione si confonde con lo stato. Scegline uno di tinta diversa.». In tutti e due i casi il colore si salva lo stesso. | Avviso · cambiata il 30/12/2026 |
 | R57 | «Resa minima prevista» e «Resa massima prevista» (all'inizio 8 % e 30 %) sono le rese fuori dalle quali la registrazione dell'olio avvisa, senza bloccarla (vedi [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md)). Un campo vuoto toglie il limite da quel lato. | Avviso · configurabile · cambiata il 29/12/2026 |
 | R58 | La «Resa minima prevista» non può superare la «Resa massima prevista»: sotto la «Resa minima prevista» compare «Il minimo della resa non può superare il massimo.» e niente si salva. | Blocco |
-| R59 | Mentre si salvano le impostazioni delle pesate o quelle operative, «Annulla» non offre più l'operazione di prima: «Ripristina le impostazioni delle pesate» o «Ripristina le impostazioni operative» compare con la risposta (V2). Se il salvataggio non riesce, torna quello di prima. | Automatico |
+| R59 | Mentre si salvano le impostazioni delle pesate o quelle operative, «Annulla ultima azione» non offre più l'operazione di prima: «Ripristina le impostazioni delle pesate» o «Ripristina le impostazioni operative» compare con la risposta (V2). Se il salvataggio non riesce, torna quello di prima. | Automatico |
 | R60 | Il logo non può superare 4096 pixel di larghezza o di altezza: «L'immagine è troppo grande: al massimo 4096 pixel per lato.». Non si salva niente, e compare solo questo messaggio anche se un altro campo è sbagliato. | Blocco |
-| R61 | Finché le impostazioni non si leggono, il riquadro «Branding del frantoio» (in «Impostazioni» e in «Configurazione») non mostra il modulo, e se la lettura non riesce mostra l'errore con «Riprova»: un salvataggio non rimette mai il nome «OilMill» dei valori iniziali. | Blocco · cambiata il 01/01/2027 |
+| R61 | Finché le impostazioni non si leggono, il riquadro «Marchio del frantoio» (in «Impostazioni» e in «Configurazione») non mostra il modulo, e se la lettura non riesce mostra l'errore con «Riprova»: un salvataggio non rimette mai il nome «OilMill» dei valori iniziali. | Blocco · cambiata il 01/01/2027 |
 
 ## Esempio
 Quali dati del frantoio usa ogni documento:
@@ -158,7 +158,7 @@ Scadenza (R38): prima pesata validata il 10/11 alle 9:30, «Giorni di scadenza d
 | «Conservazione degli eventi tecnici» (idem) | 400 giorni (un'installazione che aveva 30 giorni passa a 400) | R45 |
 | «Rotazione automatica degli ordini pronti» (Impostazioni › Vista pubblica) | acceso | R46 |
 | «Massimo di clienti pronti per schermata», «Intervallo di rotazione» (idem) | 12; 15 s | R46 |
-| «Nome del frantoio» (Impostazioni › Branding del frantoio; Configurazione › Branding) | «OilMill» | R12, R13 |
+| «Nome del frantoio» (Impostazioni › Marchio del frantoio; Configurazione › Marchio) | «OilMill» | R12, R13 |
 | «Colori»: «Primario», «Secondario», «Sfondo della pagina di accesso», «Evidenza», «Testo» (idem) | vuoti: i colori predefiniti | R18, R55, R56 |
 | «Abilita email», «Abilita SMS» (Configurazione › Notifiche cliente) | spenti | R49 |
 

@@ -5,9 +5,9 @@ area: Comunicazione con clienti e ufficio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio]
 stato: da revisionare
-versione: 9
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 10
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # UC-COM-03 · Notifiche per l'ufficio
@@ -62,7 +62,7 @@ Ogni mattina alle 7:30 il sistema manda un **riepilogo** con i conteggi delle co
 |---|---|---|
 | R1 | Le notifiche dell'ufficio (tabella sopra) arrivano solo a titolare, amministratori e ufficio; mai a tablet, mulettista o sola lettura. | Permesso |
 | R2 | Ogni utente sceglie quali notifiche ricevere, in «Impostazioni › Preferenze personali › Notifiche» o in «Preferenze notifiche» del «Centro notifiche». | Permesso |
-| R3 | Un utente nuovo parte con tutte le notifiche (titolare, amministratori, ufficio); «Nuovo cliente», «Nuova pesata», «Pesata aggiornata», «Nuovo ticket coda», «Aggiornamento coda» (tablet); «Nuova pesata», «Pesata aggiornata», «Nuovo ticket coda», «Aggiornamento coda» (mulettista); nessuna (sola lettura). Chi ha già un account tiene le sue scelte; solo gli account di tablet e mulettista che avevano ancora le notifiche iniziali di prima ricevono in più «Nuovo ticket coda» e «Aggiornamento coda». | Automatico · cambiata il 29/12/2026 |
+| R3 | Un utente nuovo parte con tutte le notifiche (titolare, amministratori, ufficio); «Nuovo cliente», «Nuova pesata», «Pesata aggiornata», «Nuova partita in coda», «Aggiornamento coda» (tablet); «Nuova pesata», «Pesata aggiornata», «Nuova partita in coda», «Aggiornamento coda» (mulettista); nessuna (sola lettura). Chi ha già un account tiene le sue scelte; solo gli account di tablet e mulettista che avevano ancora le notifiche iniziali di prima ricevono in più «Nuova partita in coda» e «Aggiornamento coda». | Automatico · cambiata il 29/12/2026 |
 | R4 | Chi ha fatto l'operazione non riceve la propria notifica. | Automatico |
 | R5 | Le notifiche hanno solo testi generici e conteggi («Nuovi crediti scaduti: 3»): mai nomi, importi o recapiti. | Permesso |
 | R6 | Nel gestionale si vedono al massimo 4 notifiche insieme, ognuna per 10 secondi. | Automatico |
@@ -79,7 +79,7 @@ Ogni mattina alle 7:30 il sistema manda un **riepilogo** con i conteggi delle co
 | R17 | Il clic su «Crediti scaduti», nella notifica o nel conteggio di «Da guardare in ufficio», apre «Crediti aperti» con il filtro «Solo scaduti». | Calcolo · cambiata il 29/12/2026 |
 | R18 | Le regole della sezione «Notifiche» le vedono ufficio, amministratori e titolare; le cambiano solo amministratori e titolare. | Permesso |
 | R19 | Ogni cambio delle regole resta nel registro attività con chi l'ha fatto; la sezione mostra «Ultima modifica: … (…)». Ogni riepilogo inviato resta nel registro con i suoi conteggi. | Registro |
-| R20 | Una notifica push delle attività arriva solo agli utenti attivi di titolare, amministratori, ufficio, tablet e mulettista che l'hanno scelta nelle preferenze: «Nuova pesata»; «Nuovo ticket coda» per una partita nata in coda; «Aggiornamento coda» per i cambi di stato. Mai alla sola lettura né a chi ha fatto l'operazione; non dipende da «Notifiche push degli eventi dell'ufficio», ma non parte con «Notifiche push» spento (R29). | Automatico · cambiata il 30/12/2026 |
+| R20 | Una notifica push delle attività arriva solo agli utenti attivi di titolare, amministratori, ufficio, tablet e mulettista che l'hanno scelta nelle preferenze: «Nuova pesata»; «Nuova partita in coda» per una partita nata in coda; «Aggiornamento coda» per i cambi di stato. Mai alla sola lettura né a chi ha fatto l'operazione; non dipende da «Notifiche push degli eventi dell'ufficio», ma non parte con «Notifiche push» spento (R29). | Automatico · cambiata il 30/12/2026 |
 | R21 | Il riquadro «Notifiche su questo dispositivo» lo vedono tutti i ruoli tranne la sola lettura. «Attiva» e «Disattiva» valgono solo per quel dispositivo; «Invia prova» manda a quel dispositivo la «Notifica di prova» («Le notifiche di OilMill funzionano su questo dispositivo.»). Con «Esci» il dispositivo smette di ricevere le notifiche di quella persona; le riceve chi entra dopo, se lì sono attive. | Permesso · cambiata il 29/12/2026 |
 | R22 | Le notifiche push di una stessa partita si sostituiscono: sul dispositivo resta solo l'ultima, per esempio «Partita 12 pronta» al posto di «Partita 12 in molitura». | Automatico · cambiata il 29/12/2026 |
 | R23 | Senza la configurazione del server, con i messaggi in uscita spenti dall'installazione o con «Notifiche push» spento (R29), non parte nessuna notifica push e il riquadro dice «Le notifiche push non sono attive sul server.», senza i pulsanti «Attiva», «Invia prova» e «Disattiva». | Automatico · configurabile · cambiata il 30/12/2026 |

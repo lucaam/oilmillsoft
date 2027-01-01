@@ -1,8 +1,8 @@
 ---
 titolo: Regole configurabili
-versione: 7
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 8
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # Regole configurabili
@@ -50,7 +50,7 @@ Questa pagina elenca **ogni impostazione** che cambia il comportamento del gesti
 | CDA | Vista pubblica della coda | Impostazioni › «Vista pubblica» |
 | FRA | Dati del frantoio per i DDT | Impostazioni › «Dati del frantoio (mittente dei DDT)» |
 | FEL | Dati del frantoio per la fattura elettronica | Impostazioni › «Dati del frantoio per la fattura elettronica» |
-| MAR | Nome e logo | Configurazione › «Branding del frantoio» |
+| MAR | Nome e logo | Impostazioni › «Marchio del frantoio» (anche Configurazione › «Marchio») |
 | CAN | Canali email e SMS verso i clienti | Configurazione › «Email (SMTP)» e «SMS» |
 | ACC | Accesso con account esterno (SSO) | Configurazione › «Impostazioni SSO / OAuth» e «Regole di accesso SSO» |
 
@@ -262,16 +262,16 @@ Regole amministrative › «Prenotazioni».
 
 | ID | Impostazione | Valore iniziale | Valori possibili | Che cosa cambia | Casi d'uso |
 |---|---|---|---|---|---|
-| PRE1 | «Prenotazione online» | «Spenta» · decisa dall'integratore il 30/12/2026 (n. 25) | «Spenta», «Accesa» (solo dopo aver pubblicato l'informativa sulla privacy della prenotazione) | Accesa: la pagina pubblica accetta richieste negli orari dei calendari | UC-CON-05 |
+| PRE1 | «Prenotazione online» | «Spenta» · decisa dall'integratore il 30/12/2026 (n. 25) | «Spenta», «Accesa» (solo dopo aver pubblicato l'informativa sulla privacy della prenotazione) | Accesa: la pagina pubblica accetta richieste nelle fasce orarie dei calendari | UC-CON-05 |
 | PRE2 | «Conferma» | «Codice al contatto» · decisa dall'integratore il 30/12/2026 (n. 25) | «Codice al contatto», «Ufficio», «Automatica» | Come si conferma una prenotazione. Senza un canale SMS o email attivo il codice non parte e conferma l'ufficio | UC-CON-05 |
 | PRE3 | «Quota della capienza offerta alle prenotazioni» | 0,80 (80 %) | da 0,01 a 1,00 | La parte della capienza di una linea prenotabile online; il resto resta a chi arriva senza prenotare | UC-CON-05 |
 | PRE4 | «Finestra prenotabile (giorni)» | 14 giorni | da 1 a 365 giorni | Quanti giorni avanti si può prenotare | UC-CON-05 |
-| PRE5 | «Preavviso minimo (ore)» | 12 ore | da 0 a 720 ore | Quante ore prima dell'orario si chiude la prenotazione online | UC-CON-05 |
+| PRE5 | «Preavviso minimo (ore)» | 12 ore | da 0 a 720 ore | Quante ore prima della fascia oraria si chiude la prenotazione online | UC-CON-05 |
 | PRE6 | «Annullamento dal link fino a (ore prima)» | 6 ore | da 0 a 720 ore | Dopo, il cliente annulla solo contattando il frantoio | UC-CON-05 |
 | PRE7 | «Assenze dopo cui conferma l'ufficio» | 2 assenze | da 1 a 50 | Dopo queste assenze nella campagna con lo stesso contatto, le sue prenotazioni le conferma l'ufficio | UC-CON-05 |
-| PRE8 | «Priorità in coda» | «Ordine di arrivo» | «Ordine di arrivo», «Ordine degli slot» | Con l'ordine degli slot la partita prenotata passa davanti a chi è arrivato dopo l'inizio del suo orario, e le partite che sorpassa scendono di un posto | UC-CON-05, UC-MOL-02 |
-| PRE9 | «Sovraprenotazione ammessa» | 1,00 (mai oltre la capienza) | da 1,00 a 2,00 | Fino a quanto i kg confermati possono superare la capienza di un orario; l'ufficio la supera solo con un motivo | UC-CON-05 |
-| PRE10 | «Conservazione (giorni dopo lo slot)» | 90 giorni | da 1 a 3650 giorni | Dopo, le prenotazioni non diventate partita perdono nome e contatto; restano stato e kg | UC-CON-05, UC-CLI-04 |
+| PRE8 | «Priorità in coda» | «Ordine di arrivo» | «Ordine di arrivo», «Ordine delle fasce orarie» | Con l'ordine delle fasce orarie la partita prenotata passa davanti a chi è arrivato dopo l'inizio della sua fascia oraria, e le partite che sorpassa scendono di un posto | UC-CON-05, UC-MOL-02 |
+| PRE9 | «Sovraprenotazione ammessa» | 1,00 (mai oltre la capienza) | da 1,00 a 2,00 | Fino a quanto i kg confermati possono superare la capienza di una fascia oraria; l'ufficio la supera solo con un motivo | UC-CON-05 |
+| PRE10 | «Conservazione (giorni dopo la fascia oraria)» | 90 giorni | da 1 a 3650 giorni | Dopo, le prenotazioni non diventate partita perdono nome e contatto; restano stato e kg | UC-CON-05, UC-CLI-04 |
 
 ## Etichette e prodotto finito (ETI)
 Regole amministrative › «Etichette». Nessun testo di legge è precaricato.
@@ -389,7 +389,7 @@ Impostazioni › «Dati del frantoio per la fattura elettronica». Senza regime 
 | FEL15 | «PEC del frantoio» | vuoto | un indirizzo email | La PEC con cui il frantoio riceve le fatture | UC-ACC-04, UC-FIS-01 |
 
 ## Nome e logo (MAR)
-Configurazione › «Branding del frantoio». Solo il Titolare.
+Impostazioni › «Marchio del frantoio», per gli amministratori; il Titolare lo trova anche in Configurazione › «Marchio».
 
 | ID | Impostazione | Valore iniziale | Valori possibili | Che cosa cambia | Casi d'uso |
 |---|---|---|---|---|---|
@@ -446,7 +446,7 @@ Comportamenti trovati leggendo il programma che il titolare deve conoscere prima
 | N11 | La descrizione della scheda «Banco» parla ancora dello «sfuso al consumatore», ma quell'impostazione è stata tolta: la vendita di sfuso a un consumatore è sempre rifiutata. | Il testo della scheda è da correggere; la regola non è più configurabile. |
 | N12 | I limiti della prenotazione online sui codici (300 al giorno, 6 al giorno per contatto) e le 3 prenotazioni attive per contatto sono fissi: non si cambiano dalle «Regole amministrative». | Se servono valori diversi vanno chiesti a chi installa il programma. |
 | N13 | Se l'accesso esterno è impostato da chi installa il programma, le impostazioni ACC1-ACC11 si riscrivono a ogni avvio e la pagina le mostra come gestite dall'ambiente. | Una modifica fatta dalla pagina può sparire al riavvio successivo. |
-| N14 | Nome e logo (MAR1, MAR2) li cambiano gli amministratori, nel riquadro «Branding del frantoio» di «Impostazioni»; il Titolare anche da «Configurazione», che mostra lo stesso riquadro. | Vedi UC-ACC-04 R17. |
+| N14 | Nome e logo (MAR1, MAR2) li cambiano gli amministratori, nel riquadro «Marchio del frantoio» di «Impostazioni»; il Titolare anche da «Configurazione», che mostra lo stesso riquadro. | Vedi UC-ACC-04 R17. |
 | N15 | Le scelte provvisorie n. 4, 5, 8, 9, 10, 11, 13, 17, 18, 19, 20, 23 e 28 non sono impostazioni: si confermano nei casi d'uso che le descrivono. | Qui sono marcate solo le scelte che hanno un'impostazione. |
 | N16 | «Possono rettificare» (GIA3) vale per la giacenza iniziale e lo storno della sansa e per lo storno delle acque di vegetazione, ma **non** per la giacenza iniziale e le perdite delle acque di vegetazione: quelle le registra chiunque lavori in ufficio. | Con «Solo gli amministratori» ci si aspetta che anche le rettifiche delle acque siano riservate. |
 | N17 | La pagina «Regole amministrative» la vedono solo il Titolare e l'Amministrazione. L'ufficio non può consultare le regole che applica ogni giorno (per esempio il ritiro con saldo aperto o le regole del banco), anche se il programma gliele lascerebbe leggere. | Chi lavora al banco o alla consegna non sa quale regola lo sta fermando. |

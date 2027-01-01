@@ -7,7 +7,7 @@ revisori: [Titolare]
 stato: da revisionare
 versione: 6
 aggiornato: 2026-12-31
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-CTR-02 · Statistiche della campagna

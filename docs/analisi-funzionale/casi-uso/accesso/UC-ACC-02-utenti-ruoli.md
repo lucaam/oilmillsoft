@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione]
 revisori: [Titolare]
 stato: da revisionare
-versione: 6
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 7
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # UC-ACC-02 · Gestire utenti e ruoli
@@ -95,7 +95,7 @@ Le pagine come compaiono nel menu. «Sì» vuol dire che il ruolo apre la pagina
 | R34 | Creazione, cambio di ruolo, attivazione o disattivazione, eliminazione e cambio di password restano nel «Registro attività», con chi li ha fatti. | Registro |
 | R35 | Un account che compare come autore di operazioni da conservare (pesate, clienti, olio, incassi, documenti, registrazioni SIAN e tutto ciò che non è un movimento della coda, una prenotazione, un link pubblico o un invio di avvisi), o che ha confermato registrazioni SIAN, non si elimina: «L'utente ha operazioni da conservare: si disattiva, non si elimina.». Se è attivo, il sistema propone subito di disattivarlo (V5). | Blocco |
 | R36 | «Tablet» e «Mulettista» vedono dei clienti solo numero, nome, comune e provincia, anche nelle pesate e nelle partite, e li cercano solo per numero, nome o comune (vedi [UC-CLI-04](../clienti/UC-CLI-04-consensi-privacy.md) R12, R13). | Permesso |
-| R37 | Mentre una creazione, un cambio di ruolo, una disattivazione o una riattivazione è in corso, «Annulla» non offre più l'operazione di prima: l'annullamento della nuova (per esempio «Riporta Mario al ruolo Ufficio») compare con la risposta. Se la nuova non riesce, torna quello di prima. | Automatico |
+| R37 | Mentre una creazione, un cambio di ruolo, una disattivazione o una riattivazione è in corso, «Annulla ultima azione» non offre più l'operazione di prima: l'annullamento della nuova (per esempio «Riporta Mario al ruolo Ufficio») compare con la risposta. Se la nuova non riesce, torna quello di prima. | Automatico |
 
 ## Che cosa resta registrato
 - Nel «Registro attività»: «Utente creato» (con il ruolo), «Ruolo cambiato» (da quale a quale ruolo), «Utente attivato o disattivato», «Password reimpostata», «Utente eliminato». Ogni riga dice chi l'ha fatta.

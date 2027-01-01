@@ -5,9 +5,9 @@ area: Clienti
 attori: [Ufficio, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 8
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 9
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # UC-CLI-04 · Consensi e dati personali del cliente
@@ -70,7 +70,7 @@ Il frantoio conserva dati personali dei clienti: nome, codice fiscale, partita I
 | R28 | «Cerca indirizzo» lo usano solo ufficio, amministratori e titolare, che scrivono gli indirizzi nella scheda del cliente. Per tablet, mulettista e visualizzatore il sistema rifiuta la ricerca, e nulla di quello che scrivono va al servizio esterno. | Permesso |
 | R29 | Se sul server si ferma il servizio interno che tiene il conto delle ricerche, «Cerca indirizzo» non manda nessuna ricerca al servizio esterno: sotto il campo compare, nella lingua della pagina, «Il servizio degli indirizzi non è disponibile ora: scrivi l'indirizzo a mano.», e alla modifica successiva dell'indirizzo la ricerca riprova. Così il limite di una ricerca al secondo (R22) vale sempre. | Blocco · cambiata il 30/12/2026 |
 | R30 | Subito dopo «Salva consenso» o un cambio dell'opposizione si può annullare: «Ripristina il consenso del cliente 123» o «Ripristina l'opposizione ai riepiloghi del cliente 123» rimettono i valori di prima. | Permesso |
-| R31 | Mentre il consenso o l'opposizione si stanno salvando, «Annulla» non offre più l'operazione di prima: l'annullamento del nuovo salvataggio compare con la risposta. Se il salvataggio non riesce, torna quello di prima. | Automatico |
+| R31 | Mentre il consenso o l'opposizione si stanno salvando, «Annulla ultima azione» non offre più l'operazione di prima: l'annullamento del nuovo salvataggio compare con la risposta. Se il salvataggio non riesce, torna quello di prima. | Automatico |
 
 ## Che cosa resta registrato
 - Nella scheda: lo stato del consenso per canale, la lingua, la data dell'ultima modifica; l'opposizione con la sua data («Ultima modifica …»).

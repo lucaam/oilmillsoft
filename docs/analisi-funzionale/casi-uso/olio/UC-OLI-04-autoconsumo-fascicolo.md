@@ -7,7 +7,7 @@ revisori: [Amministrazione, Titolare]
 stato: da revisionare
 versione: 5
 aggiornato: 2026-12-30
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-OLI-04 · Controllare l'autoconsumo e il fascicolo

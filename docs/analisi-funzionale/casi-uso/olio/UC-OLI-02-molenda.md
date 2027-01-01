@@ -7,7 +7,7 @@ revisori: [Titolare, Amministrazione]
 stato: da revisionare
 versione: 4
 aggiornato: 2026-12-30
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-OLI-02 · Pagare la molitura in olio (molenda)

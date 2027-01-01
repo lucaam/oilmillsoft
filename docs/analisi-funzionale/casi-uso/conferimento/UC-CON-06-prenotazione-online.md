@@ -5,15 +5,15 @@ area: Conferimento e pesate
 attori: [Cliente, Ufficio, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 9
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 10
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # UC-CON-06 · Prenotare la molitura dalla pagina pubblica
 
 ## In breve
-Se il titolare la accende, una pagina pubblica permette a chiunque di chiedere uno slot di molitura dal telefono, senza registrarsi. Chi prenota legge l'informativa sulla privacy, lascia nome e un recapito, e conferma con un codice ricevuto per SMS o email, oppure aspetta la conferma dell'ufficio. Con il link ricevuto vede e annulla la prenotazione. Dopo un periodo fissato i dati di contatto si cancellano.
+Se il titolare la accende, una pagina pubblica permette a chiunque di chiedere una fascia oraria per la molitura dal telefono, senza registrarsi. Chi prenota legge l'informativa sulla privacy, lascia nome e un recapito, e conferma con un codice ricevuto per SMS o email, oppure aspetta la conferma dell'ufficio. Con il link ricevuto vede e annulla la prenotazione. Dopo un periodo fissato i dati di contatto si cancellano.
 
 Calendari, capienza, arrivo e collegamento alla partita sono in [UC-CON-05](UC-CON-05-prenotare-molitura.md).
 
@@ -29,9 +29,9 @@ Calendari, capienza, arrivo e collegamento alla partita sono in [UC-CON-05](UC-C
 - «Prenotazione online» è «Accesa».
 
 ## Come si svolge
-1. La persona apre la pagina di prenotazione, sceglie la linea e il giorno e vede gli slot «Disponibile», «Pochi posti» o «Completo».
-2. Sceglie uno slot, indica i kg stimati, BIO o DOP/IGP, la destinazione dell'olio («Autoconsumo», «Vendita»), il nome e un telefono o un'email, la lingua dei messaggi.
-3. Legge l'informativa e spunta «Ho letto l'informativa sulla privacy (versione N)», poi preme «Prenota».
+1. La persona apre la pagina di prenotazione, sceglie la linea e il giorno e vede le fasce orarie del giorno, ognuna «Disponibile», «Pochi posti» o «Completo».
+2. Sceglie una fascia oraria, indica i kg stimati, BIO o DOP/IGP, la destinazione dell'olio («Autoconsumo», «Vendita»), il nome e, in «Telefono o email», un telefono o un'email. I messaggi partono nella lingua della pagina.
+3. Legge l'informativa e spunta «Ho letto l'informativa sulla privacy (versione N)», poi preme «Prenota la molitura». Se manca qualcosa la richiesta non parte e la pagina dice sotto ogni campo che cosa manca (R35).
 4. Riceve il codice della prenotazione (per esempio «PR-7K3Q», da dare all'arrivo) e il link per gestirla.
 5. Con «Codice al contatto» riceve un codice di 6 cifre e lo scrive nella pagina entro 10 minuti; altrimenti la conferma arriva dal frantoio.
 6. Dal link vede lo stato, può annullare fino a poche ore prima e, dopo l'arrivo, segue la sua partita.
@@ -43,6 +43,8 @@ Calendari, capienza, arrivo e collegamento alla partita sono in [UC-CON-05](UC-C
 | V2 | Il contatto ha già delle assenze in questa campagna | Conferma l'ufficio (R19, R22). |
 | V3 | Prenotazione online spenta dopo che la persona ha prenotato | Il link funziona ancora per vedere e annullare, non per confermare con il codice. |
 | V4 | Codice scaduto o perso | «Invia un nuovo codice». |
+| V5 | Le fasce orarie del giorno non si leggono | «Impossibile leggere le fasce orarie del giorno.» con «Riprova» (R37). |
+| V6 | Tutte le fasce orarie del giorno sono complete | Si sceglie un altro giorno (R36). |
 
 ## Regole
 | ID | Regola | Tipo |
@@ -52,38 +54,46 @@ Calendari, capienza, arrivo e collegamento alla partita sono in [UC-CON-05](UC-C
 | R3 | L'informativa si pubblica per versioni (titolo, testo italiano obbligatorio, inglese facoltativo); una versione pubblicata non si modifica, se ne pubblica una nuova. Nessun testo è già scritto. | Blocco |
 | R4 | Pubblicano l'informativa l'ufficio e gli amministratori. | Permesso |
 | R5 | Chi prenota spunta di aver letto la versione in vigore; se nel frattempo ne esce una nuova la richiesta è rifiutata: «Conferma di aver letto l'informativa sulla privacy (la versione in vigore).» La prenotazione conserva la versione letta. | Blocco |
-| R6 | La pagina mostra per slot solo «Disponibile», «Pochi posti» (resta meno di un quarto della capienza) o «Completo»: mai kg o numero delle prenotazioni altrui. | Calcolo |
-| R7 | Si prenota con almeno 12 ore di preavviso e fino a 14 giorni avanti; gli slot chiusi o troppo vicini non compaiono. | Blocco · configurabile |
-| R8 | Servono il nome e un telefono o un'email: «Servono il nome e un telefono o un'email.» Codice fiscale e partita IVA non si chiedono: li raccoglie l'ufficio all'arrivo. | Blocco |
+| R6 | La pagina mostra per fascia oraria solo «Disponibile», «Pochi posti» (resta meno di un quarto della capienza) o «Completo»: mai kg o numero delle prenotazioni altrui. | Calcolo |
+| R7 | Si prenota con almeno 12 ore di preavviso e fino a 14 giorni avanti; le fasce orarie chiuse o troppo vicine non compaiono. | Blocco · configurabile |
+| R8 | Servono il nome e, in «Telefono o email», almeno uno dei due: senza, la richiesta non parte e la pagina dice sotto il campo «Indica il nome.» o «Indica un telefono o un'email.» (R35). Codice fiscale e partita IVA non si chiedono: li raccoglie l'ufficio all'arrivo. | Blocco · cambiata il 01/01/2027 |
 | R9 | Un telefono senza prefisso è considerato italiano (+39); deve avere da 8 a 15 cifre. | Calcolo |
 | R10 | Al massimo 3 prenotazioni attive con lo stesso recapito e 10 richieste all'ora dallo stesso indirizzo di rete (lo stesso telefono, o tutti i telefoni della stessa rete Wi-Fi); oltre: «Troppe richieste: riprova tra N minuti.», senza dire quale limite. | Blocco · cambiata il 29/12/2026 |
 | R11 | La risposta alla richiesta è uguale per un recapito già noto e per uno nuovo. | Automatico |
 | R12 | Sotto il modulo la pagina dice «Riceverai un codice per confermare la prenotazione.» se un canale SMS o email è attivo, altrimenti «La prenotazione sarà confermata dal frantoio.» | Avviso |
 | R13 | «Conferma» su «Codice al contatto» (all'inizio): parte un codice di 6 cifre per SMS, se c'è il telefono e l'SMS è attivo, altrimenti per email. | Automatico · configurabile · decisa dall'integratore il 30/12/2026 |
 | R14 | Il codice vale 10 minuti e ammette 5 tentativi; poi «Troppi tentativi: chiedi un nuovo codice o contatta il frantoio.» e l'ufficio è avvisato. | Blocco |
-| R15 | «Invia un nuovo codice» annulla il precedente; al massimo 3 codici per prenotazione: «Hai già chiesto troppi codici: contatta il frantoio.» | Blocco |
+| R15 | «Invia un nuovo codice» annulla il precedente; al massimo 3 codici per prenotazione: oltre, la pagina dice «Troppe richieste: riprova più tardi.», anche se riprovando il limite non passa. | Blocco · cambiata il 01/01/2027 |
 | R16 | Oltre 300 codici al giorno in tutto, o 6 per lo stesso recapito, non parte nessun codice: conferma l'ufficio. | Automatico · decisa dall'integratore il 30/12/2026 |
-| R17 | Una richiesta in attesa non occupa lo slot: se intanto lo slot si riempie, il codice giusto non basta e la conferma passa all'ufficio («Lo slot non ha più posto per questa quantità.»). | Blocco |
+| R17 | Una richiesta in attesa non occupa la fascia oraria: se intanto la fascia oraria si riempie, il codice giusto non basta e la conferma passa all'ufficio («La fascia oraria non ha più posto per questa quantità.»). | Blocco |
 | R18 | Con il codice giusto la prenotazione è «Confermata». | Automatico |
 | R19 | Se il recapito ha già 2 assenze nella campagna, anche col codice giusto la conferma passa all'ufficio e la pagina dice «La richiesta è arrivata al frantoio: riceverai la conferma.» | Automatico · configurabile |
 | R20 | Con «Ufficio» ogni richiesta aspetta la conferma del frantoio. | Automatico · configurabile |
 | R21 | Con «Automatica» la richiesta è confermata subito. | Automatico · configurabile |
-| R22 | In «Automatica», un recapito con 2 o più assenze vede «Confermata» come gli altri, ma la prenotazione resta trattenuta per l'ufficio, che la conferma o la annulla; i suoi kg occupano lo slot. | Automatico · decisa dall'integratore il 30/12/2026 |
-| R23 | Dal link si vedono stato, slot, linea, kg, nome e recapito mascherati («M*** R***», «+39 *** *** 12») e, dopo l'arrivo, numero e stato della partita. | Automatico |
-| R24 | Dal link si annulla fino a 6 ore prima dello slot; dopo: «Troppo tardi per annullare dal link: contatta il frantoio.» Dopo l'arrivo o un'assenza non si annulla più. | Blocco · configurabile |
+| R22 | In «Automatica», un recapito con 2 o più assenze vede «Confermata» come gli altri, ma la prenotazione resta trattenuta per l'ufficio, che la conferma o la annulla; i suoi kg occupano la fascia oraria. | Automatico · decisa dall'integratore il 30/12/2026 |
+| R23 | Dal link si vedono stato, fascia oraria, linea, kg, nome e recapito mascherati («M*** R***», «+39 *** *** 12») e, dopo l'arrivo, numero e stato della partita. | Automatico |
+| R24 | Dal link si annulla fino a 6 ore prima della fascia oraria; dopo: «Troppo tardi per annullare dal link: contatta il frantoio.» Dopo l'arrivo o un'assenza non si annulla più. | Blocco · configurabile |
 | R25 | Il link funziona anche con la prenotazione online spenta: si vede e si annulla, non si conferma con il codice. | Automatico |
 | R26 | Messaggi al recapito: codice, conferma, promemoria del giorno prima (alle 17:00) e annullamento, quest'ultimo solo se la prenotazione era confermata. Una prenotazione trattenuta (R22) riceve gli stessi messaggi di una confermata. | Automatico · cambiata il 29/12/2026 |
 | R27 | Sono messaggi di servizio: non si chiede il consenso; partono nella lingua scelta. | Automatico |
-| R28 | 90 giorni dopo lo slot, le prenotazioni mai diventate partita perdono nome, recapito e link; restano stato e kg per le statistiche (controllo ogni notte). | Automatico · configurabile |
+| R28 | 90 giorni dopo la fascia oraria, le prenotazioni mai diventate partita perdono nome, recapito e link; restano stato e kg per le statistiche (controllo ogni notte). | Automatico · configurabile |
 | R29 | Con la cancellazione del recapito si perdono anche le sue assenze: un'assenza più vecchia di 90 giorni non conta più, anche nella stessa campagna. | Calcolo |
 | R30 | Nel registro e nelle notifiche dell'ufficio non compaiono mai nome o recapito di chi prenota: solo codice, stato e kg. | Registro |
 | R31 | Per una prenotazione trattenuta il messaggio di conferma parte subito, con la risposta alla richiesta; quando poi l'ufficio la conferma non parte un secondo messaggio. | Automatico · cambiata il 29/12/2026 |
-| R32 | Una prenotazione trattenuta senza arrivo diventa «Assente» come una confermata, 2 ore dopo la fine dello slot, e conta come assenza del recapito. | Automatico · cambiata il 29/12/2026 |
+| R32 | Una prenotazione trattenuta senza arrivo diventa «Assente» come una confermata, 2 ore dopo la fine della fascia oraria, e conta come assenza del recapito. | Automatico · cambiata il 29/12/2026 |
 | R33 | Una prenotazione trattenuta offre all'ufficio «Conferma», «Registra arrivo» e «Annulla prenotazione»; il tablet della molitura vede «Registra arrivo». Se la persona arriva prima che l'ufficio l'abbia confermata, l'arrivo si registra come per una confermata. | Permesso · decisa dall'integratore il 30/12/2026 |
 | R34 | Se la linea ha «Kg minimi» o «Kg massimi», sotto i kg stimati la pagina li dice con una frase per caso: «Da 100 a 5000 kg.» con tutti e due, «Fino a 5000 kg.» con il solo massimo, «Almeno 100 kg.» con il solo minimo; senza limiti non dice niente. Fuori dai limiti la richiesta è rifiutata, come in [UC-CON-05](UC-CON-05-prenotare-molitura.md) R8. | Automatico · cambiata il 30/12/2026 |
+| R35 | «Prenota la molitura» si può sempre premere. Se manca qualcosa la richiesta non parte, sotto ogni campo incompleto la pagina dice che cosa manca e il cursore va sul primo: «Scegli il giorno.», «Scegli una fascia oraria.», «Indica i kg di olive.» (con i kg scritti male «Indica i kg (al massimo 3 decimali).»), «Indica il nome.», «Indica un telefono o un'email.», «Conferma di aver letto l'informativa.». I testi compaiono dopo la prima pressione, tranne quello dei kg scritti male, che compare già mentre si scrive, e spariscono man mano che i campi si completano. | Blocco · cambiata il 01/01/2027 |
+| R36 | Un giorno senza fasce orarie libere non si prenota, sia che non ne abbia («Nessuna fascia oraria prenotabile in questo giorno.») sia che siano tutte «Completo»: alla richiesta la pagina dice sotto «Giorno» «Scegli un giorno con fasce orarie libere.» | Blocco · cambiata il 01/01/2027 |
+| R37 | Se le fasce orarie del giorno non si leggono, la pagina lo dice, per esempio «Impossibile leggere le fasce orarie del giorno.», con «Riprova», e non dice che il giorno non ne ha. Alla richiesta il cursore va su «Riprova». | Avviso · cambiata il 01/01/2027 |
+| R38 | Finché le fasce orarie del giorno si caricano la richiesta non parte: se si preme «Prenota la molitura» la pagina dice «Le fasce orarie del giorno si stanno caricando.»; quando arrivano chiede di sceglierne una («Scegli una fascia oraria.») o, se sono tutte complete, un altro giorno (R36). | Blocco · cambiata il 01/01/2027 |
+| R39 | Quando il sistema rifiuta la richiesta per un campo, il motivo compare sotto quel campo e il cursore ci va: per esempio «La fascia oraria non ha più posto per questa quantità.» sotto «Fascia oraria», «Quantità di olive fuori dai limiti della linea.» sotto i kg, «Telefono o email non validi.» sotto il telefono o l'email sbagliati. Il motivo resta finché quel campo non cambia. Gli altri rifiuti compaiono in un avviso del modulo, per esempio il limite delle richieste di R10. | Avviso · cambiata il 01/01/2027 |
+| R40 | Se la pagina di prenotazione non si carica, lo dice, per esempio «Impossibile caricare la pagina di prenotazione.», con «Riprova». Con la prenotazione online spenta dice solo il messaggio di R1, senza «Riprova». | Avviso · cambiata il 01/01/2027 |
+| R41 | Se la pagina del link non si carica, lo dice con «Riprova» e riprova da sola ogni minuto; appena la lettura riesce torna la prenotazione. | Avviso · cambiata il 01/01/2027 |
+| R42 | Un link incompleto («Link incompleto: aprilo dal messaggio o dalla pagina di prenotazione.») o di una prenotazione che non c'è più («Prenotazione non trovata.», anche dopo la cancellazione dei dati di R28) non offre «Riprova» e la pagina non riprova da sola. | Blocco · cambiata il 01/01/2027 |
 
 ## Esempio
-Oggi è lunedì 9/11 alle 18:00; preavviso 12 ore, finestra 14 giorni; il calendario apre alle 8:00. Gli slot prima delle 6:00 di martedì sono troppo vicini: il primo prenotabile è martedì 10/11 alle 8:00. L'ultimo giorno prenotabile è lunedì 23/11.
+Oggi è lunedì 9/11 alle 18:00; preavviso 12 ore, finestra 14 giorni; il calendario apre alle 8:00. Le fasce orarie prima delle 6:00 di martedì sono troppo vicine: il primo prenotabile è martedì 10/11 alle 8:00. L'ultimo giorno prenotabile è lunedì 23/11.
 La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 9:00 di martedì (6 ore prima). Riceve il codice alle 18:02 e deve scriverlo entro le 18:12.
 
 ## Che cosa resta registrato
@@ -100,7 +110,7 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 | «Preavviso minimo (ore)» (Regole amministrative › Prenotazioni) | 12 (da 0 a 720) | R7 |
 | «Annullamento dal link fino a (ore prima)» (Regole amministrative › Prenotazioni) | 6 (da 0 a 720) | R24 |
 | «Assenze dopo cui conferma l'ufficio» (Regole amministrative › Prenotazioni) | 2 (da 1 a 50) | R19, R22 |
-| «Conservazione (giorni dopo lo slot)» (Regole amministrative › Prenotazioni) | 90 (da 1 a 3650) | R28, R29 |
+| «Conservazione (giorni dopo la fascia oraria)» (Regole amministrative › Prenotazioni) | 90 (da 1 a 3650) | R28, R29 |
 
 ## Casi d'uso collegati
 - [UC-CON-05 · Prenotare la molitura](UC-CON-05-prenotare-molitura.md): calendari, capienza, arrivo.
@@ -130,6 +140,9 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 - Politica: sezione `booking` di `AdminPolicy` (default in `models.py`), vincolo `admin_policy_booking_limits`.
 - Conservazione del registro (ce8cc93b): gli eventi `booking.*` sono tra i `TECHNICAL_EVENT_TYPES` di `oilmill/audit_retention.py` (`audit_history_days`, default 400); `booking_calendar.*`, `booking_closure.*` e `privacy_notice.published` sono regolatori, mai cancellati.
 - UI: `apps/web-ui/src/features/booking/PublicBookingPage.jsx` (limiti di kg della linea: da 2a4e97d4 senza i decimali dell'API «100.000»; da a110b7fa `kgLimits` con `formatNumber(…, { maximumFractionDigits: 3 })` sceglie `booking.public.kg_limits_range`, `kg_limits_max` o `kg_limits_min`, e niente senza limiti, al posto di `kg_limits` con «—» per il limite mancante; test in `features/booking/__tests__/booking.test.jsx`, E2E `tests/e2e/bookings.spec.js` PR-3 con il solo massimo, ddfc34d8; rifiuto `services/booking.check_kg`, 400 `kg_out_of_range`), `PublicBookingManagePage.jsx`, `PrivacyNoticesTab.jsx`, `BookingPolicyPanel.jsx`.
+- Modulo pubblico (59ddd094 #130, R35-R40): in `PublicBookingPage.jsx` il pulsante `public-booking-submit` («Prenota la molitura», `booking.public.submit`, prima «Prenota») non è più spento da `ready`: `submit` cerca il primo campo di `FIELDS` con un testo in `missing` (`booking.public.required_day`, `required_other_day`, `required_slot`, `required_kg` o `booking.new.kg_invalid`, `required_name`, `required_contact`, `required_privacy`), imposta `tried` e dà il focus con `focusFirst`; i testi sotto i campi seguono `shown`. Il contatto è un gruppo (`Input.Wrapper` «Telefono o email», `booking.public.contact`, `public-booking-contact-error`). `noFreeSlot` tratta un giorno con tutte le fasce `full` come un giorno senza fasce. La lettura delle fasce fallita è `slotsError` (`booking.public.slots_failed`, `ErrorAlert` con `onRetry`, `public-booking-slots-error`), prima un elenco vuoto, cioè «Nessuno slot prenotabile in questo giorno.»; in caricamento `booking.public.slots_loading` dopo un invio. I rifiuti del server vanno sotto il campo con `refusedFields` (`SERVER_FIELDS` da `fields`/`errors`, `CODE_FIELDS` per `kg_out_of_range`, `privacy_notice_required`, `invalid_slot`, `slot_full`, `slot_closed`, `slot_in_past`, `outside_booking_window`, `booking_cutoff`), in `refused` finché il campo non cambia (`edit`); gli altri in `public-booking-submit-error`. La lettura della pagina fallita ha `onRetry` (`loadAttempt`), tranne `booking_disabled`.
+- Pagina del link (59ddd094, R41-R42): `PublicBookingManagePage.jsx` mette `final` senza token (`booking.manage.missing_token`) o con un 404 (`BookingTokenRequired`, anche dopo `purge_retention`, che azzera `token_hash`): niente `onRetry` e niente ricarica ogni `REFRESH_MS` (60 s); altrimenti `ErrorAlert` con `onRetry={load}`, e una lettura riuscita azzera l'errore (prima restava). Test `features/booking/__tests__/booking.test.jsx` (`keeps «Prenota la molitura» active…`, `says a failed read of the time slots with its retry…`, `takes a day with every slot full…`, `puts the server's refusal of a field under it…`, `a booking's own page offers a retry…`, `…stops its reloads at a booking that does not exist…`).
+- Testi: da 59ddd094 «slot» è «fascia oraria» in `locales/it/booking.json` (vedi [UC-CON-05](UC-CON-05-prenotare-molitura.md), riferimenti tecnici); i codici restano `slot`.
 - Test: `apps/backend/oilmill/tests/test_booking.py` (`test_a_held_booking_gets_the_confirmation_and_the_reminder_of_any_other_contact_once`, `test_a_held_booking_nobody_arrives_for_becomes_absent`), `test_booking.py`; E2E `tests/e2e/bookings.spec.js`.
 - Specifica: `docs/specs/parere-ondata-h.md` §3; decisione 25 in `docs/piano-ripresa.md` §4. Domande per il consulente privacy (base giuridica dei messaggi, testo dell'informativa, 90 giorni, conteggio delle assenze via HMAC) in `parere-ondata-h.md` §3.6 e `piano-ripresa.md` §7.
 
@@ -143,3 +156,5 @@ La persona prenota martedì 10/11 alle 15:00: può annullare dal link fino alle 
 | X5 | R29 | `purge_retention` svuota anche gli HMAC delle prenotazioni `no_show`: `_history` non le conta più, anche se la campagna non è finita. La specifica §3.2 punto 9 non lo dice. | Conservare gli HMAC delle assenze fino a fine campagna, o accettarlo; D7 e consulente privacy. |
 | X6 | R4 | `PrivacyNoticeListView` usa `booking.manage` (STAFF): l'ufficio pubblica nuove versioni dell'informativa, che la specifica attribuisce al titolare con il consulente. | Spostare la pubblicazione su ADMINS (`booking.policy`); D6. |
 | X7 | R34 | Con un solo limite di kg sulla linea la frase sotto i kg stimati dice «Da — a 5000 kg.» o «Da 100 kg a —.» (`booking.public.kg_limits` con `kgLimit` che dà «—», `features/booking/PublicBookingPage.jsx:22` e `:190`): si legge male. **Risolta in a110b7fa il 30/12/2026**, come dice la Proposta: «Fino a 5000 kg.», «Almeno 100 kg.» e, con i due limiti, «Da 100 a 5000 kg.» (con «kg» una volta sola); senza limiti nessuna frase (R34). | Una frase per caso: «Fino a 5000 kg.», «Almeno 100 kg.», «Da 100 kg a 5000 kg.». |
+| X8 | R41, R42 | Trovata nell'aggiornamento del 01/01/2027. Il testo di ripiego della pagina del link, `booking.manage.load_failed`, è «Prenotazione non trovata.», lo stesso di una prenotazione che non c'è (404 `not_found`). Una lettura fallita per la rete dice quindi «Prenotazione non trovata. (server non raggiungibile)» (`bookingApi.errorText` → `describeError`), con «Riprova»: la persona può credere che la prenotazione non esista più. | Un ripiego che dica la lettura fallita, per esempio «Impossibile leggere la prenotazione.», e «Prenotazione non trovata.» solo per il 404. |
+| X9 | R15 | Trovata nell'aggiornamento del 01/01/2027. Il quarto codice di una prenotazione è rifiutato con 429 `throttled` e il testo «Hai già chiesto troppi codici: contatta il frantoio.» (`services/booking.py:1173`), ma la pagina sceglie il testo dal codice e mostra `booking.errors.throttled`, «Troppe richieste: riprova più tardi.»: chi prenota riprova, e il limite per prenotazione non passa. | Dare al limite dei codici un codice suo (per esempio `code_limit_reached`, 429) con il testo del server, o mostrare il testo del server per `throttled`. |

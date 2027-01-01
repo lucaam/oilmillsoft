@@ -7,7 +7,7 @@ revisori: [Ufficio, Pesatore]
 stato: da revisionare
 versione: 10
 aggiornato: 2027-01-01
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-CON-03 · Indicare la provenienza delle olive

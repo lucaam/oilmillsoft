@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Molitura, Titolare]
 revisori: [Titolare, Molitura]
 stato: da revisionare
-versione: 8
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 9
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # UC-PRP-02 · Molire le olive del frantoio
@@ -29,7 +29,7 @@ Una partita del frantoio non ha addebiti di molitura, consegna, molenda, crediti
 ## Come si svolge
 1. L'ufficio apre «Acquisti» › «Partite conto proprio». In basso c'è l'elenco «Assunzioni non in partita».
 2. Seleziona le assunzioni da molire insieme e preme «Crea partita conto proprio». Oppure sceglie una «Partita in coda» del frantoio e preme «Aggiungi alla partita».
-3. La partita entra subito in coda, senza cliente («Partita n. 14 creata (…)»). Subito dopo la creazione si annulla con «Annulla l'inserimento della partita n. 14», più tardi dal «Registro attività» ([UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md)). Mentre la creazione è in corso, «Annulla» dell'operazione precedente non c'è; se il sistema rifiuta la partita, torna.
+3. La partita entra subito in coda, senza cliente («Partita n. 14 creata (…)»). Subito dopo la creazione si annulla con «Annulla l'inserimento della partita n. 14», più tardi dal «Registro attività» ([UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md)). Mentre la creazione è in corso, «Annulla ultima azione» dell'operazione precedente non c'è; se il sistema rifiuta la partita, torna.
 4. La molitura procede come per le altre partite ([UC-MOL-02](../molitura/UC-MOL-02-gestire-coda.md), [UC-MOL-04](../molitura/UC-MOL-04-registrare-molitura.md)).
 5. Al completamento l'operatore sceglie la «Botte del frantoio» e scrive l'olio prodotto.
 6. Il sistema carica l'olio nella botte come olio del frantoio e prepara la bozza B3.

@@ -5,9 +5,9 @@ area: Clienti
 attori: [Ufficio, Mulettista]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 11
+versione: 12
 aggiornato: 2027-01-01
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-CLI-01 · Registrare un cliente
@@ -93,7 +93,7 @@ Il cliente si registra in due modi: dalla pagina «Clienti» con la scheda compl
 | R31 | Creazione, modifica ed eliminazione restano nel «Registro attività» con chi le ha fatte; della modifica restano i nomi dei campi cambiati, mai i valori. | Registro |
 | R32 | Senza rete l'interruttore «Socio» è spento, con «Si cambia con la rete: con la cooperativa attiva lo decide il libro soci.», anche con la cooperativa spenta: il sistema sa se la cooperativa è attiva solo con la rete. | Blocco |
 | R33 | «Operatore dell'olio» («Può comprare olio sfuso anche senza codice SIAN.») lo vedono e lo cambiano solo ufficio, amministratori e titolare, accanto a «Commerciante di olive»: a un acquirente segnato così, la vendita di olio sfuso non chiede la conferma per il codice SIAN mancante (vedi [UC-PRP-04](../conto-proprio/UC-PRP-04-vendere-olio-sfuso.md) R29). | Permesso |
-| R34 | Mentre un cliente nuovo o una modifica si stanno salvando, «Annulla» non offre più l'operazione di prima: l'annullamento del nuovo salvataggio («Elimina il cliente …» o «Ripristina il cliente …») compare con la risposta. Se il salvataggio non riesce, o resta in attesa senza rete, torna quello di prima. | Automatico |
+| R34 | Mentre un cliente nuovo o una modifica si stanno salvando, «Annulla ultima azione» non offre più l'operazione di prima: l'annullamento del nuovo salvataggio («Elimina il cliente …» o «Ripristina il cliente …») compare con la risposta. Se il salvataggio non riesce, o resta in attesa senza rete, torna quello di prima. | Automatico |
 
 ## Esempio
 Numerazione automatica (R6). In anagrafica ci sono i clienti da 1 a 250, più uno a cui l'ufficio ha dato a mano il numero «C-2026-7».

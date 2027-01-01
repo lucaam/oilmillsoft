@@ -5,9 +5,9 @@ area: Confezionamento, etichette e vendita
 attori: [Banco, Ufficio, Amministrazione]
 revisori: [Banco, Amministrazione, Titolare]
 stato: da revisionare
-versione: 9
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 10
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # UC-PRO-05 · Vendere al banco
@@ -31,7 +31,7 @@ La vendita ha due tempi: la **bozza** prenota le confezioni, il **documento comm
 1. In «Banco» › «Vendita» si cercano gli articoli tra i «Prodotti in vendita» e si aggiungono con «Aggiungi», indicando i «Pezzi».
 2. Il sistema mostra il «Totale da incassare (IVA inclusa)». Si sceglie il pagamento: «Tutto in contanti», «Tutto con il POS» oppure «Contanti», «Elettronico (POS)» e «Non riscosso».
 3. Se il cliente vuole la fattura, o è un socio, lo si sceglie in «Cliente»: i prodotti mostrano i suoi prezzi e il pagamento torna «Tutto in contanti». Per la fattura si spunta «Il cliente chiede la fattura».
-4. Con «Prenota la giacenza» nasce la bozza: le confezioni restano prenotate per 2 ore.
+4. Con «Crea la bozza di vendita» nasce la bozza: le confezioni restano prenotate per 2 ore.
 5. Si emette lo scontrino sul registratore e se ne copiano «Matricola RT», «Numero del documento» (per esempio 0042-0017) e «Importo stampato».
 6. Con «Conferma con il documento» la vendita è «Confermata»: le confezioni escono dal magazzino.
 7. A fine giornata, in «Chiusura», si copiano i totali della chiusura giornaliera (Z) con «Registra la chiusura» e si guarda il «Confronto con i documenti».
@@ -147,6 +147,7 @@ Due bottiglie da 0,75 L del lotto L26-0004 a 12,00 € l'una: totale 24,00 €, 
 - SIAN: `sian_hooks.on_retail_sale` (`retail:<run id>:<periodo>`), C8 con `on_finished_goods_movement`; `services/sian/sources.py` `retail_spec`.
 - Test: `apps/backend/oilmill/tests/test_retail.py`, `test_rt_documents.py`, `test_finished_goods.py`; E2E `tests/e2e/retail.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §5 (WH-R); la revisione di dominio dell'ondata H ha rovesciato §5.2 punto 9 (sfuso al consumatore: da conferma a blocco, scelta provvisoria 23); scelte provvisorie 12, 22, 23, 27 in `docs/piano-ripresa.md` §4. Domande esterne: Q-H-ICQRF-7 (rimessa in vendita dei resi), S0 a cavallo del 30/6, C8 con il documento commerciale; commercialista: fattura chiesta dopo il documento commerciale (doppio conteggio).
+- Da c26e6ba8 (#128) il pulsante della vendita è «Crea la bozza di vendita» (`retail.sale.book`, con `confirm_warnings` e `acknowledge` allineati), la chiusura Z non ha più un numero d'esempio (`retail.close.z_number_help`, «4 cifre, come stampato.») e offre «Riprova».
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

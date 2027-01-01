@@ -7,7 +7,7 @@ revisori: [Titolare, Molitura]
 stato: da revisionare
 versione: 12
 aggiornato: 2026-12-31
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-QUA-02 · Dichiarare l'olio «estratto a freddo»

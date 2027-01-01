@@ -5,9 +5,9 @@ area: Conferimento e pesate
 attori: [Pesatore, Mulettista, Ufficio]
 revisori: [Pesatore, Mulettista, Ufficio, Titolare]
 stato: da revisionare
-versione: 8
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 9
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # UC-CON-01 · Registrare la pesata delle olive
@@ -92,6 +92,7 @@ La pesata può arrivare in tre modi: dalla **bilancia** collegata, dal **muletto
 | R28 | Dopo il ritorno al listino di un prezzo scritto a mano, l'annulla in alto propone «Rimetti alla pesata 57 il prezzo scritto a mano 0,18 €/kg». Svuotare e salvare un prezzo che veniva già dal listino non lascia nessun annullamento. | Automatico |
 | R29 | Dopo «Valida selezionate», le pesate che restano con un prezzo scritto a mano diverso dal listino compaiono in un solo avviso: «Le pesate 57, 58 restano con il prezzo scritto a mano, diverso dal listino del cliente.», seguito dalla frase di R24 su come tornare al listino. | Avviso |
 | R30 | Dal muletto, una pesata il cui lordo, o la tara quando è scritta, non si legge come numero non viene registrata: finisce nell'elenco a parte di V2 e il muletto passa alle righe successive. I cassoni si calcolano solo quando nella riga la tara manca del tutto (R2, R3). | Blocco |
+| R31 | Nella pesata manuale, se mancano dei campi, il modulo li segna tutti e porta al primo; il peso lordo ha al massimo 3 decimali («Il peso lordo ha troppi decimali: al massimo 3.»), e il campo non suggerisce più un lordo d'esempio. | Blocco · cambiata il 01/01/2027 |
 
 ## Esempio
 Valori iniziali: «Tara per cassone» 5,5 kg, «Peso massimo per un cassone» 150 kg.
@@ -156,6 +157,7 @@ Valori iniziali: «Tara per cassone» 5,5 kg, «Peso massimo per un cassone» 15
 - Prezzo automatico (dd708f7): `Weighing.price_source` (`auto`|`manual`, `db_default` `auto`, migrazione 0143 nel rilascio; solo STAFF nel serializer). `services/ingest.py` usa `weighings.default_price(customer, giorno)`, anche con `customer=None` (prezzo non socio, provvisorio); `services/weighings._follow_the_list` lo riprezza in `assign_customer`, in `edit` quando cambia il cliente e in `validate`; un prezzo `manual` resta e, se diverso dal listino, `assign_customer` e da a0d4ae93 anche `validate` restituiscono `warnings: [{code: manual_price_kept, manual, list}]`, solo a STAFF (`views/weighings.py:154-155`, `:183-184`); le risposte ripetute con `Idempotency-Key` li conservano (`idempotency.WEIGHING_KEYS`). `edit` rende `manual` un prezzo scritto; da df2ec297 `null` lo riporta ad `auto` con il prezzo di `default_price` del giorno della pesata (`services/weighings.py:199-203`, non per il conto proprio), con i rifiuti di un cambio di prezzo (409 `charges_closed`). UI: `WeighingsPage.warnKeptPrices` (`weighingModel.keptPrices`, `weighings_lifecycle.manual_price_kept_title`/`manual_price_kept`) dopo `onAssigned` e `validate` (2fcbd80d); provenienza del prezzo `weighingModel.priceSourceOf` in `WeighingDetailFlyout.jsx` e `PriceEditor.jsx` (`weighings_lifecycle.price_source_auto`/`_manual`, 8c9e26c3). Ritorno al listino (81a04ade, 469d09a1): `PriceEditor.restoreList` manda `applied_price_per_kg: null` con `If-Match` e il motivo, offerto (`listed`) solo con `price_source` `manual`, campo non modificato e `account` diverso da `own` (`weighings_lifecycle.list_price`, `list_price_done`, `list_price_failed`); `save` con il campo svuotato (`clearing`) chiama lo stesso `restoreList`; l'annullamento `weighing_list_price` (`undo_list_price`, PATCH del prezzo di prima con `If-Match` sulla versione della risposta) solo se il prezzo era `manual`. `warnKeptPrices` aggiunge `manual_price_kept_fix` o `manual_price_kept_ask` secondo `canEditPrice` sulla pesata della risposta; `bulkValidate` riassume con `manual_price_kept_bulk` (469d09a1); le validazioni inviate dall'outbox non restituiscono gli avvisi. Da 0ca8c7d6 `ui/DecimalInput.jsx` mostra la virgola e manda il punto, anche per la tara calcolata della pesata a mano (`ManualWeighingFlyout.jsx`); da 593e4388 anche il segnaposto della tara scritta a mano (`kgPlaceholder` con `formatNumber`, prima «16.500»). Da 4debaa7c `get_current` crea la riga con `get_or_create(pk=1)`: due prime letture concorrenti non fanno due configurazioni; da 6001c2fd è il mixin `SingleRowConfiguration` di `models.py`, comune a `WeighingConfiguration`, `AppConfiguration` e `ScaleConfiguration`.
 - Tara (f2c4669): `WeighingSettingsView.patch` (`views/settings_dashboard.py:320`) scrive `settings.weighing_changed` con i campi cambiati, prima e dopo; da d9d398c8 c'è l'etichetta `audit.types.settings_weighing_changed` («Impostazioni delle pesate modificate») e il tipo è in `AUDIT_EVENT_TYPES` di `pages/AuditPage.jsx`, ma `describeAuditEvent` non ha un suo caso (vale il `default`, l'etichetta).
 - Specifiche: `docs/specs/fase-2-ux-offline.md` (WP5), decisione K54 in `docs/piano-ripresa.md` §4.
+- Da a91c8e4a (#131) `ManualWeighingFlyout` segna ogni campo mancante e dà il focus al primo (R31; `weighings.gross_hint`, `gross_decimals`); in modalità touch sotto i 1440 px «Tara» e «Fonte» partono nascoste nell'elenco.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
