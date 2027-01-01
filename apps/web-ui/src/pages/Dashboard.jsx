@@ -105,8 +105,9 @@ export default function Dashboard({ user }) {
     }
   }, [fetchStats])
 
-  // the numbers on hand are of the period and campaign chosen
-  const current = Boolean(stats) && stats.period === period && (campaignId === null || stats.campaign?.id === campaignId)
+  // the numbers on hand are of the period and campaign chosen (no campaign chosen: the current one)
+  const current = Boolean(stats) && stats.period === period
+    && (campaignId === null ? Boolean(stats.campaign?.is_current) : stats.campaign?.id === campaignId)
   // skeletons for the first load, a new period or campaign only: a refresh updates the numbers in place
   const showSkeleton = loading && !current
   // a failed read with no numbers of this choice: the error and its retry, never zeros that look like an empty mill

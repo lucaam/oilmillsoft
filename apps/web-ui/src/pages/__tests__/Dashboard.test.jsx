@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
 import { renderUi } from '../../test/renderUi'
@@ -227,6 +228,26 @@ describe('Dashboard', () => {
     fireEvent.change(selector, { target: { value: '2' } })
     const alert = await screen.findByTestId('dashboard-error')
     expect(alert).not.toHaveTextContent('non aggiornati')
+    expect(screen.queryAllByTestId(/^dashboard-metric-/)).toHaveLength(0)
+  })
+
+  it('takes a past campaign on hand for the current one no more, once no campaign is chosen', async () => {
+    const PAST = { id: 2, label: '2024/25', start_date: '2024-07-01', end_date: '2025-06-30', is_current: false }
+    responses = [{ ...summary(140, '0.000'), campaign: PAST, previous_campaign: null }]
+    // the address loses its ?campaign= (back, a link to /dashboard)
+    function Back() {
+      const navigate = useNavigate()
+      return <button type="button" onClick={() => navigate('/dashboard')}>back</button>
+    }
+    renderUi(<><Dashboard user={{ role: 'office', username: 'e2e.office' }} /><Back /></>, { route: '/dashboard?campaign=2' })
+    expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('140')
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+      return { ok: false, status: 500, json: async () => null }
+    })
+    fireEvent.click(screen.getByText('back'))
+    await waitFor(() => expect(String(summaryCalls().at(-1)[0])).toBe('/api/v1/dashboard/summary/?period=week'))
+    expect(await screen.findByTestId('dashboard-error')).not.toHaveTextContent('non aggiornati')
     expect(screen.queryAllByTestId(/^dashboard-metric-/)).toHaveLength(0)
   })
 
