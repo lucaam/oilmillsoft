@@ -49,7 +49,7 @@ WAVE_G_COLUMNS = {
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_wave_g_migrations_go_back_to_0087_and_forward_with_their_seeds():
+def test_the_quality_einvoicing_haccp_migrations_go_back_to_0087_and_forward_with_their_seeds():
     leaf = leaf_migration()
     try:
         apps = migrate(BEFORE_WAVE_G)
@@ -163,7 +163,7 @@ EINVOICING_BEFORE = "0095_g0_seed_haccp_registers"
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_wgf_migrations_go_back_and_forward_with_their_seed():
+def test_the_einvoicing_flow_migrations_go_back_and_forward_with_their_seed():
     leaf = leaf_migration()
     try:
         apps = migrate(EINVOICING_BEFORE)
@@ -270,7 +270,7 @@ def test_migration_0105_turns_the_voids_by_supersession_into_superseded_and_back
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_fix_round_migrations_go_back_and_forward():
+def test_the_deferred_series_and_nature_migrations_go_back_and_forward():
     leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
     seed_0108, seed_0109 = h.SEED_0108, h.SEED_0109
     try:

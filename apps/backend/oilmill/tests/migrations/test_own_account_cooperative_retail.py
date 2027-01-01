@@ -47,7 +47,7 @@ WAVE_H_COLUMNS = {
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_wave_h_migrations_go_back_to_0109_and_forward_with_their_seeds():
+def test_the_own_account_cooperative_retail_migrations_go_back_to_0109_and_forward_with_their_seeds():
     leaf = leaf_migration()
     try:
         apps = migrate(BEFORE_WAVE_H)
@@ -130,7 +130,7 @@ WHP_COLUMNS = {
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_whp_migration_goes_back_to_0112_and_forward():
+def test_the_purchases_migration_goes_back_to_0112_and_forward():
     leaf = leaf_migration()
     try:
         apps = migrate(BEFORE_WHP)
@@ -169,7 +169,7 @@ WHC_COLUMNS = {"oilmill_weighing": {"member_delivery"}, "oilmill_supplierpayment
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_whc_migrations_go_back_to_0120_and_forward():
+def test_the_cooperative_migrations_go_back_to_0120_and_forward():
     leaf = leaf_migration()
     graph = MigrationExecutor(connection).loader.graph
     # the chain stays linear: WH-E's schema follows WH-C's last migration
@@ -202,7 +202,7 @@ def test_the_whc_migrations_go_back_to_0120_and_forward():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_wh_r_migration_goes_back_and_forward_and_refuses_with_counter_sales():
+def test_the_retail_migration_goes_back_and_forward_and_refuses_with_counter_sales():
     leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
     try:
         h.reseed()
@@ -256,7 +256,7 @@ RESEED = "0133_hfd_reseed_codes_references"
 
 @pytest.mark.usefixtures("own_account_setup")
 @pytest.mark.django_db(transaction=True)
-def test_the_hfd_migrations_go_back_and_forward():
+def test_the_bulk_sale_policy_and_codes_migrations_go_back_and_forward():
     reseed = importlib.import_module(f"oilmill.migrations.{RESEED}")
     executor = MigrationExecutor(connection)
     leaf = executor.loader.graph.leaf_nodes("oilmill")

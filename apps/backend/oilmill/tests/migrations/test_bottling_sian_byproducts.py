@@ -44,7 +44,7 @@ SEEDED_CODES = {
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_wave_f_migrations_go_back_to_0078_and_forward_with_their_seeds():
+def test_the_bottling_sian_byproducts_migrations_go_back_to_0078_and_forward_with_their_seeds():
     leaf = leaf_migration()
     try:
         apps = migrate(BEFORE_WAVE_F)
@@ -166,7 +166,7 @@ def test_the_categories_of_the_lots_go_to_the_codes_and_back():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_wh_e_migrations_go_back_and_forward_and_fill_the_cold_flags_of_the_old_lots():
+def test_the_label_migrations_go_back_and_forward_and_fill_the_cold_flags_of_the_old_lots():
     leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
     try:
         run, _warnings, fmt = mill_lot(units=20, kg="13.74")

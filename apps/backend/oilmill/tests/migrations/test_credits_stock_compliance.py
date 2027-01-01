@@ -38,7 +38,7 @@ def _old_partita(apps, customer, campaign, number):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_wave_e_migrations_go_back_to_0058_and_forward_with_the_backfill():
+def test_the_credits_stock_compliance_migrations_go_back_to_0058_and_forward_with_the_backfill():
     leaf = leaf_migration()
     try:
         apps = migrate(BEFORE_WAVE_E)

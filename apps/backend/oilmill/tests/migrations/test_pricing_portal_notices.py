@@ -30,7 +30,7 @@ PHASE_2_TABLES = (
 
 
 @pytest.mark.django_db(transaction=True)
-def test_the_phase_2_migrations_go_back_to_phase_1_and_forward_again():
+def test_the_pricing_portal_notices_migrations_go_back_to_0047_and_forward_again():
     from oilmill.services import pins
 
     leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
@@ -101,7 +101,7 @@ PHASE_2_CHAIN = (
 
 
 @pytest.mark.django_db
-def test_the_phase_2_migrations_are_one_chain_after_phase_1():
+def test_the_pricing_portal_notices_migrations_are_one_chain_after_0047():
     # the next packages (UX WP1 versions_and_idempotency, then the payments) continue it
     graph = MigrationExecutor(connection).loader.graph
     assert len(graph.leaf_nodes("oilmill")) == 1
