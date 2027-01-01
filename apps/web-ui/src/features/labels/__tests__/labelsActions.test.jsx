@@ -70,6 +70,11 @@ const writes = (method, path) => requests.filter((request) => request.method ===
 const toastTexts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => node.textContent)
 const expectToast = (text) => waitFor(() => expect(toastTexts().some((value) => value.includes(text))).toBe(true))
 const wrap = (node) => renderUi(node, { route: '/products' })
+// the footer's confirmation once armed: it ignores a click for a moment after it appears
+async function clickArmed(button) {
+  await waitFor(() => expect(button).toBeEnabled())
+  fireEvent.click(button)
+}
 
 beforeEach(() => {
   printed.length = 0
@@ -359,12 +364,13 @@ describe('StockTab: the lots of the mill', () => {
     fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
     const warnings = await within(flyout).findByTestId('mill-lot-warnings')
     expect(within(warnings).getByTestId('mill-lot-warnings-tl_unclassified')).toHaveTextContent('Olio in attesa di classificazione')
-    fireEvent.click(within(flyout).getByTestId('mill-lot-confirm'))
+    await clickArmed(within(flyout).getByTestId('mill-lot-confirm'))
     await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(2))
     expect(writes('POST', '/finished-goods/lots/')[1].body.acknowledge).toEqual(['tl_unclassified'])
   })
 
-  it('with a confirmation asked, Enter in a field of the lot confirms it as the footer\'s button does', async () => {
+  // a lot whose first write the server asks to confirm (tl_unclassified), then records
+  const askedLot = async () => {
     let attempts = 0
     const flyout = await millLot(MILL_TANK, ORIGINS, () => {
       attempts += 1
@@ -375,10 +381,35 @@ describe('StockTab: the lots of the mill', () => {
     await waitFor(() => expect(within(flyout).getByTestId('mill-lot-origin')).toHaveValue('2'))
     fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
     expect(await within(flyout).findByTestId('mill-lot-confirm')).toHaveTextContent('Conferma e registra')
+    return flyout
+  }
+
+  it('with a confirmation asked, the lot\'s warning is focused as it appears, and neither Enter nor a click right away confirms', async () => {
+    const flyout = await askedLot()
+    const notice = within(flyout).getByRole('group', { name: 'Avvisi da confermare' })
+    expect(notice).toContainElement(within(flyout).getByTestId('mill-lot-warnings-tl_unclassified'))
+    expect(notice).toHaveFocus()
     expect(within(flyout).queryByTestId('mill-lot-save')).toBeNull()
-    fireEvent.submit(within(flyout).getByTestId('mill-lot-kg').closest('form'))
+    const confirm = within(flyout).getByTestId('mill-lot-confirm')
+    expect(confirm).toBeDisabled()
+    fireEvent.click(confirm) // the second half of a double-click on «Registra il lotto»
+    const kg = within(flyout).getByTestId('mill-lot-kg')
+    kg.focus()
+    fireEvent.submit(kg.closest('form')) // a second Enter
+    expect(notice).toHaveFocus()
+    await clickArmed(confirm)
     await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(2))
     expect(writes('POST', '/finished-goods/lots/').map((write) => write.body.acknowledge)).toEqual([[], ['tl_unclassified']])
+  })
+
+  it('keeps the lot\'s confirmation off while the form is not valid', async () => {
+    const flyout = await askedLot()
+    const confirm = within(flyout).getByTestId('mill-lot-confirm')
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.change(within(flyout).getByTestId('mill-lot-kg'), { target: { value: '' } })
+    expect(confirm).toBeDisabled()
+    fireEvent.click(confirm)
+    expect(writes('POST', '/finished-goods/lots/')).toHaveLength(1)
   })
 
   it('confirms a mill lot for every code the server asked, across two answers', async () => {
@@ -389,9 +420,9 @@ describe('StockTab: the lots of the mill', () => {
     const flyout = await millLot(MILL_TANK, ORIGINS, () => answers.shift() ?? [201, { lot_code: 'L26-0013', run: { ...LOT, id: 12 }, warnings: [] }])
     await waitFor(() => expect(within(flyout).getByTestId('mill-lot-origin')).toHaveValue('2'))
     fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
-    fireEvent.click(await within(flyout).findByTestId('mill-lot-confirm'))
+    await clickArmed(await within(flyout).findByTestId('mill-lot-confirm'))
     expect(await within(flyout).findByTestId('mill-lot-warnings-tank_mixed_origin')).toBeInTheDocument()
-    fireEvent.click(within(flyout).getByTestId('mill-lot-confirm'))
+    await clickArmed(within(flyout).getByTestId('mill-lot-confirm'))
     await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(3))
     expect(writes('POST', '/finished-goods/lots/').map((write) => write.body.acknowledge)).toEqual([[], ['tl_unclassified'], ['tl_unclassified', 'tank_mixed_origin']])
   })
