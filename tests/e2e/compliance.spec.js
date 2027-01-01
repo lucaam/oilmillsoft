@@ -16,7 +16,7 @@ const REQUIRED = /Fascicolo richiesto|Fascicolo required/
 const PRESENT = /Fascicolo presente|Fascicolo on file/
 const PENDING = /In attesa di seconda conferma|Awaiting second approval/
 const REASON = 'Fascicolo in consegna dal CAA domani'
-// the domain review of wave E (A12): the group's column after the group size
+// A12: the group's column after the group size
 const CSV_HEADER = 'Numero cliente;Cliente;Clienti con lo stesso CUAA;Gruppo CUAA;Destinazione;Fascicolo;Caricato kg;Altrove kg;Previsione kg;Totale kg;Soglia kg;Residuo kg;Stato;Codici'
 const isoToday = () => {
   const now = new Date()
@@ -214,9 +214,8 @@ test.describe('Autoconsumo e fascicolo (ADM-1)', () => {
   })
 })
 
-// The domain review of wave E (docs/specs/amministrazione-revisione-ondata-e.md A4): by default the
-// oil is locked at the completion, so "Modifica litri" of a completed partita opens the formal
-// correction with the value typed (applied at once below the four eyes, with its reason).
+// A4: by default the oil is locked at the completion, so "Modifica litri" of a completed partita
+// opens the formal correction with the value typed (applied at once below the four eyes, with its reason).
 test.describe('Olio bloccato al completamento (A4)', () => {
   test('ADM1-6: la modifica dei litri di una partita completata passa dalla correzione formale', async ({ page }) => {
     let batchId = null

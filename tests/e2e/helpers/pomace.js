@@ -1,4 +1,4 @@
-// Data helpers of the WG-S spec (pomace.spec.js; docs/specs/parere-ondata-g.md §2): the rules the
+// Data helpers of pomace.spec.js (docs/specs/parere-ondata-g.md §2): the rules the
 // spec changes (the pomace fields of the by-products section, the spreading section, the mill's
 // legal data of the DDT) kept as they were and restored in afterAll; a company that receives the
 // pomace (F2WGSD<nn>, with VAT number and SIAN subject code) and a milled partita (F2WGS<nn>)

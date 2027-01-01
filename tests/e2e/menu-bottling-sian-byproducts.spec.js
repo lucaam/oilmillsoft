@@ -12,11 +12,11 @@ const DENIED = /Non hai permesso|You do not have permission/i
 // [menu label, path, page]; the bottling, sian and byproducts specs fill their pages in
 const PAGES = [
   [BOTTLING, '/bottling', 'bottling-page'],
-  [SIAN_REGISTRY, '/sian_registry', 'sian-page'], // ADM-4 filled it in: its page (sian.spec.js)
-  [BYPRODUCTS, '/byproducts', 'byprod-page'], // ADM-6 filled it in: its page (byproducts.spec.js)
+  [SIAN_REGISTRY, '/sian_registry', 'sian-page'], // sian.spec.js fills its page
+  [BYPRODUCTS, '/byproducts', 'byprod-page'], // byproducts.spec.js fills its page
 ]
-const WAVE_E_SECTIONS = ['compliance', 'stock', 'credits', 'notifications']
-const WAVE_F_SECTIONS = ['bottling', 'sian', 'byproducts']
+const EARLIER_SECTIONS = ['compliance', 'stock', 'credits', 'notifications']
+const NEW_SECTIONS = ['bottling', 'sian', 'byproducts']
 
 test.describe('Menu e accesso: confezionamento, SIAN e sottoprodotti', () => {
   test("l'amministratore vede confezionamento, registro SIAN e sottoprodotti nel menu e li apre", async ({ page }) => {
@@ -45,8 +45,8 @@ test.describe('Menu e accesso: confezionamento, SIAN e sottoprodotti', () => {
       await expect(tabs.first()).toBeVisible()
       const ids = await tabs.evaluateAll((items) => items.map((item) => item.getAttribute('data-test-subj').replace('admin-policies-tab-', '')))
       // the later sections add theirs after these (see menu-quality-einvoices-haccp.spec.js)
-      expect(ids.slice(0, WAVE_E_SECTIONS.length + WAVE_F_SECTIONS.length)).toEqual([...WAVE_E_SECTIONS, ...WAVE_F_SECTIONS])
-      for (const section of WAVE_F_SECTIONS) {
+      expect(ids.slice(0, EARLIER_SECTIONS.length + NEW_SECTIONS.length)).toEqual([...EARLIER_SECTIONS, ...NEW_SECTIONS])
+      for (const section of NEW_SECTIONS) {
         await page.locator(`[data-test-subj="admin-policies-tab-${section}"]`).click()
         await expect(page.locator(`[data-test-subj="admin-policies-tab-${section}"]`)).toHaveAttribute('aria-selected', 'true')
         await expect(page.locator(`[data-test-subj="admin-policies-panel-${section}"]`)).toBeAttached()

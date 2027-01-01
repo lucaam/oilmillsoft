@@ -157,7 +157,6 @@ test.describe.serial('Crediti: revisione fiscale', () => {
     await expect(options).toHaveCount(5)
     expect(await options.evaluateAll((items) => items.map((option) => option.value))).toEqual(['cash', 'pos', 'bank_transfer', 'cheque', 'other'])
     await expect(flyout.locator('[data-test-subj="payment-vat-note"]')).toContainText(/IVA inclusa|VAT included/)
-    await expect(flyout.getByRole('option', { name: /^[Oo]il/ })).toHaveCount(0)
     // and the API refuses it
     const refused = await c.client.post('/payments/', { customer_id: customer.id, amount: '10.00', method: 'oil', oil_kg: '1.00', oil_value_per_kg: '10.00' })
     expect(refused.status()).toBe(409)

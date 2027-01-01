@@ -1,5 +1,5 @@
-// Data helpers of the credits and reconciliation specs (WP-PAG+ADM-5,
-// docs/specs/amministrazione-sian-pacchetti.md §5.6): F2PAG and F2REC customers made through the
+// Data helpers of credits.spec.js and reconciliation.spec.js
+// (docs/specs/amministrazione-sian-pacchetti.md §5.6): F2PAG and F2REC customers made through the
 // API, a partita picked up without delivery (its provisional credit is the charges' total), a
 // credit made overdue by an agreed due date, payments with their commercial document.
 //
@@ -68,9 +68,9 @@ function creditsApi(target) {
     async items(query = '') {
       return client.getJson(`/reconciliation/items/?page_size=200${query ? `&${query}` : ''}`)
     },
-    // review of wave E, C1: the delivery of a completed partita paid with the molenda on its
-    // milling line (the list's molenda), into the seed's tank S2 ("T002"); every warning that asks
-    // a confirmation is confirmed with a reason. Returns the delivery's answer ({settlement, ...}).
+    // C1: delivery of a completed partita paid with the molenda on its milling line (the list's
+    // molenda), into the seed's tank S2 ("T002"); every warning that asks for a confirmation is
+    // confirmed with a reason. Returns the delivery's answer ({settlement, ...}).
     async deliverWithMolenda(ticket) {
       const tanks = await client.getJson('/storage-tanks/?page_size=200')
       const tank = (tanks.results ?? tanks).find((item) => item.sian_code === 'S2' || item.code === 'T002')

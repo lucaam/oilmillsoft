@@ -117,7 +117,7 @@ test.describe('Coda molitura', () => {
       expect(batchPatches).toEqual([])
 
       await ready.locator('[data-test-subj="queue-action-collected"]').click()
-      await confirmPickup(page) // WP-PAG: the office confirms the open balance
+      await confirmPickup(page) // the office confirms the open balance
       await openCollected(page)
       await expect(lane(page, 'collected').locator('[data-test-subj="queue-ticket-card"]').filter({ hasText: 'Cliente E2E 14' })).toBeVisible()
 

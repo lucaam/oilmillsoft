@@ -7,8 +7,8 @@ const { stockApi } = require('./helpers/stock')
 const { api } = require('./helpers/api')
 const { ticketCard } = require('./helpers/queue')
 
-// ADM-4 (docs/specs/amministrazione-sian-pacchetti.md §9.6, ADM4-1…ADM4-5; domain opinion of
-// wave F §2): every fact that goes in the SIAN register is a draft that an administrator
+// ADM-4 (docs/specs/amministrazione-sian-pacchetti.md §9.6, ADM4-1…ADM4-5): every fact that
+// goes in the SIAN register is a draft that an administrator
 // reviews, checks and confirms (four eyes by policy) before the export; the provisional file is
 // downloaded, marked as uploaded, its outcome imported line by line; a line sent is immutable
 // and is corrected with a linked revision (the oil correction of ADM-1, or a cancellation); the
@@ -431,7 +431,7 @@ test.describe.serial('Registro SIAN', () => {
     const admin = await apiAs('admin')
     try {
       const { customer, tank, line: t0b } = await sianApi(admin.request).pendingT0B()
-      // wave G (WG-Q): the extra vergine rests on an analysis of that oil (quality.spec.js)
+      // the extra vergine rests on an analysis of that oil (quality.spec.js)
       const { analysis } = await qualityApi(admin.request).analysisOf({ tank, customer })
       await loginAs(page, 'office')
       const adm4 = sianApi(page)
@@ -511,7 +511,7 @@ test('ADM4-7b: the draft of a T0B keeps its oil "in attesa" without the analysis
 })
 
 test('HFD-1: the office records the certification of the mill\'s DOP oil, a C9 of origin 12 in the registry', async ({ page }) => {
-  // the domain fix of wave H (A-2; guida SIAN v6 p. 70, §11.2): the C9 is a fact with its certificate, its line a draft
+  // A-2 (guida SIAN v6 p. 70, §11.2): the C9 is a fact with its certificate, its line a draft
   test.setTimeout(120_000)
   const admin = await apiAs('admin')
   let tank

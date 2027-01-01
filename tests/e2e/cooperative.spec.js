@@ -4,7 +4,7 @@ const { api } = require('./helpers/api')
 const { dismissToasts } = require('./helpers/lists')
 const { pickCustomer } = require('./helpers/weighings')
 
-// WH-C, the cooperative (docs/specs/parere-ondata-h.md §2): with the cooperative mode off the page says
+// The cooperative (docs/specs/parere-ondata-h.md §2): with the cooperative mode off the page says
 // so; the administrator turns it on in the administrative rules, admits a member with the board's
 // resolution and records its shares; a member's contribution (a weighing of the member validated by the
 // office: the default of the campaign makes it the cooperative's) is valued by the campaign's plan, an
@@ -43,7 +43,7 @@ test.afterAll(async () => {
   await setPolicy(DEFAULTS)
 })
 
-test.describe('WH-C: cooperativa', () => {
+test.describe('Cooperativa', () => {
   test('con le funzioni spente la pagina lo dice, e i dati dei soci sono degli amministratori', async ({ page }) => {
     await setPolicy(DEFAULTS)
     await loginAs(page, 'office')
@@ -221,9 +221,8 @@ test.describe('WH-C: cooperativa', () => {
     await expect(page.locator('[data-test-subj="cooperative-contributions-table"]')).toContainText(euroText(state.value))
   })
 
-  // WH-C fix round: what the office sees of a member's weighing before validating it (the delivery it will
-  // get, read only), the statement and the member's documents downloaded, never opened (code review B3,
-  // B4), the withholding confirmed by the user (domain review A-3)
+  // Before validating, the office sees the delivery it will get (B3, B4: read-only statement and
+  // member's documents downloaded, never opened); the withholding is confirmed by the user (A-3).
   test("prima della convalida la pesata del socio dice come diventerà; prospetto e documenti si scaricano", async ({ page }) => {
     expect(state.memberId, 'the member of the earlier steps').toBeTruthy()
     const office = await apiAs('office')
@@ -287,9 +286,9 @@ test.describe('WH-C: cooperativa', () => {
     expect(popups).toEqual([])
   })
 
-  // code review A2 and M2: the members' settlements in WH-P's payments are the administrators'; domain review
+  // A2/M2: the members' settlements in purchases are the administrators';
   // M-2: a payment never waits for a datum of its invoice on the member's behalf, made later
-  test("i pagamenti ai soci in WH-P sono degli amministratori, e la fattura per conto del socio si fa dopo", async ({ page }) => {
+  test("i pagamenti ai soci negli acquisti sono degli amministratori, e la fattura per conto del socio si fa dopo", async ({ page }) => {
     expect(state.memberId, 'the member of the earlier steps').toBeTruthy()
     const office = await apiAs('office')
     try {

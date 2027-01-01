@@ -128,7 +128,8 @@ test.describe.serial('Giacenze, ritiri, storni, conto deposito', () => {
     expect((await reversed).status()).toBe(201)
     await expect(row.locator('[data-test-subj="tanks-movement-reversed"]')).toBeVisible()
     await expect(row.locator('[data-test-subj="tanks-reverse-movement"]')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /delete/i })).toHaveCount(0)
+    // a reversed movement has no actions at all (TankDetailFlyout renders no actions on reversed rows)
+    await expect(row.getByRole('button')).toHaveCount(0)
     await expect(detail.locator(`[data-test-subj="tanks-owner-row-${customer.customer_number}"]`)).toContainText(kgPattern('500.00'))
     // and through the API neither: the movements are immutable
     const s = stockApi(page)

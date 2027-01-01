@@ -3,8 +3,8 @@ const { apiAs, loginAs } = require('./authHelper')
 const { openEdit } = require('./helpers/customers')
 const { MILL_DATA, amountPattern, bottlingApi } = require('./helpers/bottling')
 
-// ADM-3 (docs/specs/amministrazione-sian-pacchetti.md §8.6, domain opinion amministrazione-
-// parere-ondata-f.md §1): the bottling on request of a customer's deposit, the TL with its unique
+// ADM-3 (docs/specs/amministrazione-sian-pacchetti.md §8.6): the bottling on request of a
+// customer's deposit, the TL with its unique
 // lot, the DDT that gives the whole lot back and closes the request, the density warning. F2ADM3
 // customers, each with its own tank and 500.00 kg created through the API; the mill's legal data
 // (the sender of the DDT) are set for the DDT test and restored after it.
@@ -227,7 +227,7 @@ for (const role of ['tablet', 'forklift', 'viewer']) {
   })
 }
 
-// --- the fix round of wave F (domain review M4, M5; security review BASSO 3, 6) ---------------------
+// Labelling, classification, SIAN and security records (ADM3-6 and onwards)
 
 test('ADM3-6: the office records that a TL1 lot was labelled; the lot shows the date and its sign is no longer due', async ({ page }) => {
   await withAdmin(async (b) => {

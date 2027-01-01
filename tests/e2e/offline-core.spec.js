@@ -65,9 +65,8 @@ test.describe('Offline core', () => {
     await expect(page.locator('[data-test-subj="sync-indicator"]')).toContainText('Online')
     await expect(page.locator('body')).toContainText('C0001')
 
-    // The read cache as the wave C pages will fill it: the seeded queue, weighings,
-    // suggestions and customers (names, tax codes, phones in the answers) through readThrough,
-    // with the app's own modules.
+    // The read cache: the seeded queue, weighings, suggestions and customers
+    // (names, tax codes, phones in the answers) through readThrough, with the app's own modules.
     const saved = await page.evaluate(async () => {
       const cache = await import('/src/offline/readCache.js')
       const api = await import('/src/lib/api.js')

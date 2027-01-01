@@ -92,17 +92,18 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
   test("NOT-4: il pannello delle notifiche mostra all'ufficio i conteggi da guardare, il tablet non li vede", async ({ page }) => {
     await loginAs(page, 'office')
     const f2 = api(page)
-    // Check the shape of the response before opening the panel (shape never changes at midnight).
+    // Shape check: the keys never change at midnight, so a pre-load read is fine here.
     const shape = await f2.getJson('/staff-alerts/summary/')
     expect(Object.keys(shape).sort()).toEqual(['haccp_documents', 'locked_links', 'open_items', 'overdue_credits', 'pending_corrections', 'sian_due'])
 
     await page.goto('/dashboard')
+    // Capture the panel's own load before clicking: the response body IS what the badges will display,
+    // so both the expected values and the assertions read exactly the same server response.
+    const loaded = page.waitForResponse((r) => r.url().endsWith('/api/v1/staff-alerts/summary/'))
     await page.locator('[data-test-subj="shell-notifications"]').click()
+    const summary = await (await loaded).json()
     const header = page.locator('[data-test-subj="staff-alert-summary"]')
     await expect(header).toHaveAttribute('data-state', 'ok')
-    // Read the expected counts AFTER the panel has loaded its own data, so both reads are
-    // anchored to the same moment and a midnight transition between the two reads cannot flip.
-    const summary = await f2.getJson('/staff-alerts/summary/')
     const openItems = header.locator('[data-test-subj="staff-alert-count-open_items"]')
     await expect(openItems).toHaveAttribute('data-count', String(summary.open_items))
     await expect(header.locator('[data-test-subj="staff-alert-count-overdue_credits"]')).toHaveAttribute('data-count', String(summary.overdue_credits))

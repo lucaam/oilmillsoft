@@ -27,7 +27,7 @@ const BYPRODUCT_TABS = [
   ['spreading', /^(Spandimento|Spreading)$/, 'spreading-off'],
 ]
 const EARLIER_SECTIONS = ['compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian', 'byproducts']
-const WAVE_G_SECTIONS = ['quality', 'spreading', 'einvoicing', 'haccp']
+const NEW_SECTIONS = ['quality', 'spreading', 'einvoicing', 'haccp']
 
 async function openByProductTabs(page) {
   await page.goto('/byproducts')
@@ -84,10 +84,10 @@ test.describe('Menu e accesso: qualità, fatture elettroniche e HACCP', () => {
       await expect(tabs.first()).toBeVisible()
       const ids = await tabs.evaluateAll((items) => items.map((item) => item.getAttribute('data-test-subj').replace('admin-policies-tab-', '')))
       // the later sections add theirs after these (see menu-purchases-bookings-retail.spec.js)
-      expect(ids.slice(0, EARLIER_SECTIONS.length + WAVE_G_SECTIONS.length)).toEqual([...EARLIER_SECTIONS, ...WAVE_G_SECTIONS])
+      expect(ids.slice(0, EARLIER_SECTIONS.length + NEW_SECTIONS.length)).toEqual([...EARLIER_SECTIONS, ...NEW_SECTIONS])
       await expect(page.locator('[data-test-subj="admin-policies-tab-quality"]')).toHaveText(/^(Qualità|Quality)$/)
       await expect(page.locator('[data-test-subj="admin-policies-tab-einvoicing"]')).toHaveText(/^(Fatturazione elettronica|E-invoicing)$/)
-      for (const section of WAVE_G_SECTIONS) {
+      for (const section of NEW_SECTIONS) {
         await page.locator(`[data-test-subj="admin-policies-tab-${section}"]`).click()
         await expect(page.locator(`[data-test-subj="admin-policies-tab-${section}"]`)).toHaveAttribute('aria-selected', 'true')
         await expect(page.locator(`[data-test-subj="admin-policies-panel-${section}"]`)).toBeAttached()

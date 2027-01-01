@@ -56,9 +56,8 @@ test.describe('Preferenze notifiche', () => {
   })
 })
 
-// H5 (WP4 half) – Notification preferences persist and are not overwritten on page load.
-// The language-preference half of H5 belongs to WP9 (shell.spec.js: "la lingua scelta nel
-// menu utente resta dopo il reload").
+// Notification preferences persist and are not overwritten on page load.
+// The language-preference counterpart is in shell.spec.js: "la lingua scelta nel menu utente resta dopo il reload".
 test.describe('H5: preferenze notifiche persistenti', () => {
   test('H5: le preferenze di notifica salvate sul server non vengono sovrascritte navigando', async ({ page }) => {
     // Set a non-default preference via API, then navigate and verify it is never overwritten.

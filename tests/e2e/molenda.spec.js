@@ -83,8 +83,8 @@ async function withStockPolicy(changes, fn) {
 
 test.describe.serial('Consegna e molenda (T0A)', () => {
   let ticket = null
-  // F6 as the competitors' spec: the molenda without a tank, a warning to confirm. Since the
-  // domain review (B1) the policy requires a tank by default (MOL-5): restored afterwards.
+  // F6: the molenda without a tank, a warning to confirm. B1 requires a tank by default
+  // (policy molenda_tank_required, tested in MOL-5 below): here it is set to false and restored.
   let restoreTank = null
   test.beforeAll(async () => {
     restoreTank = await setStockPolicy({ molenda_tank_required: false })
@@ -199,10 +199,8 @@ test('ADM2-5: a T0B partita delivered with 10 % molenda and 10 kg withdrawn keep
   await expect(lane(page, 'collected').locator(`[data-ticket-id="${ticket.id}"] [data-test-subj="delivery-badge"]`)).toBeVisible()
 })
 
-// The domain review of wave E (docs/specs/amministrazione-revisione-ondata-e.md): the molenda goes
-// into a tank by default (B1), the producer without a fascicolo confirms it with a structured
-// reason (A1, A8: the fascicolo being set up at the CAA, with the day of the request), audited
-// as compliance.override with kind molenda.
+// B1/A1/A8: the molenda goes into a tank by default; a producer without a fascicolo confirms it
+// with a structured CAA reason, audited as compliance.override with kind molenda.
 test('MOL-5: by default the molenda goes into a tank and a producer without fascicolo confirms it with the CAA reason', async ({ page }) => {
   await withStockPolicy({ molenda_tank_required: true }, async () => {
     await loginAs(page, 'office')

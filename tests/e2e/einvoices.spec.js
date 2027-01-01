@@ -7,7 +7,7 @@ const { dismissToasts } = require('./helpers/lists')
 const { MILL_VAT, einvoicesApi } = require('./helpers/einvoices')
 const { pickCustomer } = require('./helpers/weighings')
 
-// WG-F, e-invoicing (docs/specs/parere-ondata-g.md §3): the office bills a milled partita from the
+// E-invoicing (docs/specs/parere-ondata-g.md §3): the office bills a milled partita from the
 // page (draft, checks, header, generation with the series' number), downloads the FatturaPA XML,
 // marks it sent by hand, imports the SdI's delivery receipt and hands the courtesy copy over
 // (F-01, F-02, F-11); a free invoice for a customer without CAP is blocked by the checks until
@@ -399,7 +399,7 @@ test.describe('Fatturazione elettronica', () => {
       const row = page.locator(`[data-test-subj="fiscal-row-${invoice.fiscal_document_id}"]`)
       await expect(row.locator('[data-test-subj="fiscal-badge-sdi"]')).toBeVisible()
       await expect(row.locator('[data-test-subj="fiscal-void"]')).toHaveCount(0)
-      // the row knows the e-invoice it is (wave G: `einvoice_id`): the credit note opens on it
+      // the row knows the e-invoice it is (`einvoice_id`): the credit note opens on it
       await row.locator('[data-test-subj="fiscal-einvoice-credit-note"]').click()
       await expect(page).toHaveURL(new RegExp(`/einvoices\\?tab=issued&einvoice=${invoice.id}$`))
       await expect(statusOf(page)).toHaveText(/^(Consegnata|Delivered)$/)
@@ -701,7 +701,7 @@ test.describe('Fatturazione elettronica', () => {
         const adapter = panel.locator('[data-test-subj="policy-einvoicing-adapter"]')
         await expect(adapter).toHaveValue('manual_xml_v1')
         await expect(panel.locator('[data-test-subj="policy-einvoicing-retention"]')).toHaveValue('10')
-        // the adapters that exist, read-only (wave G), never sent back
+        // the adapters that exist, read-only, never sent back
         await expect(panel.locator('[data-test-subj="policy-einvoicing-adapters"]')).toContainText('manual_xml_v1')
         await expect(panel.locator('[data-test-subj="policy-einvoicing-rt-adapters"]')).toContainText('manual')
         await adapter.fill('intermediario_x')

@@ -32,7 +32,7 @@ const EARLIER_SECTIONS = [
   'compliance', 'stock', 'credits', 'notifications', 'bottling', 'sian', 'byproducts', 'quality', 'spreading', 'einvoicing', 'haccp',
 ]
 // [section, its tab's name]
-const WAVE_H_SECTIONS = [
+const NEW_SECTIONS = [
   ['own_account', /^(Conto proprio|Own account)$/],
   ['cooperative', /^(Cooperativa|Cooperative)$/],
   ['booking', /^(Prenotazioni|Bookings)$/],
@@ -93,10 +93,10 @@ test.describe('Menu e accesso: acquisti, soci, prenotazioni, prodotti e banco', 
       const tabs = page.locator('[data-test-subj^="admin-policies-tab-"]')
       await expect(tabs.first()).toBeVisible()
       const ids = await tabs.evaluateAll((items) => items.map((item) => item.getAttribute('data-test-subj').replace('admin-policies-tab-', '')))
-      expect(ids).toEqual([...EARLIER_SECTIONS, ...WAVE_H_SECTIONS.map(([id]) => id)])
+      expect(ids).toEqual([...EARLIER_SECTIONS, ...NEW_SECTIONS.map(([id]) => id)])
       // the plant section (optional) is not there yet
       await expect(page.locator('[data-test-subj="admin-policies-tab-plant"]')).toHaveCount(0)
-      for (const [section, name] of WAVE_H_SECTIONS) {
+      for (const [section, name] of NEW_SECTIONS) {
         const tab = page.locator(`[data-test-subj="admin-policies-tab-${section}"]`)
         await expect(tab).toHaveText(name)
         await tab.click()
@@ -124,7 +124,7 @@ test.describe('Menu e accesso: acquisti, soci, prenotazioni, prodotti e banco', 
     await expect(sidebar.getByRole('link', { name: ADMIN_POLICIES })).toHaveCount(0)
     await page.goto('/admin_policies')
     await expect(page.locator('body')).toContainText(DENIED)
-    for (const [section] of WAVE_H_SECTIONS) await expect(page.locator(`[data-test-subj="admin-policies-tab-${section}"]`)).toHaveCount(0)
+    for (const [section] of NEW_SECTIONS) await expect(page.locator(`[data-test-subj="admin-policies-tab-${section}"]`)).toHaveCount(0)
   })
 
   test('tablet: delle nuove voci solo le prenotazioni, le altre pagine gli sono negate', async ({ page }) => {

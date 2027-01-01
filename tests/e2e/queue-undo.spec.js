@@ -23,8 +23,8 @@ async function undoLast(page, description) {
 
 test.describe('Annulla delle operazioni di coda', () => {
   // The undo of a completion and the edit of its litres need the oil editable until the delivery:
-  // since the domain review of wave E (A4) the default locks it at the completion, where only the
-  // formal correction changes it (compliance.spec.js, A4). Restored afterwards.
+  // A4 locks it at the completion by default (formal correction only — see compliance.spec.js).
+  // This describe temporarily sets the lock to 'delivery' and restores it afterwards.
   let restoreLock = null
   test.beforeAll(async () => {
     restoreLock = await withAdmin(async (adm1) => {
@@ -98,7 +98,7 @@ test.describe('Annulla delle operazioni di coda', () => {
           await dialog.locator('[data-test-subj="queue-batch-liters"]').fill('40')
           await dialog.locator('[data-test-subj="queue-complete-submit"]').click()
           await card.locator('[data-test-subj="queue-action-collected"]').click()
-          await confirmPickup(page) // WP-PAG: the office confirms the open balance
+          await confirmPickup(page) // the office confirms the open balance
           await openCollected(page)
           await expect(lane(page, 'collected').locator(`[data-ticket-id="${ticket.id}"]`)).toBeVisible()
           await undoLast(page)

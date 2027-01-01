@@ -2,14 +2,14 @@ const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 const { anonymousContext, api } = require('./helpers/api')
 
-// Initial Phase 2 menu entries (price list, open credits, notification templates) with their
-// pages, by role, and the data helpers the Phase 2 specs build on.
+// Price list, open credits and notification templates: the three menu entries with their
+// pages, by role, and the shared test data helpers (helpers/api.js) the specs build on.
 const PRICE_LIST = /^(Listino|Price list)$/
 const CREDITS = /^(Crediti aperti|Open credits)$/
 const TEMPLATES = /^(Modelli di notifica|Notification templates)$/
 const DENIED = /Non hai permesso|You do not have permission/i
 
-test.describe('Fase 2: fondamenta', () => {
+test.describe('Menu e accesso: listino, crediti aperti e modelli di notifica', () => {
   test("l'amministratore vede listino, crediti aperti e modelli di notifica nel menu e li apre", async ({ page }) => {
     await loginAs(page, 'admin')
     await page.goto('/dashboard')
@@ -70,7 +70,7 @@ test.describe('Fase 2: fondamenta', () => {
     await expect(page.locator('body')).toContainText(DENIED)
   })
 
-  test('gli helper di Fase 2 creano via API un cliente e una partita completata', async ({ page, browser }) => {
+  test('gli helper createCustomer e createCompletedPartita creano via API un cliente e una partita completata', async ({ page, browser }) => {
     // as the office: the full milling slot is raised (and restored) by the superuser from a
     // context of its own
     await loginAs(page, 'office')

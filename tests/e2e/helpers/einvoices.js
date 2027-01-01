@@ -1,4 +1,4 @@
-// Data helpers of the e-invoicing spec (WG-F, einvoices.spec.js; docs/specs/parere-ondata-g.md §3):
+// Data helpers of einvoices.spec.js (docs/specs/parere-ondata-g.md §3):
 // customers WGFE<nn> with the FatturaPA data of a private person (tax code, seat in Corato), a
 // milled partita with its charges closed (the seed's "Listino E2E", 4 % VAT included), drafts,
 // generations and sendings through the API, the SdI receipts written as the SdI writes them
@@ -49,8 +49,8 @@ async function ok(response, what) {
 
 // An SdI receipt of `fileName` (RC delivered, MC not delivered, NS rejected with `errors`
 // [[code, description]]): a new message id each time, so the same kind twice is never a duplicate.
-// `hash`: the SHA-256 of the file it answers (`currentHash(einvoice)`); since wave G the import
-// refuses a receipt without it (400 receipt_hash_missing), so leave it out only to test that.
+// `hash`: the SHA-256 of the file it answers (`currentHash(einvoice)`); the import refuses a
+// receipt without it (400 receipt_hash_missing), so leave it out only to test that.
 function receiptXml(kind, fileName, { sdiId = '4410325', errors = [], hash = null } = {}) {
   message += 1
   const now = new Date().toISOString()
@@ -72,9 +72,9 @@ function receiptXml(kind, fileName, { sdiId = '4410325', errors = [], hash = nul
   return Buffer.from(parts.join(''), 'utf8')
 }
 
-// Today in Europe/Rome (YYYY-MM-DD). Since wave G a TD01 of partite is dated at their
-// effettuazione (the partita's day, yesterday's weighing here) when no date is given, and the
-// generation refuses a date before the series' last invoice (409 date_before_previous): a spec
+// Today in Europe/Rome (YYYY-MM-DD). A TD01 of partite is dated at their effettuazione
+// (the partita's day, yesterday's weighing here) when no date is given, and the generation
+// refuses a date before the series' last invoice (409 date_before_previous): a spec
 // that generates one after an invoice of today dates it today.
 const todayInRome = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date())
 
@@ -96,7 +96,7 @@ function der(tag, content) {
 const SIGNED_DATA_OID = Buffer.from('2a864886f70d010702', 'hex') // CMS id-signedData
 const DATA_OID = Buffer.from('2a864886f70d010701', 'hex') // CMS id-data
 
-// A receipt in a signed envelope (.p7m, wave G): a CMS SignedData around `content`, without a
+// A receipt in a signed envelope (.p7m): a CMS SignedData around `content`, without a
 // signer (the server reads the content only; the signature is the SdI's, never checked)
 function signedEnvelope(content) {
   const encapsulated = der(0x30, Buffer.concat([der(0x06, DATA_OID), der(0xA0, der(0x04, content))]))

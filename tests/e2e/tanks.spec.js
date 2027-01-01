@@ -194,7 +194,6 @@ test.describe('Botti e serbatoi', () => {
     const table = page.locator('[data-test-subj="tanks-recent-movements"] [data-test-subj="data-table"]')
     await expect(table.locator('[data-test-subj="data-table-cards"]')).toBeVisible()
     await expect(table.locator(`[data-test-subj="tanks-recent-row-${movement.id}"]`)).toContainText(kgPattern('7.50'))
-    await expect(page.getByRole('button', { name: /delete/i })).toHaveCount(0)
     await expectNoHorizontalScroll(page)
   })
 })

@@ -1,4 +1,4 @@
-// Data helpers of the WG-Q spec (docs/specs/parere-ondata-g.md §1, E2E quality.spec.js): a laboratory
+// Data helpers of quality.spec.js (docs/specs/parere-ondata-g.md §1): a laboratory
 // and a panel, a sample of the oil of an owner in a tank with its analysis (the values of
 // acceptance criterion Q-01: an extra vergine at every limit), the processing line L1 and the
 // quality policy changed and given back. Paths relative to /api/v1.

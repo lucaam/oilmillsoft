@@ -5,7 +5,7 @@ const { EVO_AT_LIMIT, millDay, qualityApi } = require('./helpers/quality')
 const { sianApi } = require('./helpers/sian')
 const { stockApi } = require('./helpers/stock')
 
-// WG-Q, the quality of the oil (docs/specs/parere-ondata-g.md §1; acceptance criteria Q-01, Q-08,
+// The quality of the oil (docs/specs/parere-ondata-g.md §1; acceptance criteria Q-01, Q-08,
 // Q-10, Q-16, Q-18):
 // - the administrator says the extraction system of the line L1 (the owner's question) and the
 //   mill's cold declaration; a milling read below 27 °C is eligible and its T0A draft gets
