@@ -93,7 +93,7 @@
       "weighing_updated_generic": "Pesata n. {{id}} aggiornata: {{kg}}",
       "queue_created_with_number": "Partita n. {{queue_number}} creata per il cliente {{number}}",
       "queue_created_generic": "Partita n. {{queue_number}} creata, conto proprio",
-      "queue_updated": "Partita n. {{queue_number}} aggiornata: $t(queue.status.{{status}})",
+      "queue_updated": "Partita n. {{queue_number}} aggiornata: {{status}}",
       "new_notification": "Nuova notifica"
     }
   }

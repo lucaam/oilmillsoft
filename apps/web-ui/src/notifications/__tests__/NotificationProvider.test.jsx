@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { DATA_CHANGED_EVENT, RESYNC_EVENT } from '../../lib/api'
 import { getNetworkState } from '../../offline/network'
+import i18n from '../../i18n'
 import { NotificationProvider, useNotificationContext } from '../NotificationProvider'
 
 // A WebSocket the test opens and closes by hand.
@@ -348,12 +349,43 @@ describe('NotificationProvider events and the latest render', () => {
     unmount()
   })
 
+  it('names the state in English too', async () => {
+    await i18n.changeLanguage('en')
+    try {
+      const { send, unmount } = renderWith(office({ notification_preferences: ['queue.updated'] }))
+      send('/ws/operations/', { event: 'queue.updated', id: 1, customer_number: 'C1', queue_number: 7, status: 'milling', actor_id: 8 })
+      await waitFor(() => expect(toastTexts()).toHaveLength(1))
+      expect(toastTexts()[0]).toContain('Batch #7 updated: Milling')
+      unmount()
+    } finally {
+      await i18n.changeLanguage('it')
+    }
+  })
+
+  it('shows the code of a state it does not know, never a translation key', async () => {
+    const { send, unmount } = renderWith(office({ notification_preferences: ['queue.updated'] }))
+    send('/ws/operations/', { event: 'queue.updated', id: 1, customer_number: 'C1', queue_number: 7, status: 'resting', actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(1))
+    expect(toastTexts()[0]).toContain('Partita n. 7 aggiornata: resting')
+    expect(toastTexts()[0]).not.toContain('queue.status')
+    unmount()
+  })
+
   it('names the mill\'s own partita without a customer', async () => {
     const { send, unmount } = renderWith(office())
     send('/ws/operations/', { event: 'queue.created', id: 4, customer_number: null, queue_number: 5, status: 'queued', actor_id: 8 })
     await waitFor(() => expect(toastTexts()).toHaveLength(1))
     expect(toastTexts()[0]).toContain('Partita n. 5 creata, conto proprio')
     expect(toastTexts()[0]).not.toContain('cliente')
+    unmount()
+  })
+
+  it('never calls a customer\'s partita «conto proprio» for a blank number: only null marks the mill\'s own', async () => {
+    const { send, unmount } = renderWith(office())
+    send('/ws/operations/', { event: 'queue.created', id: 6, customer_number: '', queue_number: 6, status: 'queued', actor_id: 8 })
+    await waitFor(() => expect(toastTexts()).toHaveLength(1))
+    expect(toastTexts()[0]).toContain('Partita n. 6 creata per il cliente')
+    expect(toastTexts()[0]).not.toContain('conto proprio')
     unmount()
   })
 
