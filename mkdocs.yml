@@ -64,6 +64,7 @@ nav:
       - PWA e notifiche push: specs/pwa-notifiche.md
       - Registro SIAN, i fatti senza riga: specs/sian-fatti-senza-riga.md
       - Confezionato lampante o «in attesa»: specs/confezionato-lampante-e-attesa.md
+      - Novità delle versioni: specs/novita-versioni.md
       - Pareri e revisioni di dominio:
           - Revisione dell'ondata E: specs/amministrazione-revisione-ondata-e.md
           - Parere per l'ondata F: specs/amministrazione-parere-ondata-f.md
