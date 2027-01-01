@@ -56,6 +56,21 @@ case "$component" in
     check "rendered templates" grep -q 'listen 8080;' "$confd/listen.inc"
     check "the app, the service worker and the manuals" "${run[@]}" "$image" \
       sh -c 'test -s /usr/share/nginx/html/index.html && test -s /usr/share/nginx/html/sw.js && test -s /usr/share/nginx/html/manuale/index.html'
+    # The news of the versions (the release writes /novita.json): never in the precache of the
+    # service worker, served with no-cache. nginx started on the conf.d rendered above and asked
+    # over the loopback: the image's file, or a 404 in a build without it, never the app's page.
+    check "the service worker does not precache /novita.json" "${run[@]}" "$image" \
+      sh -c '! grep -Eq "\"url\": ?\"/?novita\.json\"" /usr/share/nginx/html/sw.js'
+    check "/novita.json with no-cache, never the app's page" "${web[@]}" --entrypoint sh "$image" -c '
+      nginx 2>/dev/null || exit 1
+      curl -sS -D /tmp/response -o /tmp/novita.json http://127.0.0.1:8080/novita.json || exit 1
+      tr -d "\r" < /tmp/response > /tmp/headers
+      grep -qi "^cache-control: no-cache$" /tmp/headers || { cat /tmp/headers >&2; exit 1; }
+      if [ -e /usr/share/nginx/html/novita.json ]; then
+        cmp -s /tmp/novita.json /usr/share/nginx/html/novita.json
+      else
+        grep -q "HTTP/1.1 404" /tmp/headers
+      fi'
     ;;
   ingestion)
     check "runs as uid 1000" test "$("${run[@]}" "$image" id -u)" = 1000
