@@ -37,13 +37,20 @@ Insieme girano al massimo un E2E e una suite. Il lock mette in coda la tua esecu
 ```bash
 flock /tmp/oilmill-suite.lock docker compose -p <progetto> --profile test run --rm backend-test
 ```
-Il servizio `backend-test` usa Postgres, il channel layer in memoria e `config.settings_test`. Esegue in sequenza `ruff check .`, `python manage.py makemigrations --check --dry-run` e `pytest -q`. La suite completa supera i 3000 test e richiede diversi minuti: lanciala in background con un timeout ampio.
+Il servizio `backend-test` usa il suo Postgres (`postgres-test`: dati in memoria, senza fsync), il channel layer in memoria e `config.settings_test`. Esegue in sequenza `ruff check .`, `python manage.py makemigrations --check --dry-run` e `pytest -q -n auto --dist worksteal -m "not migrations"`: la suite senza i test di migrazione, come il job "Backend tests" della CI. Supera i 4000 test e richiede diversi minuti: lanciala in background con un timeout ampio.
+
+## Backend (test di migrazione)
+I test marcati `migrations` tornano indietro e avanti nelle migrazioni, minuti ciascuno. La CI li lancia nel job "Backend migrations tests" sulle PR che toccano `apps/backend/oilmill/migrations/`, `models.py`, i test di migrazione, `pyproject.toml` o `uv.lock`, sul push su main e di notte. Lanciali anche tu, sotto lo stesso lock, quando tocchi quei file:
+```bash
+flock /tmp/oilmill-suite.lock docker compose -p <progetto> --profile test run --rm backend-test pytest -q -p no:cacheprovider -n auto --dist worksteal -m migrations
+```
+Uscita 5 con "no tests collected": nessun test porta ancora il marker, non è un errore.
 
 ## Backend (test mirati)
 ```bash
 docker compose -p <progetto> --profile test run --rm backend-test pytest -q -p no:cacheprovider <argomenti>
 ```
-Questo comando salta ruff e `makemigrations --check`. Prima di un commit la suite completa va eseguita lo stesso, anche se i test mirati sono verdi.
+Questo comando salta ruff e `makemigrations --check`; senza `-m`, nei file indicati girano anche i test di migrazione. Prima di un commit la suite completa va eseguita lo stesso, anche se i test mirati sono verdi.
 
 ## Ingestion
 ```bash

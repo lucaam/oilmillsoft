@@ -51,8 +51,11 @@ services:
       redis:
         condition: service_healthy
 
-  # Test runner (docker compose --profile test run --rm backend-test).
-  # PostgreSQL is required: no SQLite fallback on purpose.
+  # Test runner (docker compose --profile test run --rm backend-test), on its own PostgreSQL
+  # (postgres-test). PostgreSQL is required: no SQLite fallback on purpose.
+  # The default command leaves out the migration tests (marker `migrations`, minutes each), as the
+  # Backend tests job of the CI; run them apart when the migrations or the models change:
+  #   backend-test pytest -q -p no:cacheprovider -n auto --dist worksteal -m migrations
   backend-test:
     profiles: ["test"]
     build:
@@ -66,12 +69,33 @@ services:
     # No caches: the service runs as root on the bind mount and would leave root-owned files.
     environment:
       DJANGO_SETTINGS_MODULE: config.settings_test
-      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres:5432/oilmill
+      OILMILL_DATABASE_URL: postgresql://oilmill:oilmill@postgres-test:5432/oilmill
       PYTHONDONTWRITEBYTECODE: "1"
-    command: sh -c "ruff check --no-cache . && python manage.py makemigrations --check --dry-run && pytest -q -p no:cacheprovider"
+    command: sh -c "ruff check --no-cache . && python manage.py makemigrations --check --dry-run && pytest -q -p no:cacheprovider -n auto --dist worksteal -m 'not migrations'"
     depends_on:
-      postgres:
+      postgres-test:
         condition: service_healthy
+
+  # The PostgreSQL of the tests only: throwaway data in memory, and no wait for the disk (fsync,
+  # synchronous commit and full-page writes off), which makes the flush of every
+  # transaction=True test about ten times faster. The postgres of the development stack keeps the
+  # safe defaults. The healthcheck asks over TCP: the image's entrypoint first starts a server on
+  # the socket only, for the initialisation, and stops it again.
+  postgres-test:
+    profiles: ["test"]
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    environment:
+      POSTGRES_USER: oilmill
+      POSTGRES_PASSWORD: oilmill
+      POSTGRES_DB: oilmill
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U oilmill -d oilmill"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
 
   # Ingestion service tests (docker compose --profile test run --rm ingestion-test), as the CI job:
   # the hash-checked locks (the tools, then the image's runtime dependencies over them) and the
