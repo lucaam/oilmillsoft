@@ -673,6 +673,38 @@ describe('DataTable on a phone', () => {
   })
 })
 
+describe('DataTable toolbar on a phone', () => {
+  const props = { items: customers, quickFilters: qualityChips, filters: [provinceFilter], tableId: 'customers-test', columns: [{ field: 'name', name: 'Nome' }, { field: 'province', name: 'Provincia' }] }
+
+  it('keeps the search and puts the chips and the filters behind «Filtri (n)», without columns', async () => {
+    vi.stubGlobal('innerWidth', 412)
+    renderTable(props)
+    expect(box()).toBeVisible()
+    const toggle = screen.getByTestId('data-table-filters-toggle')
+    expect(toggle).toHaveTextContent(/^Filtri$/)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByTestId('data-table-chip-blocked')).not.toBeVisible()
+    expect(screen.getByTestId('data-table-filter-province')).not.toBeVisible()
+    expect(screen.queryByTestId('data-table-columns')).toBeNull()
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => expect(screen.getByTestId('data-table-chip-blocked')).toBeVisible())
+    fireEvent.click(screen.getByTestId('data-table-chip-blocked'))
+    expect(toggle).toHaveTextContent(/^Filtri \(1\)$/)
+    expect(shownIds()).toEqual([3, 5])
+  })
+
+  it('shows them in one row with the columns on a desktop', () => {
+    vi.stubGlobal('innerWidth', 1440)
+    renderTable(props)
+    expect(screen.queryByTestId('data-table-filters-toggle')).toBeNull()
+    expect(screen.getByTestId('data-table-chip-blocked')).toBeVisible()
+    expect(screen.getByTestId('data-table-filter-province')).toBeVisible()
+    expect(screen.getByTestId('data-table-columns')).toBeInTheDocument()
+  })
+})
+
 describe('DataTable states', () => {
   it('loads with skeleton rows under the real headers, then keeps the rows while it reloads', () => {
     const { rerender } = renderTable({ items: [], loading: true, columns: [{ field: 'name', name: 'Nome' }, { field: 'code', name: 'Codice' }] })

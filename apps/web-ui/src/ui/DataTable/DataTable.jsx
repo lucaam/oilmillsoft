@@ -1,7 +1,7 @@
-import { isValidElement, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { isValidElement, useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
 import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom'
-import { Box, Button, Group, Progress, Stack } from '@mantine/core'
-import { IconSearchOff } from '@tabler/icons-react'
+import { Box, Button, Collapse, Group, Progress, Stack } from '@mantine/core'
+import { IconAdjustmentsHorizontal, IconSearchOff } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import useLayoutMode from '../../hooks/useLayoutMode'
 import EmptyState from '../EmptyState'
@@ -87,6 +87,9 @@ function DataTableView({
   const layout = useLayoutMode()
   const cards = typeof cardsChoice === 'boolean' ? cardsChoice : layout.cards
   const { touch } = layout
+  const phone = layout.layout === 'phone'
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const filtersId = useId()
   const items = givenItems ?? NONE
   const idOf = useCallback((row) => (typeof itemId === 'function' ? itemId(row) : row?.[itemId]), [itemId])
   const urlText = Boolean(url?.withText)
@@ -370,44 +373,77 @@ function DataTableView({
   const chipCount = (chip) => (chip.count === undefined ? localCounts[chips.indexOf(chip)] : chip.count)
   const selectionFilters = filterDefs.filter((filter) => filter?.field && (filter.type ?? 'field_value_selection') === 'field_value_selection')
   const placeholder = searchProps?.placeholder ?? searchPlaceholder ?? t('common.search')
-  const hasToolbar = chips.length > 0 || searchable || selectionFilters.length > 0 || choosable.length > 1
-  const toolbarRow = hasToolbar ? (
-    <Group gap="xs" wrap="wrap" align="center" data-test-subj="data-table-toolbar">
-      {chips.length > 0 && (
-        <QuickFilters
-          chips={chips}
-          isActive={chipActive}
-          countOf={chipCount}
-          onToggle={(id) => changeQuery((previous) => toggleChip(previous, chips, id, quickFiltersMulti))}
-        />
-      )}
-      {searchable ? (
-        <SearchBox
-          value={query.text}
-          onChange={(text) => changeQuery((previous) => ({ ...previous, text }))}
-          placeholder={placeholder}
-          ariaLabel={searchProps?.['aria-label'] ?? placeholder}
-          testSubj={searchProps?.['data-test-subj'] ?? 'data-table-search'}
-        />
-      ) : <Box flex={1} />}
-      {selectionFilters.map((filter) => (
-        <FilterButton
-          key={filter.field}
-          filter={filter}
-          values={query.filters[filter.field] ?? NONE}
-          onToggle={(value) => changeQuery((previous) => toggleFilterValue(previous, chips, filter, value))}
-        />
-      ))}
-      {choosable.length > 1 && (
-        <ColumnChooser
-          columns={choosable.map((column) => ({ key: columnKey(column), label: typeof column.name === 'string' ? column.name : columnKey(column) }))}
-          hidden={hidden}
-          onToggle={toggleColumn}
-          compact={cards}
-        />
-      )}
-    </Group>
+  // the chooser is the table's: cards lay out their columns by themselves
+  const columnChooser = choosable.length > 1 && !cards
+  const hasToolbar = chips.length > 0 || searchable || selectionFilters.length > 0 || columnChooser
+  const search = searchable ? (
+    <SearchBox
+      value={query.text}
+      onChange={(text) => changeQuery((previous) => ({ ...previous, text }))}
+      placeholder={placeholder}
+      ariaLabel={searchProps?.['aria-label'] ?? placeholder}
+      testSubj={searchProps?.['data-test-subj'] ?? 'data-table-search'}
+    />
+  ) : <Box flex={1} />
+  const quickFilterChips = chips.length > 0 ? (
+    <QuickFilters
+      chips={chips}
+      isActive={chipActive}
+      countOf={chipCount}
+      onToggle={(id) => changeQuery((previous) => toggleChip(previous, chips, id, quickFiltersMulti))}
+    />
   ) : null
+  const filterButtons = selectionFilters.map((filter) => (
+    <FilterButton
+      key={filter.field}
+      filter={filter}
+      values={query.filters[filter.field] ?? NONE}
+      onToggle={(value) => changeQuery((previous) => toggleFilterValue(previous, chips, filter, value))}
+    />
+  ))
+  const chosenFilters = activeChips.length + selectionFilters.reduce((count, filter) => count + (query.filters[filter.field]?.length ?? 0), 0)
+  let toolbarRow = null
+  if (phone && (chips.length > 0 || selectionFilters.length > 0)) {
+    // on a phone the chips and the filters wait behind «Filtri (n)»: the first row stays in view
+    toolbarRow = (
+      <Stack gap="xs" data-test-subj="data-table-toolbar">
+        <Group gap="xs" wrap="nowrap" align="center">
+          {search}
+          <Button
+            variant={chosenFilters ? 'light' : 'default'}
+            leftSection={<IconAdjustmentsHorizontal size={16} />}
+            aria-expanded={filtersOpen}
+            aria-controls={filtersId}
+            onClick={() => setFiltersOpen((open) => !open)}
+            data-test-subj="data-table-filters-toggle"
+          >
+            {t('table.filters_toggle', { count: chosenFilters })}
+          </Button>
+        </Group>
+        <Collapse expanded={filtersOpen}>
+          <Group id={filtersId} gap="xs" wrap="wrap" align="center" data-test-subj="data-table-filters">
+            {quickFilterChips}
+            {filterButtons}
+          </Group>
+        </Collapse>
+      </Stack>
+    )
+  } else if (hasToolbar) {
+    toolbarRow = (
+      <Group gap="xs" wrap="wrap" align="center" data-test-subj="data-table-toolbar">
+        {quickFilterChips}
+        {search}
+        {filterButtons}
+        {columnChooser && (
+          <ColumnChooser
+            columns={choosable.map((column) => ({ key: columnKey(column), label: typeof column.name === 'string' ? column.name : columnKey(column) }))}
+            hidden={hidden}
+            onToggle={toggleColumn}
+          />
+        )}
+      </Group>
+    )
+  }
 
   // --- summary ---
   const filtered = !isQueryEmpty(applied)
