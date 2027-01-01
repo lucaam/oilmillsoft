@@ -7,7 +7,7 @@ revisori: [Ufficio, Titolare]
 stato: da revisionare
 versione: 11
 aggiornato: 2027-01-01
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-SOT-02 · Tenere il registro della sansa

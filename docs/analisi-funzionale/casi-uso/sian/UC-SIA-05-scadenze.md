@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 7
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 8
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # UC-SIA-05 · Tenere sotto controllo le scadenze SIAN
@@ -68,6 +68,7 @@ Ogni operazione va registrata sul SIAN entro 6 giorni dalla data in cui avviene.
 | R25 | Le regole del registro le cambiano solo amministratori e titolare; l'ufficio le legge. Ogni cambio resta nel registro attività. | Permesso |
 | R26 | La «Riconciliazione» segnala le moliture senza registrazione SIAN e quelle con olio diverso da quello inviato, senza tolleranza ([UC-PAG-06](../pagamenti/UC-PAG-06-riconciliazione.md)). | Avviso |
 | R27 | Su una riga esportata in un file non ancora «Caricato sul portale», la spiegazione della scadenza dice «In scadenza: il file è esportato ma non ancora caricato sul portale.» oppure «Scaduta: il file è esportato ma non ancora caricato sul portale.». | Avviso |
+| R28 | Nel «Registro SIAN» la scadenza di una riga si legge con un'icona, una parola e la data, non più dal solo colore: «Scaduta …», «In scadenza …», «Nei termini …» o «In ritardo …». Sul telefono ogni riga è una card con il soggetto per titolo e il codice come etichetta, e si apre con un tocco. | Automatico · cambiata il 01/01/2027 |
 
 ## Esempio
 Molitura completata lunedì 10/11/2026 (T0A), «Giorni di preavviso» 2.
@@ -121,6 +122,7 @@ In zona senza banda larga la scadenza sarebbe il 17/11.
 - UI: `apps/web-ui/src/features/sian/SianDeadlinesPanel.jsx` (montato da `pages/Dashboard.jsx` con `can(user, 'sian.read')`), `SianPolicyPanel.jsx`, `features/compliance/ThresholdsPanel.jsx`. Testo del ritardo `sian.check_details.deadline_one` e `_other` (commit 082204d3), con il termine come data (`formatDate`, commit e1c817bb; prima la data ISO). Spiegazione della scadenza (commit f9c0027): `SianOperationsTable.DueBadge` usa `sian.due_states.soon_exported` e `overdue_exported` per una riga `exported` con `due_state` `soon` o `overdue`.
 - Test: `apps/backend/oilmill/tests/test_sian_drafts.py` (P10, P23), `test_sian_reconciliation.py` (P11, P12); E2E `tests/e2e/sian.spec.js` ADM4-5.
 - Specifiche: `docs/specs/amministrazione-parere-ondata-f.md` §2 «Scadenze»; punti aperti `docs/piano-ripresa.md` §6 «Ondata F, registro SIAN».
+- Da 59ddd094 (#130) `SianOperationsTable.jsx:47` scrive `sian.due_badge.<due_state>` con la data (R28); il drawer della riga mostra prima il modulo, con «Dettaglio della riga» chiuso.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

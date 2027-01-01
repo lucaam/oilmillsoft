@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione, Ufficio, Mulettista, Molitura]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 6
+versione: 7
 aggiornato: 2027-01-01
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-ACC-01 · Accedere al gestionale
@@ -148,6 +148,7 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 - Test: `apps/backend/oilmill/tests/test_login_protection.py`, `test_first_run.py`, `test_sso.py`, `test_sso_kill_switch.py`, `test_permissions.py` (disattivazione con sessione aperta); E2E `tests/e2e/first-run.spec.js`, `first-run-real.spec.js`, `sso-login.spec.js`, `sso-link.spec.js`, `roles-and-shell.spec.js`.
 - Stato precedente: `docs/audit/2026-11-stato-progetto.md` §2 («sessioni scorrevoli di 30 giorni»), §5 (S5-S7, S14, corretti).
 - Da a7c7fd67 (#108) la scheda SSO di `AdminPage` non mostra il modulo mentre la lettura è in corso o dopo che è fallita (R34; `admin-load-error` con «Riprova»).
+- Da f5646c6e (#127) `GET /api/v1/auth/state/`, solo da autenticati, ha `app: {version, commit}` (le immagini ricevono `OILMILL_VERSION` e `OILMILL_COMMIT`); non c'è nella risposta anonima, in `/healthz` né negli header. La riga con la versione nel menu utente non c'è ancora (`common.app_version`).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

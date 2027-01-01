@@ -5,9 +5,9 @@ area: Conferimento e pesate
 attori: [Pesatore, Mulettista, Ufficio]
 revisori: [Ufficio, Pesatore]
 stato: da revisionare
-versione: 9
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 10
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # UC-CON-04 · Stampare la ricevuta di conferimento
@@ -62,7 +62,7 @@ Per ogni pesata si stampa una ricevuta di conferimento, su carta termica o A4. N
 | R17 | La TV della coda non mostra il QR della ricevuta: per ogni partita del conto terzi mostra un QR della partita, che apre una pagina con numero della partita, stato, kg di olive, codice cliente, nome mascherato e orari previsti, senza PIN e senza area cliente. Chi legge il QR della TV non può consumare i tentativi del PIN di nessuna ricevuta. | Automatico · cambiata il 29/12/2026 |
 | R18 | Con «Mostra il nome del cliente» e la data di nascita completa la scheda mostra il nome completo; serve che la data di nascita sia in anagrafica. | Automatico |
 | R19 | Ogni 5 tentativi sbagliati, di PIN o di data di nascita contati insieme, il QR si blocca per 1 ora: «Troppi tentativi: riprova più tardi.» | Blocco |
-| R20 | Dopo 15 tentativi sbagliati in tutto non si sblocca più da solo: «Accesso al portale bloccato per questa ricevuta: rivolgiti all'ufficio.» (con la data di nascita: «Sblocco non più disponibile per questo ticket: rivolgiti all'ufficio.»). | Blocco |
+| R20 | Dopo 15 tentativi sbagliati in tutto non si sblocca più da solo: «Accesso al portale bloccato per questa ricevuta: rivolgiti all'ufficio.» (con la data di nascita: «Sblocco non più disponibile per questa ricevuta: rivolgiti all'ufficio.»). | Blocco · cambiata il 01/01/2027 |
 | R21 | Un tentativo giusto non azzera quelli sbagliati: li azzerano solo una nuova copia cliente o «Rigenera link pubblico». | Automatico |
 | R22 | A ogni blocco l'ufficio riceve una notifica e il blocco resta nel registro. | Automatico |
 | R23 | Dallo stesso indirizzo di rete (lo stesso telefono, o tutti i telefoni della stessa rete Wi-Fi) si fanno al massimo 10 tentativi al minuto, su qualsiasi ricevuta, contando insieme PIN e data di nascita, anche quelli fatti con un QR sbagliato o scaduto. | Blocco · cambiata il 30/12/2026 |

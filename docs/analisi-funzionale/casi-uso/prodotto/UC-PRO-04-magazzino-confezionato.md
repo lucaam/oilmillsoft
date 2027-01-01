@@ -5,9 +5,9 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione, Banco]
 revisori: [Ufficio, Banco]
 stato: da revisionare
-versione: 10
+versione: 11
 aggiornato: 2027-01-01
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-PRO-04 · Gestire il magazzino del confezionato
@@ -35,10 +35,10 @@ Da lì escono come vendita con DDT, vendita al banco, omaggio, invio al punto ve
 5. Per un lotto L1, finché le confezioni sono senza etichetta si stampa il «Cartello del lotto»; quando sono etichettate si registra «Etichettato il…» dalla riga del lotto.
 
 **Registrare un movimento**
-1. Sulla riga del lotto si sceglie «Movimento».
+1. Sulla riga del lotto si sceglie «Registra movimento».
 2. Si sceglie il tipo: «Omaggio», «Punto vendita aziendale», «Svuotamento in botte», «Rottura», «Reso» o «Vendita con DDT».
 3. Si indicano il formato e le confezioni (il modulo mostra le disponibili), poi i dati del tipo: motivo, botte, acquirente, cliente che restituisce.
-4. «Registra». I movimenti del lotto si vedono con «Movimenti».
+4. «Registra». I movimenti del lotto si vedono con «Storico».
 
 ## Varianti
 | ID | Situazione | Che cosa cambia |
@@ -49,8 +49,8 @@ Da lì escono come vendita con DDT, vendita al banco, omaggio, invio al punto ve
 | V4 | Movimento sbagliato | Si storna con un motivo; nulla si cancella. |
 | V6 | Lotto registrato per errore | Chi può rettificare sceglie «Storna il lotto» con un motivo, se il lotto non ha altri movimenti né DDT: l'olio torna sfuso nella botte. |
 | V5 | Lotto di un cliente | Non è nel magazzino: torna al cliente con un DDT di restituzione ([UC-PRO-02](UC-PRO-02-ddt.md)). |
-| V7 | Lotto «in attesa di classificazione» | La riga del lotto lo dice; «Movimento» offre solo «Svuotamento in botte», «Rottura» e «Reso» finché l'olio della botte non è classificato (R18, R39). |
-| V8 | Lotto diventato lampante con la classificazione | Non si vende, non si regala e non va al punto vendita aziendale; esce solo come rottura e svuotamento (R40). «Movimento» non offre «Omaggio», «Punto vendita aziendale» né «Vendita con DDT». |
+| V7 | Lotto «in attesa di classificazione» | La riga del lotto lo dice; «Registra movimento» offre solo «Svuotamento in botte», «Rottura» e «Reso» finché l'olio della botte non è classificato (R18, R39). |
+| V8 | Lotto diventato lampante con la classificazione | Non si vende, non si regala e non va al punto vendita aziendale; esce solo come rottura e svuotamento (R40). «Registra movimento» non offre «Omaggio», «Punto vendita aziendale» né «Vendita con DDT». |
 
 ## Regole
 | ID | Regola | Tipo |
@@ -97,6 +97,7 @@ Da lì escono come vendita con DDT, vendita al banco, omaggio, invio al punto ve
 | R40 | Un lotto diventato lampante con la classificazione non si vende (né al banco né con DDT), non si regala e non va al punto vendita aziendale: «Il lotto … è olio lampante: non si vende, non si regala e non va al punto vendita.» Esce solo come rottura e svuotamento, e rientra come reso. La riga del lotto ne mostra la categoria, e il modulo dei movimenti non offre «Omaggio», «Punto vendita aziendale» né «Vendita con DDT». Nessuna impostazione toglie il blocco. | Blocco · obbligo di legge · cambiata il 31/12/2026 |
 | R41 | Un invio al punto vendita aziendale registrato prima del blocco (R18, R40) resta valido anche se il lotto è «in attesa» o lampante: si storna, oppure le sue confezioni rientrano come reso. | Registro |
 | R42 | Lo svuotamento di un lotto lampante in una botte che contiene olio di un'altra categoria chiede una conferma: «La botte contiene olio di un'altra categoria: conferma lo svuotamento del lampante.». Confermato, il sistema avvisa: «La botte ha ora olio di più categorie: omogeneizzala con un'operazione O1 (cambio di categoria).». In una botte vuota o con solo lampante non chiede nulla. | Conferma · decisa dall'integratore il 31/12/2026 · cambiata il 01/01/2027 |
+| R43 | Quando lo svuotamento di un lotto chiede una conferma, gli avvisi compaiono in vista sotto «Avvisi da confermare» e l'unico pulsante diventa «Conferma lo svuotamento»: resta disattivato per un istante e finché il modulo non è valido, e Invio riporta agli avvisi senza inviare nulla. | Conferma · cambiata il 01/01/2027 |
 
 ## Esempio
 Lotto L26-0012: 20 bottiglie da 0,75 L dalla botte P1, con 13,74 kg di olio sfuso. Litri 15,00; densità 13,74 ÷ 15,00 = 0,9160.
@@ -162,6 +163,7 @@ Un altro reso di 6 bottiglie è rifiutato: ne sono uscite verso altri 7, già re
 - Test: `apps/backend/oilmill/tests/test_finished_goods.py` (E-09, E-10, uscite, resi, storni, concorrenza; `test_a_lot_in_attesa_or_lampante_never_goes_to_the_mills_shop`, `test_a_lot_in_attesa_or_lampante_is_still_emptied_broken_and_takes_its_shop_returns_back`, `test_the_reversal_of_an_old_shop_transfer_of_a_lot_in_attesa_is_never_blocked_by_its_category`, `test_a_shop_transfer_reads_the_lots_category_under_the_lots_lock`); `test_sian_reclassified_lots.py` (xfail stretto della riclassificazione dei lotti con la botte, parere §3.1); E2E `tests/e2e/products.spec.js` (WH-E-3).
 - Specifiche: `docs/specs/confezionato-lampante-e-attesa.md` §2 (uscite di un lotto lampante o «in attesa», §2.2 blocco e non avviso); `docs/specs/parere-ondata-h.md` §4.2 punto 8; `docs/specs/revisione-dominio-ondata-h.md` (A-1, M-2, M-5). Domande esterne: codice SIAN della rottura (F-ICQRF-3), rimessa in vendita dei resi (Q-H-ICQRF-7), S1-S3 (Q-H-ICQRF-11), X in botte biologica o DOP (Q-H-ICQRF-13). Scelte provvisorie 7, 10, 22, 26 in `docs/piano-ripresa.md` §4.
 - Da 86a19553 (#110) il modulo dei movimenti mostra tutti gli avvisi di un 409 (`stock.warnings.<code>` o il testo del server) e rimanda l'unione dei codici chiesti; un cambio di botte, di tipo o di categoria li azzera. La conferma dell'olio misto dice che la botte perde lo stato bio o DOP/IGP, come `stock.py`. Da 231fe52c (#112) lo svuotamento del lampante (R42).
+- Da c26e6ba8 (#128) la riga del lotto offre «Registra movimento» e «Storico» (`labels.stock.move`, `history`); dopo il 409 l'avviso viene portato in vista e prende il focus, e il pulsante di conferma resta disattivato per 600 ms e finché il modulo non è valido (R43; `labels.stock.to_confirm`, `mix_confirm`). Lo storico e i formati offrono «Riprova».
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

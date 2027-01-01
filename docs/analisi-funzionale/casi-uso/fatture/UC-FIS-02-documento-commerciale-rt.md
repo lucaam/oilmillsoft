@@ -7,7 +7,7 @@ revisori: [Amministrazione, Banco]
 stato: da revisionare
 versione: 8
 aggiornato: 2027-01-01
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-FIS-02 · Registrare i documenti commerciali del registratore telematico

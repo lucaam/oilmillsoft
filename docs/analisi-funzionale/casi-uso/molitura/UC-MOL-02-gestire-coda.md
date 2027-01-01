@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Molitura, Ufficio]
 revisori: [Molitura, Ufficio, Titolare]
 stato: da revisionare
-versione: 10
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 11
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # UC-MOL-02 · Gestire la coda di molitura
@@ -39,7 +39,7 @@ In alternativa, «Avanza…» completa la partita in molitura da più tempo e av
 |---|---|---|
 | V1 | Capienza piena | «Avvia molitura» è disattivato su ogni card; la corsia «In coda» lo dice una volta sola: «Capienza piena 1/1», «Le partite in coda possono partire quando finisce una molitura.» |
 | V2 | Cliente senza fascicolo oltre la soglia di autoconsumo | All'avvio il sistema chiede un motivo, avvisa o blocca (R5). |
-| V3 | Tablet senza rete | Avvio, completamento, ritiro, olio e accodamento restano sul tablet e partono dopo, con l'ora vera del fatto. «Avanza…», «Rimuovi dalla coda», gli avvisi e «Annulla» richiedono la rete (vedi [UC-ACC-03](../accesso/UC-ACC-03-lavorare-senza-rete.md)). |
+| V3 | Tablet senza rete | Avvio, completamento, ritiro, olio e accodamento restano sul tablet e partono dopo, con l'ora vera del fatto. «Avanza…», «Togli dalla coda», gli avvisi e «Annulla ultima azione» richiedono la rete (vedi [UC-ACC-03](../accesso/UC-ACC-03-lavorare-senza-rete.md)). |
 | V4 | Due tablet sulla stessa partita | Il secondo legge «Lo stato della partita è cambiato nel frattempo.»; se la mossa era la stessa, non succede nulla. |
 | V5 | Partita ritirata da più di 2 giorni | Esce dalla bacheca e passa nell'«Archivio», dove si può solo consultare (R26). Una partita pronta resta sulla bacheca finché non è ritirata. |
 | V6 | Partita del frantoio (conto proprio) | Stesse mosse; la card dice «Conto proprio» e non ha addebiti, consegna né avvisi (vedi [UC-PRP-02](../conto-proprio/UC-PRP-02-molitura-conto-proprio.md)). |
@@ -68,18 +68,18 @@ In alternativa, «Avanza…» completa la partita in molitura da più tempo e av
 | R19 | La durata stimata di una molitura è la media delle ultime 20 moliture concluse, appena ce ne sono almeno 3; prima vale «Durata di una molitura», che deve essere di almeno 1 minuto. Allo stesso modo si stimano «Pesata → coda» e «Coda → molitura». | Calcolo · configurabile · cambiata il 29/12/2026 |
 | R20 | «Kg moliti all'ora» e «Kg moliti al giorno» si salvano ma non entrano in nessuna stima. | Calcolo |
 | R21 | La card in molitura mostra i kg, la linea se registrata («linea L1»), i minuti trascorsi, la «fine stimata» (inizio + durata stimata, R19) e una barra di avanzamento. Quando l'ora stimata è passata dice «fine a momenti». | Calcolo · cambiata il 29/12/2026 |
-| R22 | «Annulla», in alto nella pagina, annulla solo l'ultima operazione fatta da te in questa sessione: accodamento, rimozione, cambio di stato, olio scritto. | Automatico |
+| R22 | «Annulla ultima azione» (sul telefono «Annulla»), in alto nella pagina, annulla solo l'ultima operazione fatta da te in questa sessione: accodamento, rimozione, cambio di stato, olio scritto. | Automatico |
 | R23 | L'annullamento riesce solo se la partita è ancora come l'ha lasciata l'operazione; altrimenti: «Il ticket è cambiato dopo questa operazione: annullamento non applicabile.» | Blocco |
-| R24 | Con «Annulla» non si annullano «Avanza…», la consegna (ha un suo annullamento, vedi [UC-OLI-01](../olio/UC-OLI-01-consegnare-olio.md)) e un completamento con olio quando l'olio si blocca al completamento. | Blocco |
+| R24 | Con «Annulla ultima azione» non si annullano «Avanza…», la consegna (ha un suo annullamento, vedi [UC-OLI-01](../olio/UC-OLI-01-consegnare-olio.md)) e un completamento con olio quando l'olio si blocca al completamento. | Blocco |
 | R25 | Dalla pagina «Registro attività» l'ufficio può annullare anche operazioni della coda più vecchie, alle stesse condizioni (R23). | Permesso |
 | R26 | Le partite ritirate restano sulla bacheca per 2 giorni dall'ultima modifica, poi passano nell'«Archivio», che è solo da consultare. Le partite pronte restano sulla bacheca finché non sono ritirate. | Automatico · cambiata il 29/12/2026 |
 | R27 | L'«Archivio» mostra le partite degli ultimi N giorni oppure le ultime N partite, secondo «Archivio: criterio». | Automatico · configurabile |
-| R28 | La bacheca si aggiorna da sola in tempo reale; se il collegamento in tempo reale manca, ogni 30 secondi («Aggiornamento ogni 30 s»). Una partita appena spostata resta nella nuova corsia finché la bacheca non si rilegge dopo la risposta, al massimo per 15 secondi, anche se nel frattempo arriva una lettura partita prima dello spostamento. | Automatico · cambiata il 30/12/2026 |
+| R28 | La bacheca si aggiorna da sola in tempo reale; se il collegamento in tempo reale manca, ogni 30 secondi («Aggiornamento ogni 30 s»); senza rete dice «Aggiornamenti sospesi». Una partita appena spostata resta nella nuova corsia finché la bacheca non si rilegge dopo la risposta, al massimo per 15 secondi, anche se nel frattempo arriva una lettura partita prima dello spostamento. | Automatico · cambiata il 01/01/2027 |
 | R29 | Gestiscono la coda ufficio, amministratori, titolare e tablet della molitura. Mulettista e sola lettura non vedono la pagina. | Permesso |
 | R30 | Gli avvisi «olio pronto» li manda solo l'ufficio, da una partita pronta o ritirata («Avvisa il cliente via email», «Avvisa il cliente via SMS») o per tutte insieme («Avvisa i pronti»). Mai in automatico (vedi [UC-COM-02](../comunicazione/UC-COM-02-avvisi-cliente.md)). | Permesso |
 | R31 | Un'operazione fatta senza rete si accetta fino a 48 ore dopo il fatto e con al massimo 2 minuti di anticipo sull'ora del server. | Blocco |
 | R32 | Gli stati «Registrato» e «Accettato» esistono, con «Metti in coda» e «Segna come accettata», ma oggi nessuna partita nasce in quegli stati. | Automatico |
-| R33 | Mentre un'operazione è in corso, «Annulla» non offre più l'operazione di prima: l'annullamento della nuova compare con la risposta. Vale per le mosse sulle card, «Completa…» con l'olio, «Modifica litri» e gli accodamenti, e nella pagina «Pesate» per le operazioni su una pesata, la pesata scritta a mano, la provenienza e il DDT del cliente. Se la nuova non riesce, o non si annulla, torna quello di prima. | Automatico · cambiata il 30/12/2026 |
+| R33 | Mentre un'operazione è in corso, «Annulla ultima azione» non offre più l'operazione di prima: l'annullamento della nuova compare con la risposta. Vale per le mosse sulle card, «Completa…» con l'olio, «Modifica litri» e gli accodamenti, e nella pagina «Pesate» per le operazioni su una pesata, la pesata scritta a mano, la provenienza e il DDT del cliente. Se la nuova non riesce, o non si annulla, torna quello di prima. | Automatico · cambiata il 30/12/2026 |
 | R34 | In testata «Prossimo avvio ~…» è l'avvio stimato più vicino tra le partite in coda; le partite in molitura non contano. | Calcolo · cambiata il 29/12/2026 |
 | R35 | Con «Avanza…» una partita prenotata mole sulla linea della sua prenotazione, se è ancora attiva; la linea della partita appena completata va alla prima delle altre partite avviate; le successive prendono la linea scelta nel dialogo, oppure nessuna con «Non indicata: nessuna linea registrata» (vedi [UC-MOL-04](UC-MOL-04-registrare-molitura.md) R33-R35). | Automatico · decisa dall'integratore il 30/12/2026 · cambiata il 30/12/2026 |
 | R36 | Con più operazioni in corso insieme, l'annullamento di prima torna solo quando è finita l'ultima. Non torna mai se nel frattempo è stato eseguito, né dopo un cambio di utente. | Automatico |
@@ -150,6 +150,7 @@ Dopo tre moliture concluse in 40, 45 e 50 minuti la durata stimata diventa (40 +
 - Conservazione (ce8cc93b): `queue.created`, `queue.updated`, `queue.enqueued`, `queue.removed`, `queue.status_changed`, `queue.advance`, `queue.advanced`, `queue.undo.*` sono `TECHNICAL_EVENT_TYPES` (`oilmill/audit_retention.py`), cancellati da `purge_expired_audit_events` dopo `AppConfiguration.audit_history_days` (default 400, prima 30 per tutti gli eventi) e nascosti da `within_retention` in `QueueTicketViewSet` e `AuditEventsView`; `milling.oil_recorded` e `compliance.override` sono regolatori. Da 02382ace `audit_retention.retention_class(event_type, payload)` rende regolatorio un tipo tecnico con `oil_kg`, `oil_liters` o `oil_yield` non nulli nel payload (`OIL_KEYS`); la migrazione 0148 del rilascio (`0148_audit_queue_oil_regulatory`) riclassifica i `queue.status_changed`, `queue.advanced` e `queue.undo.status_changed` già scritti; da f67d99d0 la migrazione 0153 (`0153_audit_queue_advance_oil_regulatory`, reversibile) fa lo stesso per i `queue.advance` con olio. Da 4bfc2cdf `queue.advanced`, `queue.undo.weighings_attached`, `queue.undo.removed` e `queue.edited` portano `queue_number` e `campaign` (`partita.partita_ref`), `queue.advance` `completed_queue_number`; la migrazione 0156 li aggiunge a quelli già scritti la cui partita esiste ancora; da 702658f0 la migrazione di dati 0158 (`0158_audit_queue_removed_partita_number`, indietro non cambia nulla) li dà anche agli eventi di una partita rimossa, presi da un altro evento della stessa partita (la rimozione, uno spostamento, un `queue.advance` con `completed_queue_number` o `started_queue_numbers`). `describeAuditEvent` (`pages/AuditPage.jsx:135-200`) li legge da 5debce8b e, senza numero, dice «partita rimossa» da a863ee39 (`audit.events.*_removed`).
 - Test: `apps/backend/oilmill/tests/test_queue_service.py`, `test_queue_conflicts.py`, `test_queue_events.py`, `test_milling_guard.py`, `test_audit_retention.py`; `apps/web-ui/src/pages/__tests__/QueuePage.test.jsx`, `pages/queue/__tests__/TicketCard.test.jsx`, `Dashboard.test.jsx`, `StatsPage.test.jsx`; E2E `tests/e2e/queue-board.spec.js`, `queue-undo.spec.js`, `queues.spec.js`, `offline-queue.spec.js`.
 - Specifiche: `docs/specs/fase-2-ux-offline.md` §2.2 (bacheca a corsie) e §3.1 (offline); ROADMAP: «ETA sui kg/ora» e «undo come log di comandi» rinviati (`docs/piano-ripresa.md` §6).
+- Da a91c8e4a (#131) resta solo «Togli dalla coda» (`queue.board.remove`), e la conferma nomina la partita e le sue pesate (`remove_title`, `remove_confirm_*`); offline lo stato dice `queue.board.realtime_offline` (`QueuePage.jsx:627-628`); in modalità touch «Completa» mette il focus sul titolo. Il pulsante dell'annullamento è `undo.label`, sul telefono `undo.label_short` (`components/UndoButton.jsx:97`).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

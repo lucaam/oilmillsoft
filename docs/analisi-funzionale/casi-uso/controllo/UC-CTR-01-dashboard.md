@@ -5,9 +5,9 @@ area: Controllo e regole
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 7
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 8
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # UC-CTR-01 · La dashboard
@@ -66,6 +66,7 @@ Si aggiorna da sola: serve a capire a colpo d'occhio come va il lavoro e se un d
 | R25 | Sotto «Previsioni operative» la pagina dice da dove vengono le stime (R14): «Stime dalla media delle ultime operazioni registrate.», oppure «Stime dai tempi attesi delle Impostazioni, finché non ci sono almeno 3 operazioni registrate.». Se i tre tempi hanno origini diverse dice «Stime dalla media delle ultime operazioni dove ce ne sono almeno 3, altrimenti dai tempi attesi delle Impostazioni.» e sotto ogni tempo «media misurata» o «dalle Impostazioni». | Avviso · cambiata il 29/12/2026 |
 | R26 | Nella tabella delle previsioni una partita in molitura ha «—» come «Attesa stimata» e «In molitura dalle HH:MM» come «Inizio stimato». | Calcolo · cambiata il 29/12/2026 |
 | R27 | Se la campagna in corso non ha ancora pesate validate e ce n'è una precedente, la pagina dice «Nessuna pesata ancora nella campagna 2026/27.» e offre «Mostra la campagna 2025/26». | Avviso · cambiata il 29/12/2026 |
+| R28 | Se la lettura della dashboard non riesce, al posto delle card compare l'errore con «Riprova»: la pagina non mostra mai card a 0, né i numeri di un altro periodo o di un'altra campagna. Sul telefono le card sono due per riga e il prossimo avvio è detto a parole, per esempio «La prossima partita in coda può entrare in molitura subito.» o «Nessuna partita in coda da avviare.». | Automatico · cambiata il 01/01/2027 |
 
 ## Esempio
 Una linea («Moliture contemporanee» 1), «Durata di una molitura» 50 minuti, meno di 3 moliture misurate. Alle 10:00 la partita 13 è in molitura dalle 9:40; in coda ci sono le partite 14, 15 e 16.
@@ -117,6 +118,7 @@ La partita 15 da 2.000 kg e la 16 da 200 kg hanno la stessa durata stimata (R15)
 - UI: `apps/web-ui/src/pages/Dashboard.jsx` (`REFRESH_EVENTS = weighing., queue., customer.`, `REFRESH_DELAY_MS=1000`, `FALLBACK_REFRESH_MS=60000`; la tabella delle previsioni mostra `predictions.slice(0, 8)`, e per `status === 'milling'` «—» e `dashboard.table.milling_since`; da 8e6f2e0f un dispositivo con `is_active` falso ha `dashboard.devices.revoked`, `dashboard-device-revoked`; da fde74027 `dashboard.devices.last_seen` dice «ultimo contatto {{minutes}} min fa» e `never_seen` «nessun contatto», prima «visto … min fa» e «mai visto»; da 4194b81b il nome del token di `ensure_device_tokens` si legge con `dashboard.devices.kinds.<name>` (`scale`, `forklift`, `temperature`, `plant`), un altro nome resta com'è; da 082204d3 `dashboard.metrics.active_tanks` e `dashboard.storage_tanks` hanno le forme `_one` e `_other`; da aa5eb195 `StatTile` e `Figures` vengono da `src/ui`), `features/sian/SianDeadlinesPanel.jsx` (`GET /sian/deadlines/`, capability `sian.read`).
 - Test: `apps/backend/oilmill/tests/test_dashboard_summary.py`; E2E `tests/e2e/dashboard.spec.js`.
 - ROADMAP: l'ETA sui kg/ora è rinviata dalla Fase 1 (piano-ripresa §6).
+- Da a91c8e4a (#131) `Dashboard.jsx` non mostra card con una lettura fallita e una risposta vecchia non sovrascrive quella nuova (R28); il prossimo avvio a parole è `dashboard.next_start_now` / `next_start_none` (`Dashboard.jsx:175`).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

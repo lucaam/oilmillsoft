@@ -5,9 +5,9 @@ area: Comunicazione con clienti e ufficio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 8
+versione: 9
 aggiornato: 2027-01-01
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-COM-02 · Avvisare il cliente
@@ -81,7 +81,7 @@ I testi vengono da **modelli** che amministratori e titolare scrivono una volta,
 | R17 | Per «Avvisa i pronti» una partita è già avvisata se ha un avviso inviato su almeno un canale: l'altro canale non le viene mandato. | Calcolo |
 | R18 | Le partite del conto proprio non ricevono avvisi. | Blocco |
 | R19 | I modelli li modificano solo amministratori e titolare, nella pagina «Modelli di notifica». | Permesso |
-| R20 | C'è al massimo un modello per evento, canale (email, SMS) e lingua (italiano, inglese). Nella pagina si cambiano oggetto, testo e «Attivo»; con «Nuovo modello» si aggiunge un modello solo per una combinazione che non ce l'ha. Un modello non si elimina: si spegne. | Permesso · cambiata il 29/12/2026 |
+| R20 | C'è al massimo un modello per evento, canale (email, SMS) e lingua (italiano, inglese). Nella pagina si cambiano oggetto, testo e «Attivo»; con «Nuovo modello» si aggiunge un modello solo per una combinazione che non ce l'ha; quando ci sono tutte, la pagina lo dice: «Esiste già un modello per ogni avviso, canale e lingua.». Un modello non si elimina: si spegne. | Permesso · cambiata il 01/01/2027 |
 | R21 | Nel testo vanno solo i segnaposto ammessi: per «Olio pronto» nome del frantoio, codice cliente, nome di battesimo, numero della partita, campagna, kg di olio, litri, resa, data e ora di fine molitura, link alla pagina della partita. Un segnaposto inventato blocca il salvataggio: «Segnaposto non ammessi: …». | Blocco |
 | R22 | Un segnaposto di un altro evento (per esempio l'importo da pagare in un avviso «olio pronto») si salva, ma nel messaggio esce vuoto. | Calcolo |
 | R23 | Un SMS oltre 480 caratteri dà solo un avviso: «SMS oltre 480 caratteri: verrà diviso in più messaggi». | Avviso |

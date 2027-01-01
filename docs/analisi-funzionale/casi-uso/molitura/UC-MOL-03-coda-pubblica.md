@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Titolare, Molitura, Ufficio]
 revisori: [Titolare, Molitura, Ufficio]
 stato: da revisionare
-versione: 8
-aggiornato: 2026-12-31
-codice: 26fd266a
+versione: 9
+aggiornato: 2027-01-01
+codice: 30246f49
 ---
 
 # UC-MOL-03 · Mostrare la coda ai clienti
@@ -125,6 +125,7 @@ La TV si vede da tutti: il gestionale mostra solo le iniziali del cliente e mai 
 - Conservazione (ce8cc93b): `public.unlock`, `public.portal_locked`, `public_link.reissued` sono `TECHNICAL_EVENT_TYPES` (`oilmill/audit_retention.py`, `audit_history_days` default 400).
 - Test: `apps/backend/oilmill/tests/test_public_privacy.py`, `test_public_links.py` (QR della TV), `test_public_decimals.py`, `apps/web-ui/src/pages/__tests__/PublicPartitaPage.test.jsx`; E2E `tests/e2e/public-access.spec.js`, `public-unlock.spec.js`, `tablet-customers.spec.js`.
 - Documento: `docs/public-queue-and-privacy.md`. La base legale dello sblocco con la data di nascita è una domanda per il consulente privacy (`docs/piano-ripresa.md` §7).
+- Da 59ddd094 (#130) sul telefono la vista della TV è a una colonna sola (E2E @phone); le pagine pubbliche offrono «Riprova» tranne per i link scaduti o revocati, e dicono «Netto di questa pesata» e «Tara di questa pesata».
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

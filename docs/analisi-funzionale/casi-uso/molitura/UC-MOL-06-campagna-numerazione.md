@@ -7,7 +7,7 @@ revisori: [Titolare, Amministrazione]
 stato: da revisionare
 versione: 5
 aggiornato: 2026-12-30
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-MOL-06 · Campagna e numerazione

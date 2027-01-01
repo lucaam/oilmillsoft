@@ -7,7 +7,7 @@ revisori: [Titolare]
 stato: da revisionare
 versione: 4
 aggiornato: 2026-12-31
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-QUA-04 · Tenere i registri HACCP

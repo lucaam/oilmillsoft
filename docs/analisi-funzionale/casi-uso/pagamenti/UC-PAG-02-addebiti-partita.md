@@ -7,7 +7,7 @@ revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
 versione: 5
 aggiornato: 2026-12-30
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-PAG-02 · Calcolare gli addebiti della partita

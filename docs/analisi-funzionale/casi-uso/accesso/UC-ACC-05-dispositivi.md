@@ -7,7 +7,7 @@ revisori: [Titolare, Pesatore, Mulettista]
 stato: da revisionare
 versione: 7
 aggiornato: 2027-01-01
-codice: 26fd266a
+codice: 30246f49
 ---
 
 # UC-ACC-05 · Collegare e controllare i dispositivi
