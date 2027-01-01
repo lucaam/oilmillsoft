@@ -1,8 +1,9 @@
 import { createRef, useState } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ActionIcon, Button, Checkbox, CloseButton, DEFAULT_THEME, MantineProvider, Pagination, PasswordInput, Text, TextInput, Tooltip, mergeMantineTheme } from '@mantine/core'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
+import { writeTouchMode } from '../../hooks/useLayoutMode'
 import { ApiError } from '../../lib/api'
 import i18n from '../../i18n'
 import { contrastRatio, readableShade, scale } from '../color'
@@ -117,6 +118,21 @@ describe('theme', () => {
     expect(screen.getByText('Confermo la tara manuale').style.getPropertyValue('--label-lh')).toBe('calc(1.5rem * var(--mantine-scale))')
   })
 
+  it('marks the label of a required checkbox with the fields\' asterisk, in touch mode too, and no other checkbox', () => {
+    for (const touch of [false, true]) {
+      const { unmount } = render(
+        <MantineProvider theme={buildTheme({ touch })}>
+          <Checkbox required label="Ho letto l'informativa" />
+          <Checkbox label="Ricordami" />
+        </MantineProvider>,
+      )
+      expect(screen.getByText("Ho letto l'informativa").className).toMatch(/required/)
+      expect(screen.getByText('Ricordami').className).not.toMatch(/required/)
+      expect(screen.getByRole('checkbox', { name: "Ho letto l'informativa" })).toBeRequired()
+      unmount()
+    }
+  })
+
   it('passes the text of a state to the page as the scheme\'s variable', () => {
     renderUi(<Text c="var(--app-text-warning)" data-test-subj="pending">Olio da registrare</Text>)
     expect(screen.getByTestId('pending').style.getPropertyValue('color')).toBe('var(--app-text-warning)')
@@ -213,6 +229,19 @@ describe('ReasonModal', () => {
     fireEvent.click(screen.getByTestId('void-confirm'))
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.queryByTestId('void-error')).not.toBeInTheDocument())
+  })
+
+  it('puts the focus on the reason with a mouse, on the title on a touch screen (no keyboard over the buttons)', async () => {
+    renderUi(<ReasonModal title="Annulla la prenotazione" testSubj="void" onConfirm={() => {}} onClose={() => {}} />)
+    await waitFor(() => expect(screen.getByTestId('void-reason')).toHaveFocus())
+    cleanup()
+
+    act(() => writeTouchMode('on'))
+    onTestFinished(() => act(() => writeTouchMode('auto')))
+    renderUi(<ReasonModal title="Annulla la prenotazione" testSubj="void" onConfirm={() => {}} onClose={() => {}} />)
+    const modal = screen.getByTestId('void-modal')
+    await waitFor(() => expect(within(modal).getByRole('heading', { name: 'Annulla la prenotazione' })).toHaveFocus())
+    expect(within(modal).getByTestId('void-reason')).not.toHaveFocus()
   })
 })
 

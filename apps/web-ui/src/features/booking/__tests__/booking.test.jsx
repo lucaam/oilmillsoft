@@ -537,7 +537,8 @@ describe('public booking pages', () => {
     expect(contact).toHaveTextContent('*')
     expect(screen.getByTestId('public-booking-phone')).not.toBeRequired()
     expect(screen.getByTestId('public-booking-email')).not.toBeRequired()
-    expect(screen.getByTestId('public-booking-privacy')).toHaveTextContent('*')
+    // the theme's asterisk, as on the fields
+    expect(screen.getByTestId('public-booking-privacy').querySelector('.mantine-Checkbox-label').className).toMatch(/required/)
   })
 
   it('asks for a time slot of the day chosen and focuses the first free one', async () => {

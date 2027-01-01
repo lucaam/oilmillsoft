@@ -567,3 +567,47 @@ test('HFD-1: the office records the certification of the mill\'s DOP oil, a C9 o
     await office.dispose()
   }
 })
+
+// A line's card on a phone is its «Apri»: a tap on its text or Enter opens it, its checkbox only
+// selects it (the tap goes through the text to the card's button; jsdom cannot tell).
+test('ADM4-8 @phone: a draft\'s card opens on a tap on its text or on Enter, and its checkbox only selects it', async ({ page }) => {
+  await loginAs(page, 'admin')
+  const adm4 = sianApi(page)
+  const { ticket, line } = await adm4.milledT0A({ oilKg: '48.00' })
+  try {
+    await page.goto(registry({ tab: 'drafts', ticket_id: ticket.id }))
+    const card = page.locator(`[data-test-subj="data-table-cards"] [data-test-subj="sian-op-row-${line.id}"]`)
+    const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
+    const checkbox = card.locator(`[data-test-subj="checkboxSelectRow-${line.id}"]`)
+    const tapOn = async (locator) => {
+      const box = await locator.boundingBox()
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+    }
+    const close = async () => {
+      await flyout.locator('[data-test-subj="drawer-close"]').tap()
+      await expect(flyout).toHaveCount(0)
+    }
+
+    await tapOn(checkbox)
+    await expect(checkbox).toBeChecked()
+    await expect(flyout).toHaveCount(0)
+
+    await tapOn(card.locator(`[data-test-subj="sian-oil-${line.id}"]`))
+    await expect(flyout).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`operation=${line.id}`))
+    await close()
+
+    await tapOn(card.getByText(/F2ADM4/).first())
+    await expect(flyout).toBeVisible()
+    await close()
+
+    // from its checkbox, one step back with the keyboard: the card, then Enter
+    await checkbox.focus()
+    await page.keyboard.press('Shift+Tab')
+    await expect(card.locator('[data-test-subj="sian-op-open"]')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(flyout).toBeVisible()
+  } finally {
+    await adm4.discard(line.id)
+  }
+})

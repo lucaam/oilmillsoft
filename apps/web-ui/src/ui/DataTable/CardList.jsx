@@ -1,4 +1,5 @@
-import { Box, Flex, Group, Paper, SimpleGrid, Skeleton, Text } from '@mantine/core'
+import { useId } from 'react'
+import { Box, Flex, Group, Paper, SimpleGrid, Skeleton, Text, UnstyledButton } from '@mantine/core'
 import { columnKey } from './columns'
 import { RowCheckbox, cellContent, highlightAttributes, isEmptyContent, keepsWhole, rowAttributes, truncated } from './cells'
 import RowActions, { PrimaryActionButton } from './RowActions'
@@ -25,20 +26,35 @@ export function cardLayout(columns, rowHeader) {
   }
 }
 
-function Card({ row, id, layout, selection, primaryAction, actions, rowProps, expanded, highlighted, highlightRef, touch }) {
+// cardAction { name, onClick(row), data-test-subj }: the whole card is the action. A button named
+// by `name` and described by the card's title lies under the card's content, which lets a tap
+// through to it except on its own controls (checkbox, ⋯, a badge with a tooltip).
+function Card({ row, id, layout, selection, primaryAction, actions, cardAction, rowProps, expanded, highlighted, highlightRef, touch }) {
+  const titleId = useId()
   const selected = selection?.selected.has(id) ?? false
   const primary = primaryAction ? primaryAction(row) : null
   const inline = layout.inline.map((column) => ({ column, content: cellContent(column, row) })).filter(({ content }) => !isEmptyContent(content))
   const pairs = layout.pairs.map((column) => ({ column, content: cellContent(column, row) })).filter(({ content }) => !isEmptyContent(content))
+  const attributes = rowAttributes(rowProps, row)
   return (
     <Paper
       component="li"
       withBorder
       p="sm"
       bg={selected ? SELECTED_BG : undefined}
-      {...rowAttributes(rowProps, row)}
+      {...attributes}
+      className={cardAction ? [attributes.className, classes.actionCard].filter(Boolean).join(' ') : attributes.className}
       {...highlightAttributes(highlighted, highlightRef)}
     >
+      {cardAction && (
+        <UnstyledButton
+          className={classes.cardAction}
+          aria-label={cardAction.name}
+          aria-describedby={layout.title ? titleId : undefined}
+          onClick={() => cardAction.onClick?.(row)}
+          data-test-subj={cardAction['data-test-subj']}
+        />
+      )}
       <Group gap="xs" wrap="nowrap" align="flex-start">
         {selection && (
           <Box onClick={(event) => event.stopPropagation()} pt={2}>
@@ -46,7 +62,7 @@ function Card({ row, id, layout, selection, primaryAction, actions, rowProps, ex
           </Box>
         )}
         <Box flex={1} miw={0}>
-          {layout.title && <Text component="div" fw={600} size="sm">{cellContent(layout.title, row)}</Text>}
+          {layout.title && <Text component="div" id={titleId} fw={600} size="sm">{cellContent(layout.title, row)}</Text>}
           {inline.length > 0 && (
             <Group gap={6} mt={4} wrap="wrap">
               {inline.map(({ column, content }, index) => <Box key={`${index}-${columnKey(column)}`}>{content}</Box>)}
@@ -80,7 +96,7 @@ function Card({ row, id, layout, selection, primaryAction, actions, rowProps, ex
 }
 
 // A list on a phone: one compact card per row, each a list item.
-export default function CardList({ columns, rows, idOf, rowHeader, caption, selection, primaryAction, actions, rowProps, expandedRows, highlightKey, highlightRef, skeletonRows = 0, touch }) {
+export default function CardList({ columns, rows, idOf, rowHeader, caption, selection, primaryAction, actions, cardAction, rowProps, expandedRows, highlightKey, highlightRef, skeletonRows = 0, touch }) {
   const listProps = { component: 'ul', direction: 'column', gap: 'xs', p: 0, m: 0, role: 'list', 'aria-label': typeof caption === 'string' ? caption : undefined, style: { listStyle: 'none' } }
   if (skeletonRows > 0) {
     return (
@@ -109,6 +125,7 @@ export default function CardList({ columns, rows, idOf, rowHeader, caption, sele
             selection={selection}
             primaryAction={primaryAction}
             actions={actions}
+            cardAction={cardAction}
             rowProps={rowProps}
             expanded={expandedRows?.[id]}
             highlighted={highlightKey != null && String(id) === highlightKey}

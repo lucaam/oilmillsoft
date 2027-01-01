@@ -239,7 +239,7 @@ describe('PublicQueueViewPage', () => {
     readCache.saveSnapshot.mockResolvedValue(null)
     renderPage()
     const ready = await screen.findAllByTestId('public-ready-item')
-    expect(ready[0].querySelector('svg')).toHaveAttribute('fill', 'var(--mantine-color-green-light-color)')
+    expect(ready[0].querySelector('svg')).toHaveAttribute('fill', 'var(--app-text-success)')
   })
 
   it('names the mill, lists what is ready to pick up and refreshes on request', async () => {

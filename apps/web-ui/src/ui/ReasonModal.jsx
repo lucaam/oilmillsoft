@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Group, Modal, Stack, Text, Textarea } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
+import useLayoutMode from '../hooks/useLayoutMode'
 import OnlineOnly from '../offline/OnlineOnly'
 import ErrorAlert from './ErrorAlert'
 import useReturnFocus from './useReturnFocus'
@@ -10,6 +11,8 @@ import useReturnFocus from './useReturnFocus'
 // `children`, above the reason; `canConfirm` adds their own validity. `children` may be a
 // function of { submitted }, so an extra field shows its own error after a confirm attempt.
 // `onConfirm(reason)` returns a promise: a refusal shows in the modal, which stays open.
+// With a mouse the reason takes the focus; on a touch screen the title does, or the keyboard
+// would open over the buttons.
 // Subjects: <testSubj>-modal, -reason, -confirm, -cancel, -error.
 export default function ReasonModal({
   opened = true,
@@ -28,6 +31,7 @@ export default function ReasonModal({
   modalTestSubj = `${testSubj}-modal`,
 }) {
   const { t } = useTranslation()
+  const { touch } = useLayoutMode()
   const [reason, setReason] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -52,7 +56,13 @@ export default function ReasonModal({
   }
 
   return (
-    <Modal ref={panel} opened={opened} onClose={busy ? () => {} : onClose} title={title} attributes={{ content: { 'data-test-subj': modalTestSubj } }}>
+    <Modal
+      ref={panel}
+      opened={opened}
+      onClose={busy ? () => {} : onClose}
+      title={title}
+      attributes={{ content: { 'data-test-subj': modalTestSubj }, ...(touch ? { title: { tabIndex: -1, 'data-autofocus': true } } : {}) }}
+    >
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
           {description && <Text size="sm">{description}</Text>}
@@ -67,7 +77,7 @@ export default function ReasonModal({
             onChange={(event) => setReason(event.currentTarget.value)}
             error={submitted && !valid ? t('ui.reason_length', { min: minLength, max: maxLength }) : null}
             disabled={busy}
-            data-autofocus
+            data-autofocus={touch ? undefined : true}
             data-test-subj={`${testSubj}-reason`}
           />
           <ErrorAlert error={error} data-test-subj={`${testSubj}-error`} />
