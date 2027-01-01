@@ -579,6 +579,51 @@ describe('DataTable row actions', () => {
     expect(onDelete).toHaveBeenCalledTimes(1)
   })
 
+  it('says under a disabled item of the ⋯ menu why it cannot run, and nothing more under an enabled one', () => {
+    renderTable({
+      items: customers.slice(0, 2),
+      actions: [
+        { name: 'Elimina', description: (row) => (row.id === 2 ? 'Non disponibile offline' : 'Elimina il cliente'), enabled: (row) => row.id !== 2, 'data-test-subj': 'customer-delete' },
+        { name: 'Reimposta password', description: 'Reimposta password', enabled: () => false, 'data-test-subj': 'users-reset-password' },
+      ],
+    })
+    fireEvent.click(within(screen.getByTestId('row-2')).getByTestId('data-table-row-menu'))
+    const item = screen.getByTestId('customer-delete')
+    expect(item).toBeDisabled()
+    expect(within(item).getByText('Non disponibile offline')).toBeVisible()
+    expect(item).toHaveAccessibleName('Elimina')
+    expect(item).toHaveAccessibleDescription('Non disponibile offline')
+    expect(item).toHaveAttribute('data-reason', 'true')
+    // a description that repeats the name adds nothing
+    expect(screen.getByTestId('users-reset-password')).toHaveTextContent(/^Reimposta password$/)
+    cleanup()
+
+    renderTable({ items: customers.slice(0, 1), actions: [{ name: 'Elimina', description: 'Elimina il cliente', 'data-test-subj': 'customer-delete' }] })
+    fireEvent.click(screen.getByTestId('data-table-row-menu'))
+    expect(screen.getByTestId('customer-delete')).toHaveTextContent(/^Elimina$/)
+    expect(screen.getByTestId('customer-delete')).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('says why a disabled icon action cannot run, in its tooltip and as its description', async () => {
+    renderTable({
+      items: customers.slice(0, 2),
+      actions: [{
+        name: 'Elimina', description: 'Non disponibile offline', icon: IconPencil, isPrimary: true, enabled: (row) => row.id !== 2, 'data-test-subj': 'customer-delete',
+      }],
+    })
+    const enabled = within(screen.getByTestId('row-1')).getByTestId('customer-delete')
+    expect(enabled).toHaveAccessibleName('Elimina')
+    expect(enabled).not.toHaveAttribute('aria-describedby')
+    const disabled = within(screen.getByTestId('row-2')).getByTestId('customer-delete')
+    expect(disabled).toHaveAttribute('aria-disabled', 'true')
+    expect(disabled).toHaveAccessibleName('Elimina')
+    expect(disabled).toHaveAccessibleDescription('Non disponibile offline')
+    fireEvent.mouseEnter(disabled)
+    const tooltip = await screen.findByRole('tooltip')
+    expect(tooltip).toHaveTextContent('Elimina')
+    expect(tooltip).toHaveTextContent('Non disponibile offline')
+  })
+
   it('never runs a disabled action, a link one either', () => {
     const onOpen = vi.fn()
     renderTable({ items: customers.slice(0, 1), actions: [{ name: 'Apri', href: '/customers/1', onClick: onOpen, enabled: () => false, 'data-test-subj': 'customer-open' }] })

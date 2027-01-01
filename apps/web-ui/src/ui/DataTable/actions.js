@@ -26,7 +26,8 @@ const safely = (check, row, fallback) => {
 }
 
 // The actions of a row with every per-row value read. `available` false: left out;
-// `enabled` false: shown disabled.
+// `enabled` false: shown disabled, with `hint` (the description beside a name that is a string)
+// saying why.
 export function rowActions(actions, row) {
   return (actions || [])
     .filter((action) => safely(action.available, row, true))
@@ -38,6 +39,7 @@ export function rowActions(actions, row) {
         source: action,
         name,
         label: typeof name === 'string' ? name : (typeof description === 'string' ? description : undefined),
+        hint: typeof name === 'string' && typeof description === 'string' && description && description !== name ? description : undefined,
         icon: action.icon,
         color: mantineColor(read(action.color, row)),
         href: read(action.href, row),

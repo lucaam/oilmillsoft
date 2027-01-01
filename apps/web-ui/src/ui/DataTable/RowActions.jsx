@@ -1,4 +1,5 @@
-import { ActionIcon, Button, Group, Menu, Tooltip } from '@mantine/core'
+import { useId } from 'react'
+import { ActionIcon, Button, Group, Menu, Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core'
 import { IconDots } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { iconNode, mantineColor, rowActions } from './actions'
@@ -8,9 +9,14 @@ const stop = (event) => event.stopPropagation()
 
 const linkProps = (action) => (action.href ? { component: 'a', href: action.href, target: action.target } : {})
 
+// why a disabled action cannot run (its description), else nothing
+const reasonOf = (action) => (action.enabled ? undefined : action.hint)
+
 function InlineAction({ action, row, touch }) {
+  const reasonId = useId()
   if (action.render) return action.render(row, action.enabled)
   const icon = iconNode(action.icon, 18)
+  const reason = reasonOf(action)
   // disabled through aria-disabled, not `disabled`: a disabled button gets no hover and the
   // tooltip that says why never opens
   const onClick = (event) => {
@@ -25,14 +31,22 @@ function InlineAction({ action, row, touch }) {
     'data-disabled': !action.enabled || undefined,
     'aria-disabled': !action.enabled || undefined,
     onClick,
+    'aria-describedby': reason ? reasonId : undefined,
     'data-test-subj': action.testSubj,
     ...linkProps(action),
   }
+  // the tooltip shows only while hovered or focused: the reason stays in the page for a screen reader
+  const withReason = (control, label) => (reason ? (
+    <>
+      <Tooltip label={label ? <Stack gap={0}><span>{label}</span><span>{reason}</span></Stack> : reason}>{control}</Tooltip>
+      <VisuallyHidden id={reasonId}>{reason}</VisuallyHidden>
+    </>
+  ) : control)
   if (action.asButton || !icon) {
-    return (
+    return withReason(
       <Button variant="subtle" size={touch ? undefined : 'xs'} leftSection={icon} {...common}>
         {action.name}
-      </Button>
+      </Button>,
     )
   }
   const button = (
@@ -40,7 +54,36 @@ function InlineAction({ action, row, touch }) {
       {icon}
     </ActionIcon>
   )
+  if (reason) return withReason(button, action.label)
   return action.label ? <Tooltip label={action.label}>{button}</Tooltip> : button
+}
+
+// An action of the ⋯ menu; a disabled one says why under its name (named by the name alone).
+function MenuAction({ action, row }) {
+  const id = useId()
+  const reason = reasonOf(action)
+  return (
+    <Menu.Item
+      leftSection={iconNode(action.icon, 16)}
+      color={action.color === 'gray' ? undefined : action.color}
+      disabled={!action.enabled}
+      onClick={() => {
+        if (action.enabled) action.source.onClick?.(row)
+      }}
+      mod={{ reason: Boolean(reason) }}
+      aria-labelledby={reason ? `${id}-name` : undefined}
+      aria-describedby={reason ? `${id}-reason` : undefined}
+      data-test-subj={action.testSubj}
+      {...(action.enabled ? linkProps(action) : {})}
+    >
+      {reason ? (
+        <>
+          <span id={`${id}-name`}>{action.name}</span>
+          <Text component="span" display="block" size="xs" c="dimmed" id={`${id}-reason`} data-test-subj={`${action.testSubj}-reason`}>{reason}</Text>
+        </>
+      ) : action.name}
+    </Menu.Item>
+  )
 }
 
 // isPrimary actions (and custom `render` ones) in the row, the others in the ⋯ menu.
@@ -61,21 +104,7 @@ export default function RowActions({ actions, row, touch }) {
             </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
-            {inMenu.map((action) => (
-              <Menu.Item
-                key={action.key}
-                leftSection={iconNode(action.icon, 16)}
-                color={action.color === 'gray' ? undefined : action.color}
-                disabled={!action.enabled}
-                onClick={() => {
-                  if (action.enabled) action.source.onClick?.(row)
-                }}
-                data-test-subj={action.testSubj}
-                {...(action.enabled ? linkProps(action) : {})}
-              >
-                {action.name}
-              </Menu.Item>
-            ))}
+            {inMenu.map((action) => <MenuAction key={action.key} action={action} row={row} />)}
           </Menu.Dropdown>
         </Menu>
       )}
