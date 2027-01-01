@@ -120,6 +120,7 @@
     "preview_ticket": "Lot no. {{number}} · {{customer}}",
     "preview_error": "Preview not available",
     "preview_failed": "Preview failed",
+    "preview_tickets_failed": "Batches not read: the preview uses the sample values.",
     "channel_not_configured": "The channel is not enabled in $t(nav.admin): the notices will be skipped.",
     "template_saved": "Template saved",
     "template_save_failed": "Template not saved",
