@@ -25,7 +25,7 @@ Scopo: fornire regole chiare per lo sviluppo dei modelli Django, dello schema DB
 4) Test backend (unit e integrazione)
 - Framework: `pytest` + `pytest-django`, dati con `factory_boy` (`oilmill/tests/factories.py`), **solo su PostgreSQL**.
 - Le nuove funzionalità hanno test per modelli, serializer e endpoint: caso felice, permessi per ruolo, validazione, concorrenza se rilevante.
-- Test di migrazione: per i cambiamenti complessi, test che applicano le migrazioni in sequenza e verificano l'integrità dei dati (`test_migration_*.py`).
+- Test di migrazione: per i cambiamenti complessi, test che applicano le migrazioni in sequenza e verificano l'integrità dei dati, in `oilmill/tests/migrations/` (marker `migrations`, che `-m "not migrations"` esclude).
 - Esecuzione: `docker compose --profile test run --rm backend-test` (ruff, `makemigrations --check`, pytest), oppure `cd apps/backend && pytest -q` con `OILMILL_DATABASE_URL` verso un Postgres.
 
 5) Strumenti di sviluppo e dati di prova
