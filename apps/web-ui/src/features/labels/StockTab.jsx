@@ -153,7 +153,7 @@ function MillLotFlyout({ onClose, onSaved }) {
       title={t('labels.stock.lot_new_title')}
       subtitle={t('labels.stock.lot_new_help')}
       onClose={onClose}
-      // with a confirmation asked, Enter shows it: only the footer's button confirms
+      // with a question pending, Enter sends nothing: only the footer's button confirms
       onSubmit={confirmation.guardSubmit(submit)}
       busy={busy}
       footer={footer}
@@ -378,7 +378,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
   )
 
   return (
-    // with a confirmation asked, Enter shows it: only the footer's button confirms
+    // with a question pending, Enter sends nothing: only the footer's button confirms
     <FormDrawer title={t('labels.stock.movement_title', { lot: lot.lot_code })} size="sm" onClose={onClose}
       onSubmit={confirmation.guardSubmit(submit)} busy={busy} footer={footer} data-test-subj="fg-movement-flyout">
       <ErrorAlert error={error} data-test-subj="fg-movement-error" />

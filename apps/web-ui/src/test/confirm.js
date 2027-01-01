@@ -7,3 +7,9 @@ export async function clickArmed(button) {
   await waitFor(() => expect(button).toBeEnabled(), { timeout: CONFIRM_ARM_MS + 1000 })
   fireEvent.click(button)
 }
+
+// The confirmation of a question is no submit button of its form: Enter in a field never sends it.
+export function expectNoSubmit(button) {
+  expect(button).toHaveAttribute('type', 'button')
+  expect(button).not.toHaveAttribute('form')
+}

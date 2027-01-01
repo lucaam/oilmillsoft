@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { notifications } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
-import { clickArmed } from '../../../test/confirm'
+import { clickArmed, expectNoSubmit } from '../../../test/confirm'
 
 vi.mock('../../../notifications/NotificationProvider', () => ({
   useNotificationContext: () => ({ addToast: () => {} }),
@@ -573,6 +573,7 @@ describe('StockOperationFlyout', () => {
     expect(notice).toBe(within(flyout).getByTestId('stock-transfer-confirmation'))
     expect(notice).toHaveFocus()
     expect(save).toBeDisabled()
+    expectNoSubmit(save)
     fireEvent.click(save) // the second half of the double-click, on «Conferma e registra»
     fireEvent.submit(within(flyout).getByTestId('stock-transfer-kg').closest('form')) // an Enter in a field
     await waitFor(() => expect(save).toBeEnabled(), { timeout: 2000 })

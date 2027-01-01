@@ -192,7 +192,7 @@ function ShareModal({ member, nominal, onClose, onSaved }) {
   return (
     <Modal opened onClose={saving ? () => {} : onClose} title={t('cooperative.shares.record_title', { number: member.number })}
       attributes={{ content: { 'data-test-subj': 'cooperative-shares-modal' } }}>
-      {/* with a confirmation asked, Enter shows it: only the button confirms */}
+      {/* with a question pending, Enter sends nothing: only the button confirms */}
       <form id="cooperative-shares-form" onSubmit={confirmation.guardSubmit(save)} noValidate>
         <Stack gap="md">
           <NativeSelect label={t('cooperative.shares.kind')} data={SHARE_KINDS.map((value) => ({ value, label: t(`cooperative.share_kinds.${value}`) }))}

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
-import { clickArmed } from '../../../test/confirm'
+import { clickArmed, expectNoSubmit } from '../../../test/confirm'
 
 // the picker searches the customers on the server: a button that picks the customer 7 is enough here
 vi.mock('../../../ui/CustomerPicker', () => ({
@@ -586,6 +586,7 @@ describe('OilPurchasesTab', () => {
     await clickArmed(save)
     await within(flyout).findByTestId('oil-purchase-confirm-tank_mixed_origin')
     expect(within(flyout).getByRole('group', { name: 'Avvisi da confermare' })).toHaveFocus()
+    expectNoSubmit(save)
     fireEvent.click(save) // the second half of a double-click: the reason of the first question is still there
     fireEvent.submit(within(flyout).getByTestId('oil-purchase-kg').closest('form')) // an Enter in a field
     await waitFor(() => expect(save).toBeEnabled(), { timeout: 2000 })

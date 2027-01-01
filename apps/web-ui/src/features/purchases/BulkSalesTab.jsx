@@ -130,7 +130,7 @@ function BulkSaleFlyout({ onClose, onSaved }) {
 
   return (
     <FormDrawer opened size="lg" title={t('purchases.sales.new_title')} onClose={onClose} busy={write.busy} footer={footer} data-test-subj="bulk-sale-flyout">
-      {/* with a confirmation asked, Enter shows it: only the footer's button confirms */}
+      {/* with a question pending, Enter sends nothing: only the footer's button confirms */}
       <form id="bulk-sale-form" onSubmit={confirmation.guardSubmit(submit)} noValidate>
         <Stack gap="md">
           <Input.Wrapper label={t('purchases.sales.destination')}>

@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
+import { expectNoSubmit } from '../../../test/confirm'
 
 
 import i18n from '../../../i18n'
@@ -286,6 +287,7 @@ describe('the settlements tab', () => {
     const save = screen.getByTestId('cooperative-advance-save')
     // right after the question neither a click nor Enter confirms it, the reason typed or not
     expect(screen.getByRole('group', { name: 'Avvisi da confermare' })).toHaveFocus()
+    expectNoSubmit(save)
     fireEvent.click(save)
     fireEvent.submit(screen.getByTestId('cooperative-advance-amount').closest('form'))
     await waitFor(() => expect(save).toBeEnabled(), { timeout: 2000 })

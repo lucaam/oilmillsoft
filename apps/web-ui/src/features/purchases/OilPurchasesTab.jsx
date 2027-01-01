@@ -154,7 +154,7 @@ function OilPurchaseFlyout({ onClose, onSaved }) {
 
   return (
     <FormDrawer opened title={t('purchases.oil.new_title')} onClose={onClose} busy={write.busy} footer={footer} data-test-subj="oil-purchase-flyout">
-      {/* with a confirmation asked, Enter shows it: only the footer's button confirms */}
+      {/* with a question pending, Enter sends nothing: only the footer's button confirms */}
       <form id="oil-purchase-form" onSubmit={confirmation.guardSubmit(submit)} noValidate>
         <Stack gap="md">
           <Input.Wrapper label={t('purchases.oil.source')} description={t(`purchases.oil.source_help.${form.source}`)} inputWrapperOrder={['label', 'input', 'description']}>

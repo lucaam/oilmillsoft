@@ -528,7 +528,7 @@ function AdvanceForm({ plan, members, campaignId, onSaved }) {
   }
   return (
     <Paper withBorder p="md" data-test-subj="cooperative-advance-form">
-      {/* with a confirmation asked, Enter shows it: only the button confirms */}
+      {/* with a question pending, Enter sends nothing: only the button confirms */}
       <form onSubmit={confirmation.guardSubmit(save)} noValidate>
         <Stack gap="sm">
           <Title order={3} size="h5">{t('cooperative.advances.title')}</Title>

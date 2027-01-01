@@ -10,8 +10,9 @@ export const CONFIRM_ARM_MS = 600
 // `pending` is a new value at each question, null without one. ask(update) renders the question
 // at once (`update` sets what `pending` comes from) and reveal()s it: its ConfirmationNotice comes
 // into view with the focus. guardSubmit(submit) is a form's submit: with a question pending, Enter
-// reveals it and never confirms. The control that confirms is `armed` only CONFIRM_ARM_MS after
-// the question appears.
+// sends nothing (a form the browser still submits, with one text field, shows the question again).
+// The control that confirms is `armed` only CONFIRM_ARM_MS after the question appears, and is no
+// submit button: the form's Enter never reaches it.
 export default function useConfirmation(pending) {
   const noticeRef = useRef(null)
   const [armedFor, setArmedFor] = useState(null)

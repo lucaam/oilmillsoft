@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
-import { clickArmed } from '../../../test/confirm'
+import { clickArmed, expectNoSubmit } from '../../../test/confirm'
 
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, error, 'data-test-subj': subj }) => (
@@ -590,6 +590,7 @@ describe('the trade rules of a bulk sale', () => {
     await within(flyout).findByTestId('bulk-sale-confirm-category_unclassified_sale')
     const notice = within(flyout).getByRole('group', { name: 'Avvisi da confermare' })
     expect(notice).toHaveFocus()
+    expectNoSubmit(save)
     fireEvent.click(save) // the second half of a double-click on «Conferma e registra»
     fireEvent.submit(within(flyout).getByTestId('bulk-sale-notes').closest('form')) // an Enter in a field
     await waitFor(() => expect(save).toBeEnabled(), { timeout: 2000 })

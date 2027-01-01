@@ -9,7 +9,7 @@ vi.mock('../../../ui/CustomerPicker', () => ({
 }))
 
 import { renderUi } from '../../../test/renderUi'
-import { clickArmed } from '../../../test/confirm'
+import { clickArmed, expectNoSubmit } from '../../../test/confirm'
 import ArticlesTab from '../ArticlesTab'
 import LabelsPolicyPanel from '../LabelsPolicyPanel'
 import PrintsTab from '../PrintsTab'
@@ -388,6 +388,7 @@ describe('StockTab: the lots of the mill', () => {
     expect(within(flyout).queryByTestId('mill-lot-save')).toBeNull()
     const confirm = within(flyout).getByTestId('mill-lot-confirm')
     expect(confirm).toBeDisabled()
+    expectNoSubmit(confirm)
     fireEvent.click(confirm) // the second half of a double-click on «Registra il lotto»
     const kg = within(flyout).getByTestId('mill-lot-kg')
     kg.focus()

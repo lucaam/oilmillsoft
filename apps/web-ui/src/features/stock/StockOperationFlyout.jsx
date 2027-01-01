@@ -219,7 +219,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
   )
 
   return (
-    // with a confirmation asked, Enter shows it: only the footer's button confirms
+    // with a question pending, Enter sends nothing: only the footer's button confirms
     <FormDrawer title={t(`stock.${kind}.title`)} size="sm" onClose={onClose} onSubmit={confirmation.guardSubmit(submit)} busy={busy} footer={footer}
       data-test-subj={subj('flyout')}>
       {kind === 'withdrawal' && (customer ? (
