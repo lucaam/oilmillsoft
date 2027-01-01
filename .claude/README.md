@@ -95,7 +95,7 @@ Indice degli agenti (`.claude/agents/`) e delle skill (`.claude/skills/`) del pr
 - Gli agenti che scrivono lavorano nel proprio ambito. Si fermano, invece di procedere, se devono toccare un file fuori ambito, cambiare un contratto, aggiungere una dipendenza o una migrazione non prevista.
 - Ogni agente chiude il report con uno stato: `FATTO`, `FATTO_CON_DUBBI`, `BLOCCATO` o `SERVE_CONTESTO`.
 - Commit con l'identità del repository; nessun push né PR senza l'autorizzazione esplicita del titolare.
-- **GitHub** (dal 30/12/2026, repository pubblico): su `main` si entra solo con una PR squash, a storia lineare e con i controlli richiesti verdi; i tag `v*` sono immutabili; il titolo della PR, in Conventional Commits, decide la release. Dettagli nella skill `/flusso-pr`. Niente segreti, dati personali o dump nel repository.
+- **GitHub** (dal 30/12/2026, repository pubblico): su `main` si entra solo con una PR squash, a storia lineare e con i controlli richiesti verdi; i tag `v*` sono immutabili; il titolo della PR, in Conventional Commits, decide la release; una sezione `## Novità` nel corpo (1-3 righe in italiano per l'utente, facoltativa) diventa l'annuncio della versione nell'app. Dettagli nella skill `/flusso-pr`. Niente segreti, dati personali o dump nel repository.
 
 ## Misure di partenza (`3d385a0`)
 Prese con gli script di `caccia-slop` e `contratto-api` al commit di partenza della riscrittura, per confrontare prima e dopo.
