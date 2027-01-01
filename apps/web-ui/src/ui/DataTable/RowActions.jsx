@@ -9,14 +9,11 @@ const stop = (event) => event.stopPropagation()
 
 const linkProps = (action) => (action.href ? { component: 'a', href: action.href, target: action.target } : {})
 
-// why a disabled action cannot run (its description), else nothing
-const reasonOf = (action) => (action.enabled ? undefined : action.hint)
-
 function InlineAction({ action, row, touch }) {
   const reasonId = useId()
   if (action.render) return action.render(row, action.enabled)
   const icon = iconNode(action.icon, 18)
-  const reason = reasonOf(action)
+  const reason = action.disabledReason
   // disabled through aria-disabled, not `disabled`: a disabled button gets no hover and the
   // tooltip that says why never opens
   const onClick = (event) => {
@@ -58,10 +55,10 @@ function InlineAction({ action, row, touch }) {
   return action.label ? <Tooltip label={action.label}>{button}</Tooltip> : button
 }
 
-// An action of the ⋯ menu; a disabled one says why under its name (named by the name alone).
+// An action of the ⋯ menu; a disabled one with a `disabledReason` says it under its name (named by the name alone).
 function MenuAction({ action, row }) {
   const id = useId()
-  const reason = reasonOf(action)
+  const reason = action.disabledReason
   return (
     <Menu.Item
       leftSection={iconNode(action.icon, 16)}

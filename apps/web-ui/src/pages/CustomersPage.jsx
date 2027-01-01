@@ -434,11 +434,11 @@ export default function CustomersPage({ user }) {
     return { name: t('customers.edit'), icon: IconPencil, onClick: openEdit, 'data-test-subj': 'customer-edit' }
   }
 
-  const deleteReason = online ? t('customers.delete_description') : t('offline.online_only.reason')
   // an icon in the row with a mouse; at a touch in the row's ⋯ menu, where a slip next to "Modifica" cannot open it
   const actions = canManage ? [{
     name: t('customers.delete'),
-    description: deleteReason,
+    description: t('customers.delete_description'),
+    disabledReason: online ? null : t('offline.online_only.reason'),
     type: 'icon',
     icon: IconTrash,
     color: 'danger',
