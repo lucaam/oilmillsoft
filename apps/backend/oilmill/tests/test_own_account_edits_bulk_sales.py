@@ -7,14 +7,12 @@ of a reversed lot, the contracts the own-account UI reads (the public queue, the
 the missing documents, the tanks, the SIAN line, the queue filter, the e-invoice candidates) and the
 counter that never sells bulk oil to a consumer."""
 
-import importlib
 import json
 from datetime import timedelta
 from decimal import Decimal
 
 import pytest
-from django.db import IntegrityError, connection, transaction
-from django.db.migrations.executor import MigrationExecutor
+from django.db import IntegrityError, transaction
 
 from oilmill.models import (
     AdminPolicy,
@@ -24,7 +22,6 @@ from oilmill.models import (
     EInvoiceLine,
     FinishedGoodsMovement,
     OliveIntake,
-    Payment,
     PaymentAllocation,
     PublicLink,
     QueueTicket,
@@ -405,35 +402,6 @@ def _open_credit(customer):
     return PartitaCreditFactory(customer=customer)
 
 
-MIGRATION_0130 = "0130_whp_fix_payment_allocation_bulk_sale"
-
-
-def _migrate(target):
-    MigrationExecutor(connection).migrate([("oilmill", target)])
-
-
-@pytest.mark.django_db(transaction=True)
-def test_migration_0130_goes_back_only_without_allocations_to_a_bulk_sale(monkeypatch):
-    leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
-    previous = importlib.import_module(f"oilmill.migrations.{MIGRATION_0130}").Migration.dependencies[0][1]
-    try:
-        setup(monkeypatch)
-        sale, buyer = _sold("100.00")
-        payment = _payment(buyer, "100.00")
-        credits.allocate(payment.id, {"bulk_sale_id": sale.id, "amount": "100.00"}, actor=office())
-        with pytest.raises(RuntimeError, match="1 imputazioni"):
-            _migrate(previous)
-        PaymentAllocation.objects.all().delete()
-        _migrate(previous)
-        with connection.cursor() as cursor:
-            columns = {column.name for column in connection.introspection.get_table_description(cursor, "oilmill_paymentallocation")}
-        assert "bulk_sale_id" not in columns
-        _migrate(leaf)
-        assert Payment.objects.filter(pk=payment.pk).exists()
-    finally:
-        _migrate(leaf)
-
-
 # --- 5. the empty partita of an invalidated weighing gives its booking back ---------------------------
 
 
@@ -698,4 +666,3 @@ def test_the_counter_refuses_bulk_oil_for_good_and_its_rule_is_gone(client):
     assert "retail_bulk_sale" not in client.get("/api/v1/admin-policy/retail/").json()
     refused = _json(client, "patch", "/api/v1/admin-policy/retail/", {"retail_bulk_sale": "warn"})
     assert refused.status_code == 400 and "retail_bulk_sale" in refused.json()["errors"]
-

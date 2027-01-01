@@ -6,6 +6,7 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
 BEFORE = [("oilmill", "0156_audit_queue_partita_number")]
+
 AFTER = [("oilmill", "0157_admin_policy_push_enabled")]
 
 

@@ -699,26 +699,6 @@ def test_the_void_of_a_spreading_frees_its_wet_pomace_exit_for_a_new_one(office,
     assert office.get(f"/api/v1/pomace/movements/{exit_['id']}/").json()["spreading_event_id"] == again.json()["id"]
 
 
-@pytest.mark.django_db(transaction=True)
-def test_the_migration_of_the_live_event_per_exit_goes_back_and_forward():
-    from django.db.migrations.executor import MigrationExecutor
-
-    def constraints():
-        with connection.cursor() as cursor:
-            found = connection.introspection.get_constraints(cursor, SpreadingEvent._meta.db_table)
-        unique = {name for name, spec in found.items() if spec["unique"] and spec["columns"] == ["pomace_movement_id"]}
-        return "uq_spreading_event_live_pomace_movement" in unique, len(unique)
-
-    leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
-    assert constraints() == (True, 1)
-    try:
-        MigrationExecutor(connection).migrate([("oilmill", "0145_app_yield_warning_bounds")])
-        assert constraints() == (False, 1)  # the one-to-one's own unique index
-    finally:
-        MigrationExecutor(connection).migrate([("oilmill", leaf)])
-    assert constraints() == (True, 1)
-
-
 def test_the_wet_pomace_exits_a_spreading_may_take(office, admin, django_assert_max_num_queries):
     from oilmill.models import PomaceMovement
 

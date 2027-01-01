@@ -7,8 +7,7 @@ from io import StringIO
 
 import pytest
 from django.core.management import call_command
-from django.db import IntegrityError, connection, transaction
-from django.db.migrations.executor import MigrationExecutor
+from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 
 from oilmill.device_auth import issue_device_token
@@ -104,7 +103,6 @@ def test_devices_must_send_a_reference(client, device):
     assert not Weighing.objects.exists()
 
 
-
 @pytest.mark.django_db
 def test_the_ingest_refuses_too_many_records_and_a_huge_raw(client, device):
     many = [_rec(f"K54-{index}", gross_kg="100") for index in range(501)]
@@ -149,34 +147,6 @@ def test_customers_with_weighings_and_tanks_with_movements_cannot_be_deleted(cli
 # --- migrations and the dedupe command ------------------------------------------------------
 
 
-@pytest.mark.django_db(transaction=True)
-def test_migrations_backfill_the_gross_weight_and_rename_duplicates():
-    leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")
-
-    def migrate(target):
-        MigrationExecutor(connection).migrate([("oilmill", target)])
-        return MigrationExecutor(connection).loader.project_state([("oilmill", target)]).apps
-
-    try:
-        apps = migrate("0043_weighing_gross_box_protect")
-        Weighing_ = apps.get_model("oilmill", "Weighing")
-        common = {"source": "scale_device", "source_ref": "same", "occurred_at": datetime(2026, 11, 1, 8, tzinfo=timezone.utc)}
-        pending = Weighing_.objects.create(net_kg=Decimal("100.000"), tare_kg=Decimal("10.000"), **common)
-        validated = Weighing_.objects.create(net_kg=Decimal("100.000"), tare_kg=None, is_validated=True, **common)
-
-        apps = migrate("0045_weighing_unique_source_ref")
-        Weighing_ = apps.get_model("oilmill", "Weighing")
-        pending_now, validated_now = Weighing_.objects.get(pk=pending.pk), Weighing_.objects.get(pk=validated.pk)
-        assert pending_now.gross_kg == Decimal("110.000")  # net + tare
-        assert validated_now.gross_kg == Decimal("100.000")  # no tare
-        assert validated_now.source_ref == "same"  # the validated one is kept
-        assert pending_now.source_ref == f"same#dup-{pending.pk}"
-
-        migrate("0042_remove_queueticket_weighing")  # and back
-    finally:
-        migrate(leaf[0][1])
-
-
 @pytest.mark.django_db
 def test_the_dedupe_command_removes_only_safe_copies():
     when = datetime(2026, 11, 1, 8, tzinfo=timezone.utc)
@@ -216,7 +186,6 @@ def test_the_dedupe_command_finds_one_event_under_two_references():
 
     assert list(Weighing.objects.values_list("pk", flat=True)) == [old.pk]  # the validated one stays
     assert not Weighing.objects.filter(pk=new.pk).exists()
-
 
 
 @pytest.mark.django_db

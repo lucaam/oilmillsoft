@@ -1,3 +1,5 @@
+"""Migrations: moved from test_migration_0047.py."""
+
 import importlib
 
 import pytest

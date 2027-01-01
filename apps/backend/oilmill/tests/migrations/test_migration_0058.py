@@ -7,6 +7,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
 BEFORE = [("oilmill", "0057_sso_identity")]
+
 AFTER = [("oilmill", "0058_versions_and_idempotency")]
 
 

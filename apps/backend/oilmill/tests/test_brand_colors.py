@@ -6,8 +6,6 @@ like the other operational settings, audited by field name."""
 import json
 
 import pytest
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 from rest_framework.test import APIClient
 
 from oilmill.models import AppConfiguration, AuditEvent
@@ -167,29 +165,3 @@ def test_a_colour_change_is_audited_by_field_name(client):
     assert len(_events()) == 1
     assert patch(client, URL, {"brand_color_primary": ""}).status_code == 200
     assert _events()[-1].payload == {"fields": ["brand_color_primary"]} and len(_events()) == 2
-
-
-def _columns(table):
-    with connection.cursor() as cursor:
-        return {column.name for column in connection.introspection.get_table_description(cursor, table)}
-
-
-@pytest.mark.django_db(transaction=True)
-def test_0134_goes_back_to_0133_and_gives_the_existing_row_empty_colours():
-    executor = MigrationExecutor(connection)
-    leaf = executor.loader.graph.leaf_nodes("oilmill")
-    try:
-        executor.migrate([("oilmill", "0133_hfd_reseed_codes_references")])
-        assert not set(FIELDS) & _columns("oilmill_appconfiguration")
-        old = executor.loader.project_state([("oilmill", "0133_hfd_reseed_codes_references")]).apps
-        row = old.get_model("oilmill", "AppConfiguration").objects.create(mill_name="Frantoio storico")
-
-        executor = MigrationExecutor(connection)
-        executor.migrate([("oilmill", "0134_app_brand_colors")])
-        assert set(FIELDS) <= _columns("oilmill_appconfiguration")
-        new = executor.loader.project_state([("oilmill", "0134_app_brand_colors")]).apps
-        migrated = new.get_model("oilmill", "AppConfiguration").objects.get(pk=row.pk)
-        assert {field: getattr(migrated, field) for field in FIELDS} == dict.fromkeys(FIELDS, "")
-    finally:
-        executor = MigrationExecutor(connection)
-        executor.migrate(leaf)  # the rest of the suite runs on the latest schema

@@ -10,8 +10,11 @@ from oilmill.models import BottlingRun
 from oilmill.tests.factories import BottlingRunFactory
 
 BEFORE = "0085_sian_fix_seed_code_o0"  # the migration before 0086 (after the SIAN fix round)
+
 SCHEMA = "0086_bottling_fix_round_schema"
+
 DATA = "0087_bottling_categories_vocabulary"
+
 NEW_COLUMNS = {"certification_name", "labelled_at", "labelled_by_id"}
 
 
