@@ -58,12 +58,6 @@ def office(client):
     return client
 
 
-@pytest.fixture
-def admin(client):
-    client.force_login(UserFactory(role="admin"))
-    return client
-
-
 def _json(client, method, url, body=None, **extra):
     return getattr(client, method)(url, json.dumps(body or {}), content_type="application/json", **extra)
 

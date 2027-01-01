@@ -22,12 +22,6 @@ PERSON = {
 }
 
 
-@pytest.fixture
-def office_client(client):
-    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
-    return client
-
-
 def _post(client, payload):
     return client.post("/api/v1/customers/", json.dumps(payload), content_type="application/json")
 
@@ -73,8 +67,8 @@ def test_the_tax_code_rule_is_the_import_s(code, valid):
     assert is_valid_tax_code(code) is valid
 
 
-def test_company_with_numeric_tax_code_is_accepted(office_client):
-    response = _post(office_client, {
+def test_company_with_numeric_tax_code_is_accepted(office):
+    response = _post(office, {
         "full_name": "Frantoio Sociale Soc. Coop.", "tax_code": "12345678903", "vat_number": "12345678903",
         "mobile": "+393331234567", "street_type": "Via", "street_name": "Olivi", "street_number": "3",
     })
@@ -82,45 +76,45 @@ def test_company_with_numeric_tax_code_is_accepted(office_client):
     assert response.json()["customer_type"] == 2
 
 
-def test_person_gets_customer_type_1(office_client):
-    response = _post(office_client, PERSON)
+def test_person_gets_customer_type_1(office):
+    response = _post(office, PERSON)
     assert response.status_code == 201, response.content
     assert response.json()["customer_type"] == 1
 
 
-def test_partial_patch_does_not_require_the_whole_record(office_client):
+def test_partial_patch_does_not_require_the_whole_record(office):
     customer = CustomerFactory()
-    response = _patch(office_client, customer, {"mobile": "+393339998877"})
+    response = _patch(office, customer, {"mobile": "+393339998877"})
     assert response.status_code == 200, response.content
     customer.refresh_from_db()
     assert customer.mobile == "+393339998877"
 
 
-def test_updates_merge_extra_instead_of_wiping_legacy_data(office_client):
+def test_updates_merge_extra_instead_of_wiping_legacy_data(office):
     customer = CustomerFactory(extra={"legacy_id": 4711, "tb1_flag": "X"})
-    assert _patch(office_client, customer, {"mobile": "+393339998877"}).status_code == 200
-    assert _patch(office_client, customer, {"extra": {"note": "ok"}}).status_code == 200
+    assert _patch(office, customer, {"mobile": "+393339998877"}).status_code == 200
+    assert _patch(office, customer, {"extra": {"note": "ok"}}).status_code == 200
     customer.refresh_from_db()
     assert customer.extra == {"legacy_id": 4711, "tb1_flag": "X", "note": "ok"}
 
 
-def test_saving_a_customer_never_calls_the_geocoder(office_client, monkeypatch):
+def test_saving_a_customer_never_calls_the_geocoder(office, monkeypatch):
     def no_network(*args, **kwargs):
         raise AssertionError("no external geocoding on save")
 
     monkeypatch.setattr("requests.get", no_network)
-    assert _post(office_client, PERSON).status_code == 201
+    assert _post(office, PERSON).status_code == 201
 
 
-def test_quick_create_allows_a_missing_address_and_flags_it(office_client):
+def test_quick_create_allows_a_missing_address_and_flags_it(office):
     payload = {"first_name": "Luigi", "last_name": "Bianchi", "quick_create": True}
-    response = _post(office_client, payload)
+    response = _post(office, payload)
     assert response.status_code == 201, response.content
     customer = Customer.objects.get(pk=response.json()["id"])
     assert customer.street_name == "" and customer.address == ""
     assert "missing_address" in customer_quality_issues(customer)
 
-    without_flag = _post(office_client, {"first_name": "Luigi", "last_name": "Verdi"})
+    without_flag = _post(office, {"first_name": "Luigi", "last_name": "Verdi"})
     assert without_flag.status_code == 400
 
 
@@ -137,30 +131,30 @@ def test_country_list_is_the_full_iso_set():
     assert COUNTRY_CODES["US"]
 
 
-def test_quick_create_is_ignored_on_updates(office_client):
+def test_quick_create_is_ignored_on_updates(office):
     # Security review: honoured on PATCH, it allowed wiping the address.
     customer = CustomerFactory()
-    response = _patch(office_client, customer, {"street_name": "", "street_number": "", "address": "", "quick_create": True})
+    response = _patch(office, customer, {"street_name": "", "street_number": "", "address": "", "quick_create": True})
     assert response.status_code == 400
     customer.refresh_from_db()
     assert customer.street_name == "Roma"
 
 
-def test_changing_the_country_revalidates_the_stored_fiscal_ids(office_client):
+def test_changing_the_country_revalidates_the_stored_fiscal_ids(office):
     customer = CustomerFactory(country_code="DE", tax_code="DE123456789X", province="", postal_code="80331", city="München")
-    response = _patch(office_client, customer, {"country_code": "IT"})
+    response = _patch(office, customer, {"country_code": "IT"})
     assert response.status_code == 400
     assert "tax_code" in response.json()
 
 
-def test_unrelated_edits_do_not_revalidate_legacy_fiscal_ids(office_client):
+def test_unrelated_edits_do_not_revalidate_legacy_fiscal_ids(office):
     customer = CustomerFactory(tax_code="LEGACY-BAD")  # imported data, reported by data_quality
-    assert _patch(office_client, customer, {"phone": "080123456"}).status_code == 200
+    assert _patch(office, customer, {"phone": "080123456"}).status_code == 200
 
 
-def test_a_company_name_survives_a_patch_of_the_contact_name(office_client):
+def test_a_company_name_survives_a_patch_of_the_contact_name(office):
     company = CustomerFactory(first_name="", last_name="", full_name="Oleificio Rossi S.r.l.", vat_number="12345678903", customer_type=2)
-    response = _patch(office_client, company, {"first_name": "Mario"})
+    response = _patch(office, company, {"first_name": "Mario"})
     assert response.status_code == 200, response.content
     company.refresh_from_db()
     assert company.full_name == "Oleificio Rossi S.r.l."
@@ -268,9 +262,9 @@ def test_the_office_still_finds_a_customer_by_tax_code_and_phone(client):
             "C0007"], query
 
 
-def test_a_customer_is_edited_with_patch_only(office_client):
+def test_a_customer_is_edited_with_patch_only(office):
     customer = CustomerFactory(first_name="Mario", last_name="Rossi")
-    replaced = office_client.put(f"/api/v1/customers/{customer.id}/", json.dumps({**PERSON, "first_name": "Luigi"}),
+    replaced = office.put(f"/api/v1/customers/{customer.id}/", json.dumps({**PERSON, "first_name": "Luigi"}),
                                  content_type="application/json")
     assert replaced.status_code == 405
     assert Customer.objects.get(pk=customer.id).first_name == "Mario"
@@ -280,13 +274,13 @@ def test_a_customer_is_edited_with_patch_only(office_client):
 # --- membership: the members' book decides it while the cooperative is on --------------------------
 
 
-def test_with_the_cooperative_on_the_membership_changes_only_in_the_members_book(office_client):
+def test_with_the_cooperative_on_the_membership_changes_only_in_the_members_book(office):
     AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(cooperative_mode=AdminPolicy.ON)
     customer = CustomerFactory(is_member=False)
 
-    refused = _patch(office_client, customer, {"is_member": True})
-    created = _post(office_client, {**PERSON, "customer_number": "SOCIO1", "is_member": True})
-    unchanged = _patch(office_client, customer, {"is_member": False, "city": "Bitonto"})
+    refused = _patch(office, customer, {"is_member": True})
+    created = _post(office, {**PERSON, "customer_number": "SOCIO1", "is_member": True})
+    unchanged = _patch(office, customer, {"is_member": False, "city": "Bitonto"})
 
     assert refused.status_code == 409
     assert (refused.json()["code"], refused.json()["field"]) == ("member_book_managed", "is_member")
@@ -298,9 +292,9 @@ def test_with_the_cooperative_on_the_membership_changes_only_in_the_members_book
     assert not AuditEvent.objects.filter(event_type="customer.updated", payload__fields__contains=["is_member"]).exists()
 
 
-def test_with_the_cooperative_off_the_office_marks_a_member(office_client):
+def test_with_the_cooperative_off_the_office_marks_a_member(office):
     customer = CustomerFactory(is_member=False)
-    assert _patch(office_client, customer, {"is_member": True}).status_code == 200
+    assert _patch(office, customer, {"is_member": True}).status_code == 200
     assert Customer.objects.get(pk=customer.id).is_member is True
 
 
@@ -313,14 +307,14 @@ def _rossi(number, **fields):
                               **fields})
 
 
-def test_missing_contacts_are_warnings_and_wrong_data_is_to_be_corrected(office_client):
+def test_missing_contacts_are_warnings_and_wrong_data_is_to_be_corrected(office):
     complete, contacts, wrong = _rossi("Q1"), _rossi("Q2", mobile="", email=""), _rossi("Q3", tax_code="RSSMRA80A01H501X")
 
     def quality(customer):
-        return office_client.get(f"/api/v1/customers/{customer.id}/").json()["data_quality"]
+        return office.get(f"/api/v1/customers/{customer.id}/").json()["data_quality"]
 
     def numbers(query):
-        return [row["customer_number"] for row in office_client.get(f"/api/v1/customers/?{query}").json()["results"]]
+        return [row["customer_number"] for row in office.get(f"/api/v1/customers/?{query}").json()["results"]]
 
     assert quality(complete) == {"needs_correction": False, "issues": []}
     assert quality(contacts) == {"needs_correction": False, "issues": [
@@ -332,23 +326,23 @@ def test_missing_contacts_are_warnings_and_wrong_data_is_to_be_corrected(office_
     assert numbers("needs_correction=false&correction_code=invalid_tax_code") == ["Q1", "Q2"]
 
 
-def test_the_quality_filters_cost_the_same_queries_for_one_or_many_customers(office_client, django_assert_max_num_queries):
+def test_the_quality_filters_cost_the_same_queries_for_one_or_many_customers(office, django_assert_max_num_queries):
     CustomerFactory(email="")
     with django_assert_max_num_queries(10):
-        assert office_client.get("/api/v1/customers/?needs_correction=true").status_code == 200
+        assert office.get("/api/v1/customers/?needs_correction=true").status_code == 200
     CustomerFactory.create_batch(10, email="", mobile="", country_code="IT", phone="080123456")
     with django_assert_max_num_queries(10):
-        assert office_client.get("/api/v1/customers/?correction_code=missing_email").json()["count"] == 11
+        assert office.get("/api/v1/customers/?correction_code=missing_email").json()["count"] == 11
 
 
-def test_with_the_cooperative_on_the_import_creates_a_customer_without_its_membership(office_client):
+def test_with_the_cooperative_on_the_import_creates_a_customer_without_its_membership(office):
     # services/ingestion's create_customer sends the payload again without is_member on this refusal
     AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(cooperative_mode="on")
     payload = {**PERSON, "customer_number": "L1042", "is_member": True}
-    refused = _post(office_client, payload)
+    refused = _post(office, payload)
     assert (refused.status_code, refused.json().get("code"), refused.json().get("field")) == (409, "member_book_managed", "is_member")
     assert not Customer.objects.filter(customer_number="L1042").exists()
-    created = _post(office_client, {key: value for key, value in payload.items() if key != "is_member"})
+    created = _post(office, {key: value for key, value in payload.items() if key != "is_member"})
     assert created.status_code == 201, created.content
     assert Customer.objects.get(customer_number="L1042").is_member is False
 
@@ -359,12 +353,12 @@ NUMBER_TAKEN = {"detail": "Numero cliente già usato: scegline un altro.", "code
                 "field": "customer_number"}
 
 
-def test_a_number_of_another_customer_is_refused_on_creation_and_on_edit(office_client):
+def test_a_number_of_another_customer_is_refused_on_creation_and_on_edit(office):
     taken = CustomerFactory(customer_number="C0042")
     other = CustomerFactory(customer_number="C0043", city="Bari")
 
-    created = _post(office_client, {**PERSON, "customer_number": " C0042 "})
-    edited = _patch(office_client, other, {"customer_number": "C0042", "city": "Bitonto"})
+    created = _post(office, {**PERSON, "customer_number": " C0042 "})
+    edited = _patch(office, other, {"customer_number": "C0042", "city": "Bitonto"})
 
     assert (created.status_code, created.json()) == (409, NUMBER_TAKEN)
     assert (edited.status_code, edited.json()) == (409, NUMBER_TAKEN)
@@ -375,10 +369,10 @@ def test_a_number_of_another_customer_is_refused_on_creation_and_on_edit(office_
     assert not AuditEvent.objects.filter(event_type__in=["customer.created", "customer.updated"]).exists()
 
 
-def test_a_customer_keeps_its_own_number_on_an_edit(office_client):
+def test_a_customer_keeps_its_own_number_on_an_edit(office):
     customer = CustomerFactory(customer_number="C0042")
 
-    kept = _patch(office_client, customer, {"customer_number": "C0042", "city": "Bitonto"})
+    kept = _patch(office, customer, {"customer_number": "C0042", "city": "Bitonto"})
 
     assert kept.status_code == 200, kept.content
     customer.refresh_from_db()
@@ -386,10 +380,10 @@ def test_a_customer_keeps_its_own_number_on_an_edit(office_client):
 
 
 @pytest.mark.parametrize("blank", ["", "   "])
-def test_an_edit_never_empties_the_number_of_a_customer(office_client, blank):
+def test_an_edit_never_empties_the_number_of_a_customer(office, blank):
     customer = CustomerFactory(customer_number="C0042", city="Bari")
 
-    refused = _patch(office_client, customer, {"customer_number": blank, "city": "Bitonto"})
+    refused = _patch(office, customer, {"customer_number": blank, "city": "Bitonto"})
 
     assert (refused.status_code, refused.json()) == (400, {"customer_number": ["Il numero cliente non può restare vuoto."]})
     customer.refresh_from_db()

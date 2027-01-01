@@ -50,16 +50,6 @@ pytestmark = pytest.mark.django_db
 Q = QueueTicket
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
-def admin(client):
-    return login(client, R.ROLE_ADMIN)
-
-
 def _status(client, ticket, status):
     return post(client, f"/api/v1/queue-tickets/{ticket.id}/set-status/", {"status": status})
 

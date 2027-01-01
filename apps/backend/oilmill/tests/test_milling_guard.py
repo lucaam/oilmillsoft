@@ -23,7 +23,6 @@ from oilmill.models import (
     CustomerCampaignProfile,
     MillingBatch,
     QueueTicket,
-    UserProfile,
 )
 from oilmill.services import compliance
 from oilmill.tests.factories import (
@@ -32,7 +31,6 @@ from oilmill.tests.factories import (
     CustomerFactory,
     MillingBatchFactory,
     QueueTicketFactory,
-    UserFactory,
 )
 
 pytestmark = pytest.mark.django_db
@@ -62,14 +60,6 @@ def events(monkeypatch):
     # (event, ids): the author goes as actor_id (staff_alerts.publish), checked where it matters
     monkeypatch.setattr(compliance.staff_alerts, "publish", lambda event, actor=None, **ids: sent.append((event, ids)))
     return sent
-
-
-@pytest.fixture
-def tablet(client):
-    user = UserFactory(role=UserProfile.ROLE_TABLET)
-    client.force_login(user)
-    client.user = user
-    return client
 
 
 def p09_partita():

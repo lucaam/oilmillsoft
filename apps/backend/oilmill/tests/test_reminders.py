@@ -128,11 +128,6 @@ def sms(monkeypatch):
 
 
 @pytest.fixture
-def office(client):
-    return _login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
 def sent(monkeypatch):
     """Every event sent to a socket group: (group, payload)."""
     events = []

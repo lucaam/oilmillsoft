@@ -32,12 +32,6 @@ def _at(day, hour):
 
 
 @pytest.fixture
-def office(client):
-    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
-    return client
-
-
-@pytest.fixture
 def mill():
     today = timezone.localdate()
     customer = CustomerFactory()

@@ -117,11 +117,6 @@ def sms(monkeypatch):
     return Hook
 
 
-@pytest.fixture
-def office(client):
-    return _login(client, UserProfile.ROLE_OFFICE)
-
-
 def _send(client, ticket, channels, capture, **headers):
     with capture(execute=True):
         return _post(client, "/api/v1/notifications/customer/", {"ticket_id": ticket.id, "channels": channels}, **headers)

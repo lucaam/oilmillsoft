@@ -35,24 +35,6 @@ def _login(client, role):
     return user
 
 
-@pytest.fixture
-def office(client):
-    _login(client, UserProfile.ROLE_OFFICE)
-    return client
-
-
-@pytest.fixture
-def admin(client):
-    _login(client, UserProfile.ROLE_ADMIN)
-    return client
-
-
-@pytest.fixture
-def tablet(client):
-    _login(client, UserProfile.ROLE_TABLET)
-    return client
-
-
 # --- the header --------------------------------------------------------------------------------
 
 

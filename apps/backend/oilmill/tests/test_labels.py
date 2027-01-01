@@ -71,16 +71,6 @@ def plain_pdf(monkeypatch):
     monkeypatch.setattr(pdf, "PAGE_COMPRESSION", 0)  # the text of the page readable in the bytes
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
-def admin():
-    return login(Client(), R.ROLE_ADMIN)  # its own session: a test may use the office's too
-
-
 def _compose(run, fmt, item, layout, **options):
     run = BottlingRun.objects.prefetch_related("lines__format").select_related("owner").get(pk=run.pk)
     return labels.compose(run, fmt, item, layout, **options)

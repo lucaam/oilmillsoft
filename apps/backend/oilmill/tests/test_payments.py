@@ -40,11 +40,6 @@ pytestmark = pytest.mark.django_db
 REASON = "Registratore telematico guasto, scontrino domani"
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
 def _big_partita(customer, euros):
     """A collected partita owing ``euros`` (whole euros, 0,20 €/kg)."""
     kg = f"{D(euros) * 5:.3f}"

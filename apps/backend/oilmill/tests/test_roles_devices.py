@@ -21,12 +21,6 @@ def _json(client, method, url, payload):
     return getattr(client, method)(url, json.dumps(payload), content_type="application/json")
 
 
-@pytest.fixture
-def forklift_client(client):
-    client.force_login(UserFactory(role=UserProfile.ROLE_FORKLIFT))
-    return client
-
-
 def _manual_payload(customer, **extra):
     return {"customer_id": customer.id, "occurred_at": "2026-11-12T09:00:00+01:00", "net_kg": "300.000", "tare_kg": "11.000", **extra}
 
@@ -34,47 +28,47 @@ def _manual_payload(customer, **extra):
 # --- A2: the forklift records weights, prices and validation belong to the office ---------
 
 
-def test_forklift_cannot_price_a_manual_weighing(forklift_client):
+def test_forklift_cannot_price_a_manual_weighing(forklift):
     customer = CustomerFactory()
-    assert _json(forklift_client, "post", "/api/v1/weighings/manual/", _manual_payload(customer, applied_price_per_kg="0.01")).status_code == 403
+    assert _json(forklift, "post", "/api/v1/weighings/manual/", _manual_payload(customer, applied_price_per_kg="0.01")).status_code == 403
 
-    response = _json(forklift_client, "post", "/api/v1/weighings/manual/", _manual_payload(customer, applied_price_per_kg=None))
+    response = _json(forklift, "post", "/api/v1/weighings/manual/", _manual_payload(customer, applied_price_per_kg=None))
     assert response.status_code == 201, response.content
     config = AppConfiguration.get_current()
     assert Weighing.objects.get(pk=response.json()["id"]).applied_price_per_kg == config.non_member_price_per_kg
 
 
-def test_nobody_creates_an_already_validated_weighing(forklift_client):
+def test_nobody_creates_an_already_validated_weighing(forklift):
     customer = CustomerFactory()
     payload = {"customer_id": customer.id, "source": "manual", "occurred_at": "2026-11-12T09:00:00+01:00", "net_kg": "300.000"}
 
-    priced = _json(forklift_client, "post", "/api/v1/weighings/manual/", {**payload, "applied_price_per_kg": "0.00", "is_validated": True})
+    priced = _json(forklift, "post", "/api/v1/weighings/manual/", {**payload, "applied_price_per_kg": "0.00", "is_validated": True})
     assert priced.status_code == 403
 
-    response = _json(forklift_client, "post", "/api/v1/weighings/manual/",
+    response = _json(forklift, "post", "/api/v1/weighings/manual/",
                      {**payload, "is_validated": True, "validated_at": "2026-11-12T09:05:00+01:00"})
     assert response.status_code == 201, response.content
     weighing = Weighing.objects.get(pk=response.json()["id"])
     assert weighing.is_validated is False and weighing.validated_at is None
 
 
-def test_forklift_can_only_correct_pending_weighings(forklift_client):
+def test_forklift_can_only_correct_pending_weighings(forklift):
     pending = WeighingFactory(is_validated=False)
     validated = WeighingFactory(is_validated=True)
 
-    assert _json(forklift_client, "patch", f"/api/v1/weighings/{pending.id}/", {"net_kg": "301.000"}).status_code == 200
-    assert _json(forklift_client, "patch", f"/api/v1/weighings/{validated.id}/", {"net_kg": "1.000"}).status_code == 403
+    assert _json(forklift, "patch", f"/api/v1/weighings/{pending.id}/", {"net_kg": "301.000"}).status_code == 200
+    assert _json(forklift, "patch", f"/api/v1/weighings/{validated.id}/", {"net_kg": "1.000"}).status_code == 403
     validated.refresh_from_db()
     assert validated.net_kg == Decimal("250.000")
 
 
-def test_forklift_creates_customers_with_a_name_only(forklift_client):
+def test_forklift_creates_customers_with_a_name_only(forklift):
     weighing = WeighingFactory(customer=None, is_validated=False)
     payload = {"create_customer": {
         "first_name": "Nuovo", "last_name": "Conferitore", "is_member": True, "tax_code": "RSSMRA80A01H501U", "mobile": "+393331112222",
     }}
 
-    response = _json(forklift_client, "post", f"/api/v1/weighings/{weighing.id}/assign-customer/", payload)
+    response = _json(forklift, "post", f"/api/v1/weighings/{weighing.id}/assign-customer/", payload)
 
     assert response.status_code == 200, response.content
     customer = Customer.objects.get(last_name="Conferitore")

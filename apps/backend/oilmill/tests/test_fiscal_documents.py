@@ -23,11 +23,6 @@ from oilmill.tests.factories import (
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
 def _items(code, status="open"):
     return ReconciliationItem.objects.filter(code=code, status=status)
 
@@ -244,7 +239,6 @@ def test_the_document_of_an_invoice_for_a_member_is_for_the_admins_only(client, 
     for document_id in (member.id, elsewhere.fiscal_document_id):
         detail = user.get(f"/api/v1/fiscal-documents/{document_id}/")
         assert (detail.status_code, detail.json().get("code")) == ((200, None) if sees else (404, "not_found"))
-
 
 
 def test_the_office_gets_not_found_for_a_hidden_fiscal_document(client):

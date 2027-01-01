@@ -68,11 +68,6 @@ def molenda_without_tank_allowed():
 
 
 @pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
 def listed():
     return price_list()
 

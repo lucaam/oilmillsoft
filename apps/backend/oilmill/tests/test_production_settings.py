@@ -15,26 +15,20 @@ PNG_1PX = (
 )
 
 
-@pytest.fixture
-def superuser_client(client):
-    client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
-    return client
-
-
 def _patch_settings(client, payload):
     return client.patch("/api/v1/app-settings/", json.dumps(payload), content_type="application/json")
 
 
-def test_secrets_are_write_only_and_blank_keeps_the_stored_value(superuser_client):
-    assert _patch_settings(superuser_client, {"notification_smtp_password": "s3cret!", "oidc_client_secret": "cid"}).status_code == 200
-    data = superuser_client.get("/api/v1/app-settings/").json()
+def test_secrets_are_write_only_and_blank_keeps_the_stored_value(superuser):
+    assert _patch_settings(superuser, {"notification_smtp_password": "s3cret!", "oidc_client_secret": "cid"}).status_code == 200
+    data = superuser.get("/api/v1/app-settings/").json()
     for field in ("notification_smtp_password", "oidc_client_secret", "notification_sms_auth_token"):
         assert field not in data
     assert data["notification_smtp_password_is_set"] is True
     assert data["notification_sms_auth_token_is_set"] is False
 
     # the UI sends '' for untouched secret fields
-    assert _patch_settings(superuser_client, {"notification_smtp_password": "", "notification_smtp_host": "smtp.example.com"}).status_code == 200
+    assert _patch_settings(superuser, {"notification_smtp_password": "", "notification_smtp_host": "smtp.example.com"}).status_code == 200
     config = AppConfiguration.get_current()
     assert config.notification_smtp_password == "s3cret!"
     assert config.notification_smtp_host == "smtp.example.com"
@@ -145,8 +139,8 @@ def test_sso_only_policy_is_enforced_server_side_with_superuser_break_glass(clie
     assert login(boss).status_code == 200
 
 
-def test_weak_passwords_are_rejected_when_creating_users(superuser_client):
-    response = superuser_client.post(
+def test_weak_passwords_are_rejected_when_creating_users(superuser):
+    response = superuser.post(
         "/api/v1/users/", json.dumps({"username": "weak", "password": "12345678", "role": "office"}), content_type="application/json"
     )
     assert response.status_code == 400

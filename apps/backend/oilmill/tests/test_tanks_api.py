@@ -23,11 +23,6 @@ POLICY = "/api/v1/admin-policy/stock/"
 STAFF_ROLES = (R.ROLE_SUPERUSER, R.ROLE_ADMIN, R.ROLE_OFFICE)
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
 def _rows(body):
     return body["results"] if isinstance(body, dict) else body
 

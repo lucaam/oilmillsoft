@@ -10,12 +10,6 @@ from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFac
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def office(client):
-    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
-    return client
-
-
 def _patch(client, customer, payload):
     return client.patch(f"/api/v1/customers/{customer.id}/", json.dumps(payload), content_type="application/json")
 

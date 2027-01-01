@@ -59,16 +59,6 @@ def timeline(monkeypatch):
     h.setup(monkeypatch)
 
 
-@pytest.fixture
-def office(client):
-    return h.login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
-def admin():
-    return h.login(Client(), R.ROLE_ADMIN)
-
-
 def heads(prefix):
     return list(SianOperation.objects.filter(source_key__startswith=prefix).order_by("id"))
 
