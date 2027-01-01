@@ -779,10 +779,13 @@ export default function QueuePage({ user }) {
           }}
           onClose={() => setRemoving(null)}
         >
-          {/* the server frees its deliveries: they are proposed again among the ones to queue */}
-          {removing.weighings?.length
-            ? t('queue.remove_confirm', { count: removing.weighings.length })
-            : t('queue.remove_confirm_none')}
+          {/* the server frees its deliveries: they are proposed again among the ones to queue; a board
+              read from the device's cache has no list of them */}
+          {!Array.isArray(removing.weighings)
+            ? t('queue.remove_confirm_unknown')
+            : removing.weighings.length > 0
+              ? t('queue.remove_confirm', { count: removing.weighings.length })
+              : t('queue.remove_confirm_none')}
         </ConfirmModal>
       )}
       {oilDialog && dialogTicket && (

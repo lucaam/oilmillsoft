@@ -1084,6 +1084,16 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     expect(modal).not.toHaveTextContent(/Rimuovi/)
   })
 
+  it('says nothing of a number of weighings the board does not know (a board read from the cache)', async () => {
+    tickets = [ticket(12, 8, 'queued', 'C0022', { weighings: undefined })]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-card-menu'))
+    fireEvent.click(await screen.findByTestId('queue-menu-remove'))
+    const modal = await screen.findByTestId('confirm-modal')
+    expect(within(modal).getByText('Le eventuali pesate tornano da accodare.')).toBeInTheDocument()
+    expect(modal).not.toHaveTextContent('non ha pesate')
+  })
+
   it('lists the weighings of a partita from its menu, and says when they cannot be read', async () => {
     tickets = [ticket(12, 8, 'queued', 'C0022', { weighings: [101, 102] })]
     weighingRows = {

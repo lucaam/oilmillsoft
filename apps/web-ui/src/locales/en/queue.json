@@ -168,6 +168,7 @@
     "remove_confirm_one": "Its weighing goes back to the ones to queue.",
     "remove_confirm_other": "Its {{count}} weighings go back to the ones to queue.",
     "remove_confirm_none": "The partita has no weighings: none goes back to the ones to queue.",
+    "remove_confirm_unknown": "Any weighings go back to the ones to queue.",
     "remove_failed": "The partita could not be removed from the queue.",
     "remove_title": "Remove partita #{{number}} from the queue?",
     "select_customer": "Select a customer to queue.",
