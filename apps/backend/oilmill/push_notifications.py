@@ -24,6 +24,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 
+from .errors import DomainError
 from .models import AdminPolicy, PushSubscription
 from .notification_prefs import STAFF_TYPES, types_for
 from .permissions import CAPABILITIES, STAFF, user_role
@@ -175,17 +176,8 @@ P256DH_BYTES = 65  # an uncompressed P-256 point: 0x04, x, y
 AUTH_BYTES = 16
 
 
-class PushError(Exception):
-    """A refused push request: HTTP ``status``, stable ``code``, ``detail``."""
-
-    def __init__(self, status, code, detail):
-        super().__init__(detail)
-        self.status = status
-        self.code = code
-        self.detail = detail
-
-    def as_dict(self) -> dict:
-        return {"detail": self.detail, "code": self.code}
+class PushError(DomainError):
+    """A refused push request."""
 
 
 def _invalid(detail="Sottoscrizione push non valida."):
