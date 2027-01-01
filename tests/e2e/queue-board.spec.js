@@ -225,16 +225,42 @@ test.describe('Bacheca della coda', () => {
       expect(advanceBodies[0]).toHaveProperty('expected_completed_id', oldest.id)
     } finally {
       await page.unroute('**/api/v1/queue-tickets/advance-queue/').catch(() => {})
-      // Wait until the operation is between retries (discard button visible) before discarding it;
-      // an immediate count() check may catch a retry in flight, let the next attempt land, and
-      // the completion go through after the set-status unroute.
+      // Wait until the operation is between retries (discard button visible) before discarding it.
       // If the test failed before the operation was created the button never appears: swallow the timeout.
       const card = ticketCard(page, oldest)
       try {
         await expect(card.locator('[data-test-subj="queue-card-discard"]')).toBeVisible({ timeout: 10_000 })
         await card.locator('[data-test-subj="queue-card-discard"]').click()
       } catch { /* operation was not created, or page already closed: nothing to discard */ }
+      // locator.click() returns on event dispatch, before outbox.discard() (async IndexedDB) has
+      // committed the delete. Without this wait the very next line's unroute fires while the item
+      // is still pending, so the next retry reaches the real server and completes the seed's #2.
+      // Poll IndexedDB directly: resolve only when no non-done outbox item targets this ticket.
+      await page.waitForFunction(
+        ([id]) => new Promise((res) => {
+          try {
+            const r = indexedDB.open('oilmill-offline')
+            r.onerror = () => res(true)
+            r.onsuccess = (e) => {
+              const db = e.target.result
+              if (!db.objectStoreNames.contains('outbox')) return res(true)
+              const all = db.transaction('outbox', 'readonly').objectStore('outbox').getAll()
+              all.onsuccess = (f) => res(f.target.result.every(
+                (item) => item.state === 'done' || !String(item.request?.path ?? '').includes(`/queue-tickets/${id}/`),
+              ))
+              all.onerror = () => res(false)
+            }
+          } catch { res(true) }
+        }),
+        [oldest.id],
+        { timeout: 15_000 },
+      ).catch(() => {})
       await page.unroute('**/api/v1/queue-tickets/*/set-status/').catch(() => {})
+      // Defensive: if a retry was in flight during the discard and reached the server, restore
+      // the seed's partita to milling so later tests are not affected. The assertion below fails.
+      if ((await q.ticketStatus(oldest.id)) !== 'milling') {
+        await q.setStatus(oldest, 'milling').catch(() => {})
+      }
     }
     expect(await q.ticketStatus(oldest.id)).toBe('milling')
   })
