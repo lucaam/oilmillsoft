@@ -372,6 +372,11 @@ socketReader:
   # refuses every connection. The source IP the pod sees depends on the Service (see below).
   allowedIps: ""
   zeroBandKg: "2.0"
+  # Connections open at once in tcp_listen mode (one more is closed at once), and the seconds
+  # without data after which a connection is closed (0 = never: an indicator that sends only on
+  # demand). A live indicator streams frames and keeps one connection.
+  maxConnections: 4
+  idleTimeoutSeconds: 300
   # The reader's sender thread marks it alive every 30 seconds, also while the backend is down:
   # an exec probe fails when the mark is older than 5 minutes (a sender stuck on the spool or on
   # a request). No readiness probe: a probe connection to the scale port would be logged as a

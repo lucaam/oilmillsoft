@@ -1,5 +1,5 @@
 """The customers of the legacy registry (``customers.jsonl``) turned into the payloads of
-``POST /api/v1/customers/`` by ingestion.legacy_customers (scripts/migrate_customers.py), in dry run."""
+``POST /api/v1/customers/`` by ingestion.legacy_customers (scripts/migrate_customers.py)."""
 
 import json
 import logging
@@ -17,13 +17,19 @@ ROSSI = {
 }
 
 
-def _dry_run(capsys, *records, force_phone=False, force_fiscal=False):
-    """(printed payloads, errors, warnings) of a dry run over ``records`` (raw rows of TB1)."""
-    args = SimpleNamespace(dry_run=True, force_invalid_phone=force_phone, force_invalid_fiscal=force_fiscal,
+def _process(records, dry_run, force_phone=False, force_fiscal=False):
+    """(errors, warnings) of ``records`` (raw rows of TB1) through process_single_record."""
+    args = SimpleNamespace(dry_run=dry_run, force_invalid_phone=force_phone, force_invalid_fiscal=force_fiscal,
                            session=None, backend_url="http://backend.invalid/api/v1")
     errors, warnings, seen = [], [], {}
     for line, raw in enumerate(records, start=1):
         lc.process_single_record({"raw": raw}, raw["CODICE"], line, seen, args, logging.getLogger("test"), errors, warnings)
+    return errors, warnings
+
+
+def _dry_run(capsys, *records, force_phone=False, force_fiscal=False):
+    """(printed payloads, errors, warnings) of a dry run over ``records``."""
+    errors, warnings = _process(records, True, force_phone, force_fiscal)
     printed = capsys.readouterr().out
     decoder, payloads, index = json.JSONDecoder(), [], 0
     while index < len(printed):
@@ -35,8 +41,16 @@ def _dry_run(capsys, *records, force_phone=False, force_fiscal=False):
     return payloads, errors, warnings
 
 
-def test_a_person_of_the_registry_becomes_a_masked_payload(capsys):
-    (payload,), errors, warnings = _dry_run(capsys, ROSSI)
+def _sent(monkeypatch, *records):
+    """(payloads sent to the backend, errors, warnings) of an import of ``records``."""
+    sent = []
+    monkeypatch.setattr(lc, "create_customer", lambda session, backend_url, payload: sent.append(payload) or ({}, None))
+    errors, warnings = _process(records, False)
+    return sent, errors, warnings
+
+
+def test_a_person_of_the_registry_becomes_a_payload(monkeypatch):
+    (payload,), errors, warnings = _sent(monkeypatch, ROSSI)
     assert (errors, warnings) == ([], [])
     assert payload == {
         "customer_number": "1042", "full_name": "Mario Rossi", "first_name": "Mario", "middle_name": "",
@@ -44,7 +58,23 @@ def test_a_person_of_the_registry_becomes_a_masked_payload(capsys):
         "address": "Contrada Maiorana 12", "residence": "Monopoli", "city": "Monopoli", "province": "BA",
         "comune_code": "", "country_code": "IT", "birth_date": "1961-03-07", "customer_type": None,
         "customer_flag": None, "is_member": True, "conferitore": "S", "badge": "", "email": "",
-        # the dry run masks the identifiers: only the last two characters
+        "tax_code": "RSSMRA61C07F376A", "vat_number": "", "phone": "0801234567", "mobile": "3331234567",
+    }
+
+
+def test_the_dry_run_prints_only_the_code_and_the_name_in_clear(capsys):
+    _process([ROSSI], True)
+    printed = capsys.readouterr().out
+    for personal in ("Maiorana", "Monopoli", "1961-03-07", "07/03/1961", "RSSMRA61C07F376A", "0801234567", "3331234567"):
+        assert personal not in printed
+    assert json.loads(printed) == {
+        "customer_number": "1042", "full_name": "Mario Rossi", "first_name": "Mario", "middle_name": "",
+        "last_name": "Rossi",
+        # the rest as in errors.json: the last two characters at most
+        "street_type": "******DA", "street_name": "******na", "street_number": "**",
+        "address": "******************12", "residence": "******li", "city": "******li", "province": "**",
+        "comune_code": "", "country_code": "**", "birth_date": "********07", "customer_type": "",
+        "customer_flag": "", "is_member": "****", "conferitore": "*", "badge": "", "email": "",
         "tax_code": "**************6A", "vat_number": "", "phone": "********67", "mobile": "********67",
     }
 
@@ -118,8 +148,8 @@ def test_the_error_files_land_in_an_ignored_folder_with_only_the_code_and_the_na
         "Codice fiscale non valido omesso: '**************6X'"]
 
 
-def test_the_address_and_the_birth_date_are_named_masked_in_the_warnings(capsys):
-    (payload,), errors, warnings = _dry_run(capsys, {**ROSSI, "CITTA": "Monopoli", "SIGLA": "B4", "STATO": "1T"})
+def test_the_address_and_the_birth_date_are_named_masked_in_the_warnings(monkeypatch):
+    (payload,), errors, warnings = _sent(monkeypatch, {**ROSSI, "CITTA": "Monopoli", "SIGLA": "B4", "STATO": "1T"})
     assert errors == [] and (payload["province"], payload["country_code"]) == ("", "IT")
     assert [warning["warning"] for warning in warnings] == [
         "Provincia non valida omessa: '**'", "Country code non valido, forzato 'IT': '**'"]
@@ -194,11 +224,9 @@ def test_the_email_of_the_registry_is_imported_and_masked_in_the_dry_run(capsys)
     assert errors == [] and payload["email"] == "********************it"
 
 
-def test_the_email_column_may_have_another_name(capsys, monkeypatch):
-    sent = []
-    monkeypatch.setattr(lc, "masked_payload", lambda payload: sent.append(payload) or payload)
-    _dry_run(capsys, {**ROSSI, "E_MAIL": "mario.rossi@example.it"})
-    assert sent[0]["email"] == "mario.rossi@example.it"
+def test_the_email_column_may_have_another_name(monkeypatch):
+    (payload,), _, _ = _sent(monkeypatch, {**ROSSI, "E_MAIL": "mario.rossi@example.it"})
+    assert payload["email"] == "mario.rossi@example.it"
 
 
 def test_an_invalid_email_is_dropped_with_a_warning(capsys):

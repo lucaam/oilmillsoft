@@ -325,12 +325,22 @@ def _build_config(remote: dict) -> dict:
         # the port is published and anyone on the network could send weights as the scale.
         "allowed_ips":              allowed_ips - {"*"},
         "allow_any_peer":           "*" in allowed_ips or (not allowed_ips and _debug_enabled()),
+        # tcp_listen: connections open at once, one thread each; one more is closed at the accept.
+        # An indicator keeps one open: the rest are reconnections that never closed, or a flood.
+        "max_connections":          max(1, int(os.getenv("SCALE_MAX_CONNECTIONS") or 4)),
+        # a connection with no data for this long is closed (0: never). The indicator streams frames
+        # while it is on, so only a dead or silent peer reaches it, which would keep its place forever.
+        "idle_timeout_seconds":     max(0.0, float(os.getenv("SCALE_IDLE_TIMEOUT_SECONDS") or 300)),
     }
 
 
 # ─── Core reader ──────────────────────────────────────────────────────────────
 
-UNRECOGNIZED_WARNING_SECONDS = 60.0
+WARNING_SECONDS = 60.0
+# The longest frame of the EGT family is 83 characters (RALL): a longer run without a line end is not
+# a scale's, and is dropped up to its line end instead of growing in memory.
+MAX_FRAME = 4096
+_LINE_END = re.compile(r"[\r\n]+")
 # the orchestrator's stop (a rollout, docker stop) and Ctrl+C
 STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
 # a scale's connection that sends nothing is read again this often, a pause looks at a stop this often
@@ -354,6 +364,35 @@ class StopFlag:
         return self._set
 
 
+class FrameSplitter:
+    """The frames of a stream read in pieces. Only the new piece is split, and the frame still open is
+    kept up to MAX_FRAME characters: beyond, it is dropped up to its line end and ``on_dropped`` is called."""
+
+    def __init__(self, on_dropped):
+        self.pending = ""
+        self._dropping = False
+        self._on_dropped = on_dropped
+
+    def feed(self, chunk: str) -> list:
+        *ended, tail = _LINE_END.split(chunk)
+        if ended:
+            ended[0] = "" if self._dropping else self.pending + ended[0]
+            self.pending, self._dropping = tail, False
+        elif not self._dropping:
+            self.pending += tail
+        frames = []
+        for part in ended:
+            frame = part.strip()
+            if len(frame) > MAX_FRAME:  # completed by this piece beyond the limit
+                self._on_dropped()
+            elif frame:
+                frames.append(frame)
+        if len(self.pending) > MAX_FRAME:
+            self._on_dropped()
+            self.pending, self._dropping = "", True
+        return frames
+
+
 class ScaleReader:
     def __init__(self, cfg: dict, backend_url: str, spool_path: Optional[str] = None, health_path: str = HEALTH_FILE):
         self._cfg = cfg
@@ -366,9 +405,9 @@ class ScaleReader:
         # One capture state per scale number, shared by connection threads.
         self._captures: Dict[str, WeightCapture] = {}
         self._lock = threading.Lock()
-        # frames no profile recognises since the last warning (a wrong indicator output format)
-        self._unrecognized = 0
-        self._unrecognized_warned_at: Optional[float] = None
+        # per kind of warning: the events since the last one and when it was written
+        self._since_warning: Dict[str, int] = {}
+        self._warned_at: Dict[str, float] = {}
 
     def _capture_for(self, scale_number: str) -> WeightCapture:
         key = scale_number or "default"
@@ -450,11 +489,20 @@ class ScaleReader:
                     logger.warning(f"Rejected connection from {addr[0]} (not in SCALE_ALLOWED_IPS)")
                     conn.close()
                     continue
+                connections = [thread for thread in connections if thread.is_alive()]
+                if len(connections) >= self._cfg["max_connections"]:
+                    conn.close()
+                    if (count := self._due_warning("busy")) is not None:
+                        logger.warning(
+                            f"Connection from {addr[0]} closed: {len(connections)} already open "
+                            f"(SCALE_MAX_CONNECTIONS; {count} closed since the last warning)"
+                        )
+                    continue
                 logger.info(f"Scale connected from {addr}")
                 conn.settimeout(READ_TIMEOUT_SECONDS)  # its thread sees a stop also while the scale is silent
                 t = threading.Thread(target=self._handle_conn, args=(conn,), daemon=True)
                 t.start()
-                connections = [thread for thread in connections if thread.is_alive()] + [t]
+                connections.append(t)
         finally:
             srv.close()
             # the frame being read reaches the spool before the process ends
@@ -503,41 +551,35 @@ class ScaleReader:
                     timeout=2,
                 )
                 logger.info(f"Serial port {port} opened")
-                buf = ""
+                # a wrong baud rate reads noise, maybe without a line end: bounded as a connection
+                frames = FrameSplitter(self._warn_dropped)
                 while not self._stop.is_set():
-                    chunk = ser.read(256).decode("latin-1", errors="ignore")
-                    if not chunk:
-                        continue
-                    buf += chunk
-                    lines = re.split(r"[\r\n]+", buf)
-                    buf = lines[-1]
-                    for line in lines[:-1]:
-                        line = line.strip()
-                        if line:
-                            self._on_frame(line)
+                    for frame in frames.feed(ser.read(256).decode("latin-1", errors="ignore")):
+                        self._on_frame(frame)
             except Exception as exc:
                 logger.error(f"Serial error: {exc} — retrying in 5s")
                 self._pause(5)
 
     def _handle_conn(self, conn: socket.socket) -> None:
-        buf = ""
+        frames = FrameSplitter(self._warn_dropped)
+        idle_timeout = self._cfg["idle_timeout_seconds"]
+        last_data = time.monotonic()
         try:
             while not self._stop.is_set():
                 try:
                     data = conn.recv(4096)
                 except socket.timeout:
+                    if idle_timeout and time.monotonic() - last_data >= idle_timeout:
+                        logger.warning(f"No data for {idle_timeout:g} s (SCALE_IDLE_TIMEOUT_SECONDS): connection closed")
+                        break
                     continue
                 except OSError:
                     break
                 if not data:
                     break
-                buf += data.decode("latin-1", errors="ignore")
-                lines = re.split(r"[\r\n]+", buf)
-                buf = lines[-1]
-                for line in lines[:-1]:
-                    line = line.strip()
-                    if line:
-                        self._on_frame(line)
+                last_data = time.monotonic()
+                for frame in frames.feed(data.decode("latin-1", errors="ignore")):
+                    self._on_frame(frame)
         finally:
             try:
                 conn.close()
@@ -545,22 +587,34 @@ class ScaleReader:
                 pass
             logger.info("Connection closed")
 
-    def _warn_unrecognized(self, raw: str) -> None:
-        """A warning at most every UNRECOGNIZED_WARNING_SECONDS, with the count since the last one:
-        an indicator sending another format streams frames continuously, and only a debug line
-        hid that no weighing was ever captured."""
+    def _due_warning(self, kind: str) -> Optional[int]:
+        """The ``kind`` events since the last warning when one is due, at most every WARNING_SECONDS;
+        None otherwise. A stream repeats its events continuously: one line each would flood the log."""
         now = time.monotonic()
         with self._lock:
-            self._unrecognized += 1
-            if self._unrecognized_warned_at is not None and now - self._unrecognized_warned_at < UNRECOGNIZED_WARNING_SECONDS:
-                logger.debug(f"Unrecognized frame (len={len(raw)}): {raw!r}")
-                return
-            count, self._unrecognized = self._unrecognized, 0
-            self._unrecognized_warned_at = now
+            count = self._since_warning[kind] = self._since_warning.get(kind, 0) + 1
+            last = self._warned_at.get(kind)
+            if last is not None and now - last < WARNING_SECONDS:
+                return None
+            self._since_warning[kind], self._warned_at[kind] = 0, now
+        return count
+
+    def _warn_unrecognized(self, raw: str) -> None:
+        # an indicator set to another output format captures nothing: the warning says why
+        count = self._due_warning("unrecognized")
+        if count is None:
+            logger.debug(f"Unrecognized frame (len={len(raw)}): {raw!r}")
+            return
         logger.warning(
             f"Unrecognized frame (len={len(raw)}, {count} since the last warning): {raw[:100]!r}. "
             "Set the indicator's output to a RALL, READ or PID frame"
         )
+
+    def _warn_dropped(self) -> None:
+        # never its data: it is not a frame, and could be anything a host of the network sends
+        count = self._due_warning("too_long")
+        if count is not None:
+            logger.warning(f"Line over {MAX_FRAME} characters dropped ({count} since the last warning): not a scale frame")
 
     def _on_frame(self, raw: str) -> None:
         parsed = _parse_frame(raw)

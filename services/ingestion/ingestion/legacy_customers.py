@@ -570,11 +570,8 @@ def make_warning_entry(line, customer_code, warning_msg, stage, payload=None, de
     return entry
 
 # ----------------------------------------------------------------------
-# Dry-run output: the identifiers masked (the terminal and its scrollback are not a safe place)
+# Reports and dry-run output masked (the terminal and its scrollback are not a safe place)
 # ----------------------------------------------------------------------
-MASKED_FIELDS = ("tax_code", "vat_number", "phone", "mobile", "email")
-
-
 def mask_value(value):
     """'RSSMRA80A01H501U' -> '**************1U': the last two characters only, enough to
     tell two records apart; values of four characters or fewer are fully masked."""
@@ -586,13 +583,8 @@ def mask_value(value):
     return "*" * (len(text) - 2) + text[-2:]
 
 
-def masked_payload(payload):
-    """A copy of ``payload`` with CF, P.IVA, phones and e-mail masked (MASKED_FIELDS)."""
-    return {key: mask_value(value) if key in MASKED_FIELDS else value for key, value in payload.items()}
-
-
-# in clear in errors.json and warnings.json: what finds the row in the old program. An allowlist, so a
-# field added to the payload is masked too
+# in clear in errors.json, warnings.json and the dry run: what finds the row in the old program. An
+# allowlist, so a field added to the payload is masked too
 REPORT_CLEAR_FIELDS = ("customer_number", "full_name", "first_name", "middle_name", "last_name")
 
 
@@ -622,7 +614,7 @@ def main():
     parser.add_argument('--warning-file', default=DEFAULT_WARNING_FILE)
     parser.add_argument('--retry-errors', default=None)
     parser.add_argument('--username', help="Staff account (office, admin or superuser); not needed with --dry-run")
-    parser.add_argument('--dry-run', action='store_true', help="Validate and print the payloads (CF, P.IVA and phones masked), send nothing")
+    parser.add_argument('--dry-run', action='store_true', help="Validate and print the payloads (only the code and the name in clear), send nothing")
     parser.add_argument('--force-invalid-phone', action='store_true')
     parser.add_argument('--force-invalid-fiscal', action='store_true')
     args = parser.parse_args()
@@ -870,8 +862,8 @@ def process_single_record(data, customer_code, line_num, seen_names, args, logge
         seen_names[full_name_clean] = (customer_code, current_ids)
 
     if args.dry_run:
-        # CF, P.IVA and phones masked: the checks already ran on the full values
-        print(json.dumps(masked_payload(cleaned), indent=2, sort_keys=True, default=str))
+        # only the code and the name in clear, as in the reports: the checks already ran on the full values
+        print(json.dumps(report_payload(cleaned), indent=2, sort_keys=True, default=str))
         return 0
 
     # Chiamata API

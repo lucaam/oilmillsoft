@@ -74,8 +74,8 @@ cd /opt/oilmillsoft
 python3 scripts/migrate_customers.py services/ingestion/data/ingestion/customers.jsonl --dry-run
 ```
 
-La prova non si collega al server. Stampa i clienti come verrebbero creati, con codice fiscale,
-partita IVA e telefoni mascherati (restano gli ultimi due caratteri), e scrive
+La prova non si collega al server. Stampa i clienti come verrebbero creati, con in chiaro solo
+il codice e il nome: gli altri campi sono mascherati (restano gli ultimi due caratteri). Scrive
 `data/ingestion/errors.json` e `data/ingestion/warnings.json` sotto la cartella corrente: la
 cartella `data/` è esclusa da git. Leggi i due file prima di proseguire.
 

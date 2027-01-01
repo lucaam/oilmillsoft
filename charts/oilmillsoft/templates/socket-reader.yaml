@@ -46,6 +46,10 @@ spec:
               value: {{ $reader.allowedIps | quote }}
             - name: SCALE_ZERO_BAND_KG
               value: {{ include "oilmillsoft.envString" $reader.zeroBandKg | quote }}
+            - name: SCALE_MAX_CONNECTIONS
+              value: {{ include "oilmillsoft.envString" $reader.maxConnections | quote }}
+            - name: SCALE_IDLE_TIMEOUT_SECONDS
+              value: {{ include "oilmillsoft.envString" $reader.idleTimeoutSeconds | quote }}
             - name: SCALE_SPOOL_PATH
               value: /var/lib/oilmill/scale-spool.jsonl
           ports:

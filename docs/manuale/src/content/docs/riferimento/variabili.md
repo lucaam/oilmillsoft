@@ -114,6 +114,8 @@ Vedi [HTTPS](/manuale/installazione/https/).
 | `OILMILL_SCALE_PORT` | no | `9001` | Porta del server pubblicata per il lettore (profilo `scale`), a cui si collega l'indicatore in modalità server TCP. Nel container il lettore ascolta sempre sulla 9001 (`SCALE_LISTEN_PORT`), qualunque sia la **Porta TCP** della pagina **Configurazione bilancia**, che vale solo in modalità client TCP. |
 | `OILMILL_SCALE_ALLOWED_IPS` | con la bilancia in modalità server TCP | vuota | IP ammessi a collegarsi al lettore, separati da virgole; `*` = qualsiasi. Vuota in produzione: tutte le connessioni rifiutate. |
 | `OILMILL_SCALE_ZERO_BAND_KG` | no | `2.0` | Sotto questo peso, in kg, la piattaforma è vuota e il lettore si riarma. |
+| `OILMILL_SCALE_MAX_CONNECTIONS` | no | `4` | Connessioni aperte insieme al lettore in modalità server TCP. Una in più viene chiusa subito e il log scrive `Connection from <ip> closed: 4 already open`. L'indicatore ne tiene una sola. |
+| `OILMILL_SCALE_IDLE_TIMEOUT_SECONDS` | no | `300` | Secondi senza dati dopo i quali il lettore chiude una connessione, in modalità server e client TCP. `0`: mai, per un indicatore che trasmette solo su richiesta. |
 | `OILMILL_FORKLIFT_LOG_DIR` | no | `./data/forklift` | Cartella dell'host con `extrim.log`, montata in sola lettura nel daemon (profilo `forklift`). Il file deve essere leggibile dall'uid 1000. |
 
 `OILMILL_PLANT_DEVICE_TOKEN` non esiste più: il backend la ignora, non emette un token per il
@@ -178,6 +180,8 @@ sul `.env`: impostarle nel `.env` non ha effetto.
 | `SCALE_ALLOWED_IPS` | `${OILMILL_SCALE_ALLOWED_IPS}` | socket-reader | Vedi `OILMILL_SCALE_ALLOWED_IPS`. |
 | `SCALE_DEVICE_TOKEN` | `${OILMILL_SCALE_DEVICE_TOKEN}` | socket-reader | Chiave con cui il lettore chiama il backend. |
 | `SCALE_ZERO_BAND_KG` | `${OILMILL_SCALE_ZERO_BAND_KG:-2.0}` | socket-reader | Vedi `OILMILL_SCALE_ZERO_BAND_KG`. |
+| `SCALE_MAX_CONNECTIONS` | `${OILMILL_SCALE_MAX_CONNECTIONS:-4}` | socket-reader | Vedi `OILMILL_SCALE_MAX_CONNECTIONS`. |
+| `SCALE_IDLE_TIMEOUT_SECONDS` | `${OILMILL_SCALE_IDLE_TIMEOUT_SECONDS:-300}` | socket-reader | Vedi `OILMILL_SCALE_IDLE_TIMEOUT_SECONDS`. |
 | `BACKEND_URL` | `http://backend:8010/api/v1` (lettore), `http://backend:8010` (muletto) | socket-reader, forklift-daemon | Indirizzo interno del backend. |
 | `SCALE_SPOOL_PATH` | `/var/lib/oilmill/scale-spool.jsonl` | socket-reader | Spool delle pesate, sul volume `scale_spool`. |
 | `INGEST_DEVICE_TOKEN` | `${OILMILL_FORKLIFT_DEVICE_TOKEN}` | forklift-daemon | Chiave con cui il daemon chiama il backend. |
