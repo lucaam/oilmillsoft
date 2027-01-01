@@ -122,8 +122,11 @@ const IN_FIELD = rem(44)
 // the vertical padding that makes a label of one line (line height 1.55) `height` px tall
 const paddingFor = (height) => `calc(${rem(height / 2)} - 0.775em)`
 
+// a control at least as wide as it is tall: a one-letter toggle («L» of the oil unit) is a target too
+const TOUCH_WIDE = { minWidth: 'var(--app-control-height)' }
+
 const TOUCH_COMPONENTS = {
-  Button: { vars: () => ({ root: { '--button-height': TOUCH_HEIGHT, '--button-padding-x': rem(16), '--button-fz': BODY_FZ } }) },
+  Button: { vars: () => ({ root: { '--button-height': TOUCH_HEIGHT, '--button-padding-x': rem(16), '--button-fz': BODY_FZ } }), styles: { root: TOUCH_WIDE } },
   ActionIcon: { vars: () => ({ root: { '--ai-size': TOUCH_HEIGHT } }) },
   Input: { vars: () => ({ wrapper: { '--input-height': TOUCH_HEIGHT, '--input-fz': 'var(--mantine-font-size-md)' } }) },
   Combobox: {
@@ -134,7 +137,7 @@ const TOUCH_COMPONENTS = {
   },
   Pagination: { vars: () => ({ root: { '--pagination-control-size': TOUCH_HEIGHT, '--pagination-control-fz': BODY_FZ } }) },
   // 4 px of the control around the label
-  SegmentedControl: { vars: () => ({ root: { '--sc-padding': `${paddingFor(40)} ${rem(12)}`, '--sc-font-size': BODY_FZ } }) },
+  SegmentedControl: { vars: () => ({ root: { '--sc-padding': `${paddingFor(40)} ${rem(12)}`, '--sc-font-size': BODY_FZ } }), styles: { label: TOUCH_WIDE } },
   Menu: { styles: { item: { minHeight: TOUCH_HEIGHT } } },
   Tabs: { styles: { tab: { minHeight: TOUCH_HEIGHT } } },
   // a link drawn as a button («Imposta prezzo», a customer's name in a row)

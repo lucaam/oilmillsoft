@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { Anchor, MantineProvider } from '@mantine/core'
+import { Anchor, Button, MantineProvider, SegmentedControl } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import Navigation from '../../components/Navigation'
@@ -31,6 +31,23 @@ describe('the touch targets', () => {
   it('keep a link drawn as a button at its size on a desktop', () => {
     render(<MantineProvider theme={buildTheme()}><Anchor component="button" type="button" data-test-subj="price">Imposta prezzo</Anchor></MantineProvider>)
     expect(screen.getByTestId('price').style.minHeight).toBe('')
+  })
+
+  it('make a button and a segment at least as wide as a control in touch mode, at their own width on a desktop', () => {
+    const controls = (touch) => (
+      <MantineProvider theme={buildTheme({ touch })}>
+        <Button data-test-subj="liters">L</Button>
+        <SegmentedControl data={[{ value: 'l', label: 'L' }, { value: 'kg', label: 'kg' }]} data-test-subj="unit" />
+      </MantineProvider>
+    )
+    const segment = () => screen.getByTestId('unit').querySelector('.mantine-SegmentedControl-label')
+    const { unmount } = render(controls(true))
+    expect(screen.getByTestId('liters').style.minWidth).toBe('var(--app-control-height)')
+    expect(segment().style.minWidth).toBe('var(--app-control-height)')
+    unmount()
+    render(controls(false))
+    expect(screen.getByTestId('liters').style.minWidth).toBe('')
+    expect(segment().style.minWidth).toBe('')
   })
 
   it('cover the sections of the navigation and the page\'s help link', () => {
