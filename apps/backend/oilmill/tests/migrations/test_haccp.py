@@ -4,6 +4,7 @@ import pytest
 from django.apps import apps as django_apps
 from django.utils import timezone
 
+from oilmill.tests.migrations.helpers import migrate
 from oilmill.tests.test_haccp import SEED
 
 pytestmark = pytest.mark.django_db
@@ -19,10 +20,6 @@ def seeded_registers():
 def test_migration_0105_turns_the_voids_by_supersession_into_superseded_and_back():
     from django.db import connection
     from django.db.migrations.executor import MigrationExecutor
-
-    def migrate(target):
-        MigrationExecutor(connection).migrate([("oilmill", target)])
-        return MigrationExecutor(connection).loader.project_state([("oilmill", target)]).apps
 
     leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
     try:

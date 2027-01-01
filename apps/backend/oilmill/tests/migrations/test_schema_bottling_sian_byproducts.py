@@ -4,20 +4,18 @@ from datetime import date
 
 import pytest
 from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 
 from oilmill.models import AdminPolicy, Customer
+from oilmill.tests.migrations.helpers import leaf_migration, migrate, table_columns
 from oilmill.tests.test_schema_bottling_sian_byproducts import WAVE_F_POLICY_DEFAULTS, D
 
 BEFORE_WAVE_F = "0078_fiscal_review_reminder_templates"
-
 WAVE_F_TABLES = {
     "oilmill_packagingformat", "oilmill_bottlingorder", "oilmill_bottlingorderline", "oilmill_bottlingrun",
     "oilmill_bottlingrunline", "oilmill_deliverynote", "oilmill_deliverynoteline", "oilmill_sianoperationcode",
     "oilmill_siansubmission", "oilmill_sianoperation", "oilmill_byproduct", "oilmill_byproductmovement",
     "oilmill_byproductsale", "oilmill_byproductsaleline",
 }
-
 WAVE_F_COLUMNS = {
     "oilmill_customer": {"sian_subject_code"},
     "oilmill_storagetank": {"capacity_kg"},
@@ -26,12 +24,10 @@ WAVE_F_COLUMNS = {
     "oilmill_appconfiguration": {"legal_name", "registered_office", "plant_address", "vat_number", "tax_code"},
     "oilmill_adminpolicy": {field for fields in WAVE_F_POLICY_DEFAULTS.values() for field in fields},
 }
-
 SEEDED_FORMATS = {
     ("LAT5", "can", D("5.000")), ("LAT3", "can", D("3.000")), ("BOT100", "bottle", D("1.000")),
     ("BOT075", "bottle", D("0.750")), ("BOT050", "bottle", D("0.500")), ("BOT025", "bottle", D("0.250")),
 }
-
 SEEDED_CODES = {
     "T0A", "T0B", "T1", "T2", "T3", "T4", "T6", "T9", "TL", "TL1", "TL2", "TP1", "T12", "T16", "M1", "C4",
     # from the domain reviews of waves E and F (guide v6 §8.11, §8.13.8, §8.16)
@@ -39,41 +35,26 @@ SEEDED_CODES = {
 }
 
 
-def _migrate(target):
-    executor = MigrationExecutor(connection)
-    executor.migrate([("oilmill", target)])
-    return MigrationExecutor(connection).loader.project_state([("oilmill", target)]).apps
-
-
-def _leaf():
-    return MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
-
-
-def _columns(table):
-    with connection.cursor() as cursor:
-        return {column.name for column in connection.introspection.get_table_description(cursor, table)}
-
-
 @pytest.mark.django_db(transaction=True)
 def test_the_wave_f_migrations_go_back_to_0078_and_forward_with_their_seeds():
-    leaf = _leaf()
+    leaf = leaf_migration()
     try:
-        apps = _migrate(BEFORE_WAVE_F)
+        apps = migrate(BEFORE_WAVE_F)
         assert not set(connection.introspection.table_names()) & WAVE_F_TABLES
         for table, columns in WAVE_F_COLUMNS.items():
-            assert not _columns(table) & columns, table
+            assert not table_columns(table) & columns, table
         customer = apps.get_model("oilmill", "Customer").objects.create(customer_number="M0083", full_name="Cliente storico")
         apps.get_model("oilmill", "AdminPolicy").objects.update_or_create(pk=1, defaults={"oil_correction_roles": "staff"})
         campaign, _ = apps.get_model("oilmill", "Campaign").objects.get_or_create(
             label="2026/27", defaults={"start_date": date(2026, 7, 1), "end_date": date(2027, 6, 30)}
         )
 
-        apps = _migrate("0079_adm3_bottling")  # schema only
+        apps = migrate("0079_adm3_bottling")  # schema only
         assert not apps.get_model("oilmill", "PackagingFormat").objects.exists()
         policy = apps.get_model("oilmill", "AdminPolicy").objects.get(pk=1)
         assert (policy.oil_correction_roles, policy.lot_format, policy.bottling_default_labelled) == ("staff", "L{yy}-{nnnn}", True)
 
-        apps = _migrate("0080_adm3_seed_formats")
+        apps = migrate("0080_adm3_seed_formats")
         Format = apps.get_model("oilmill", "PackagingFormat")
         assert {(f.code, f.kind, f.capacity_liters) for f in Format.objects.all()} == SEEDED_FORMATS
         assert not Format.objects.filter(is_active=False).exists() and not Format.objects.filter(for_catering=True).exists()
@@ -82,14 +63,14 @@ def test_the_wave_f_migrations_go_back_to_0078_and_forward_with_their_seeds():
         order = apps.get_model("oilmill", "BottlingOrder").objects.create(customer_id=customer.pk, campaign_id=campaign.pk)
         apps.get_model("oilmill", "BottlingOrderLine").objects.create(
             order_id=order.pk, format_id=Format.objects.get(code="LAT5").pk, quantity=30)
-        apps = _migrate("0079_adm3_bottling")  # the reverse keeps the format in use
+        apps = migrate("0079_adm3_bottling")  # the reverse keeps the format in use
         assert list(apps.get_model("oilmill", "PackagingFormat").objects.values_list("code", flat=True)) == ["LAT5"]
-        apps = _migrate("0080_adm3_seed_formats")  # forward again: the others come back, LAT5 is left alone
+        apps = migrate("0080_adm3_seed_formats")  # forward again: the others come back, LAT5 is left alone
         assert apps.get_model("oilmill", "PackagingFormat").objects.count() == 6
 
-        apps = _migrate("0081_adm4_sian_registry")
+        apps = migrate("0081_adm4_sian_registry")
         assert not apps.get_model("oilmill", "SianOperationCode").objects.exists()
-        apps = _migrate("0082_adm4_seed_operation_codes")
+        apps = migrate("0082_adm4_seed_operation_codes")
         rows = {row.code: row for row in apps.get_model("oilmill", "SianOperationCode").objects.all()}
         assert set(rows) == SEEDED_CODES
         assert not any(row.verified for row in rows.values())
@@ -109,30 +90,30 @@ def test_the_wave_f_migrations_go_back_to_0078_and_forward_with_their_seeds():
         Operation.objects.create(code_id=rows["T0A"].pk, source_key="batch:83", operation_date=date(2026, 11, 20),
                                  campaign_id=campaign.pk, due_date=date(2026, 11, 26), customer_id=customer.pk,
                                  is_third_party=True, oil_kg=D("48.00"))
-        apps = _migrate("0081_adm4_sian_registry")  # the reverse keeps the code in use
+        apps = migrate("0081_adm4_sian_registry")  # the reverse keeps the code in use
         assert list(apps.get_model("oilmill", "SianOperationCode").objects.values_list("code", flat=True)) == ["T0A"]
-        apps = _migrate("0082_adm4_seed_operation_codes")
+        apps = migrate("0082_adm4_seed_operation_codes")
         assert apps.get_model("oilmill", "SianOperationCode").objects.count() == len(SEEDED_CODES)
 
-        apps = _migrate("0083_adm6_byproducts")
+        apps = migrate("0083_adm6_byproducts")
         product = apps.get_model("oilmill", "ByProduct").objects.create(code="NOC20", name="Nocciolino", unit_weight_kg=D("20.000"))
         price_list = apps.get_model("oilmill", "PriceList").objects.create(name="Listino M83", valid_from=date(2026, 7, 1))
         item = apps.get_model("oilmill", "PriceListItem").objects.create(
             price_list_id=price_list.pk, kind="by_product", code="NOC20", name="Nocciolino", unit="piece",
             price_member=D("3.5000"), price_non_member=D("4.0000"), by_product_id=product.pk)
-        apps = _migrate("0082_adm4_seed_operation_codes")  # the by-products go, the item keeps its kind (choices only)
+        apps = migrate("0082_adm4_seed_operation_codes")  # the by-products go, the item keeps its kind (choices only)
         assert not set(connection.introspection.table_names()) & {"oilmill_byproduct", "oilmill_byproductsale"}
         assert apps.get_model("oilmill", "PriceListItem").objects.get(pk=item.pk).kind == "by_product"
         apps.get_model("oilmill", "PriceListItem").objects.filter(pk=item.pk).delete()
 
-        _migrate(leaf)
+        migrate(leaf)
         assert set(connection.introspection.table_names()) >= WAVE_F_TABLES
         for table, columns in WAVE_F_COLUMNS.items():
-            assert _columns(table) >= columns, table
+            assert table_columns(table) >= columns, table
         assert Customer.objects.get(pk=customer.pk).sian_subject_code == ""
         policy = AdminPolicy.objects.get(pk=1)
         assert policy.oil_correction_roles == "staff"  # the existing row kept its values and took the defaults
         for defaults in WAVE_F_POLICY_DEFAULTS.values():
             assert {field: getattr(policy, field) for field in defaults} == defaults
     finally:
-        _migrate(leaf)  # the rest of the suite runs on the latest schema
+        migrate(leaf)  # the rest of the suite runs on the latest schema

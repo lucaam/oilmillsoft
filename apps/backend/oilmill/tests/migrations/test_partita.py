@@ -3,19 +3,15 @@
 from decimal import Decimal
 
 import pytest
-from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
+
+from oilmill.tests.migrations.helpers import leaf_migration, migrate
 
 
 @pytest.mark.django_db(transaction=True)
 def test_the_partita_migration_moves_the_one_to_one_and_rolls_back():
-    before = [("oilmill", "0040_partita_weighings_fk")]
-    leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")
-
-    def migrate(targets):
-        MigrationExecutor(connection).migrate(targets)
-        return MigrationExecutor(connection).loader.project_state(targets).apps
+    before = "0040_partita_weighings_fk"
+    leaf = leaf_migration()
 
     try:
         apps = migrate(before)
@@ -35,7 +31,7 @@ def test_the_partita_migration_moves_the_one_to_one_and_rolls_back():
         # a second delivery joins the partita, then roll back to the one-to-one
         second = apps.get_model("oilmill", "Weighing").objects.create(customer_id=customer.pk, source="test", occurred_at=timezone.now(), net_kg=Decimal("10.000"), queue_ticket_id=ticket.pk)
 
-        apps = migrate([("oilmill", "0039_scrub_personal_data_from_audit")])
+        apps = migrate("0039_scrub_personal_data_from_audit")
         assert apps.get_model("oilmill", "QueueTicket").objects.get(pk=ticket.pk).weighing_id == weighing.pk  # first delivery kept
         assert apps.get_model("oilmill", "Weighing").objects.filter(pk=second.pk).exists()  # no delivery lost
     finally:

@@ -5,14 +5,10 @@ import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
+from oilmill.tests.migrations.helpers import table_columns
+
 BEFORE = [("oilmill", "0156_audit_queue_partita_number")]
-
 AFTER = [("oilmill", "0157_admin_policy_push_enabled")]
-
-
-def _columns():
-    with connection.cursor() as cursor:
-        return {column.name for column in connection.introspection.get_table_description(cursor, "oilmill_adminpolicy")}
 
 
 @pytest.mark.django_db(transaction=True)
@@ -21,7 +17,7 @@ def test_the_existing_row_gets_the_switch_on_and_the_migration_goes_back():
     leaf = executor.loader.graph.leaf_nodes("oilmill")
     try:
         executor.migrate(BEFORE)
-        assert "push_enabled" not in _columns()
+        assert "push_enabled" not in table_columns("oilmill_adminpolicy")
         old = executor.loader.project_state(BEFORE).apps
         old.get_model("oilmill", "AdminPolicy").objects.update_or_create(
             pk=1, defaults={"push_staff_events": True, "staff_digest_enabled": False},
@@ -38,7 +34,7 @@ def test_the_existing_row_gets_the_switch_on_and_the_migration_goes_back():
 
         executor = MigrationExecutor(connection)
         executor.migrate(BEFORE)
-        assert "push_enabled" not in _columns()
+        assert "push_enabled" not in table_columns("oilmill_adminpolicy")
         restored = executor.loader.project_state(BEFORE).apps.get_model("oilmill", "AdminPolicy").objects.get(pk=1)
         assert (restored.push_staff_events, restored.staff_digest_enabled) == (True, False)
     finally:

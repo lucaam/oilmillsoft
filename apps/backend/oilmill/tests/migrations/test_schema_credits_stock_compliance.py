@@ -4,29 +4,18 @@ from datetime import date
 
 import pytest
 from django.db import connection
-from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
 from oilmill.models import MillingBatch, QueueTicket, StorageTank, TankMovement
+from oilmill.tests.migrations.helpers import leaf_migration, migrate
 from oilmill.tests.test_schema_credits_stock_compliance import D
 
 BEFORE_WAVE_E = "0058_versions_and_idempotency"
-
 WAVE_E_TABLES = {
     "oilmill_adminpolicy", "oilmill_regulatorythreshold", "oilmill_customercampaignprofile", "oilmill_oilcorrection",
     "oilmill_partitacredit", "oilmill_payment", "oilmill_paymentallocation", "oilmill_fiscaldocument",
     "oilmill_fiscaldocumentcredit", "oilmill_reconciliationitem",
 }
-
-
-def _migrate(target):
-    executor = MigrationExecutor(connection)
-    executor.migrate([("oilmill", target)])
-    return MigrationExecutor(connection).loader.project_state([("oilmill", target)]).apps
-
-
-def _leaf():
-    return MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")[0][1]
 
 
 def _old_partita(apps, customer, campaign, number):
@@ -38,9 +27,9 @@ def _old_partita(apps, customer, campaign, number):
 
 @pytest.mark.django_db(transaction=True)
 def test_the_wave_e_migrations_go_back_to_0058_and_forward_with_the_backfill():
-    leaf = _leaf()
+    leaf = leaf_migration()
     try:
-        apps = _migrate(BEFORE_WAVE_E)
+        apps = migrate(BEFORE_WAVE_E)
         assert not set(connection.introspection.table_names()) & WAVE_E_TABLES
         Customer = apps.get_model("oilmill", "Customer")
         customer = Customer.objects.create(customer_number="M0064", full_name="Cliente storico")
@@ -60,13 +49,13 @@ def test_the_wave_e_migrations_go_back_to_0058_and_forward_with_the_backfill():
         unload = Movement.objects.create(storage_tank_id=tank.pk, movement_type="unload", liters=D("2.00"))
         milled = Movement.objects.create(storage_tank_id=tank.pk, movement_type="load", liters=D("10.00"), milling_batch_id=batch.pk)
 
-        apps = _migrate("0063_adm2_stock")  # schema only: every movement still in the old form
+        apps = migrate("0063_adm2_stock")  # schema only: every movement still in the old form
         stored = apps.get_model("oilmill", "TankMovement").objects.get(pk=adjustment.pk)
         assert (stored.kind, stored.direction, stored.liters, stored.kg) == ("legacy", 1, D("-5.00"), None)
         assert stored.created_at is not None
         assert apps.get_model("oilmill", "Customer").objects.get(pk=customer.pk).cuaa == ""
 
-        apps = _migrate("0064_adm2_backfill_movements")
+        apps = migrate("0064_adm2_backfill_movements")
         Movement = apps.get_model("oilmill", "TankMovement")
 
         def row(movement):
@@ -79,13 +68,13 @@ def test_the_wave_e_migrations_go_back_to_0058_and_forward_with_the_backfill():
         assert row(unload) == (-1, D("2.00"), D("1.83"), D("0.9160"), None, None)
         assert row(milled) == (1, D("10.00"), D("9.20"), D("0.9200"), customer.pk, ticket.pk)  # the batch's density and owner
 
-        apps = _migrate("0063_adm2_stock")  # the reverse gives the sign back and clears what it filled
+        apps = migrate("0063_adm2_stock")  # the reverse gives the sign back and clears what it filled
         Movement = apps.get_model("oilmill", "TankMovement")
         assert row(adjustment) == (1, D("-5.00"), None, None, None, None)
         assert row(unload) == (1, D("2.00"), None, None, None, None)
         assert row(milled) == (1, D("10.00"), None, None, None, None)
 
-        _migrate(leaf)
+        migrate(leaf)
         assert set(connection.introspection.table_names()) >= WAVE_E_TABLES
         # the tank's volume is the same in both forms: 12.50 − 5.00 + 1.00 − 2.00 + 10.00
         assert StorageTank.objects.get(pk=tank.pk).current_liters == D("16.50")
@@ -96,16 +85,16 @@ def test_the_wave_e_migrations_go_back_to_0058_and_forward_with_the_backfill():
         assert (restored.sian_mode, restored.storage_tank_id) == ("", None)
         assert StorageTank.objects.get(pk=tank.pk).sian_code == ""
     finally:
-        _migrate(leaf)  # the rest of the suite runs on the latest schema
+        migrate(leaf)  # the rest of the suite runs on the latest schema
 
 
 @pytest.mark.django_db(transaction=True)
 def test_the_threshold_seed_goes_back_and_forward():
-    leaf = _leaf()
+    leaf = leaf_migration()
     try:
-        apps = _migrate("0060_e0_policy_thresholds")
+        apps = migrate("0060_e0_policy_thresholds")
         assert not apps.get_model("oilmill", "RegulatoryThreshold").objects.exists()
-        apps = _migrate("0061_e0_seed_thresholds")
+        apps = migrate("0061_e0_seed_thresholds")
         Threshold = apps.get_model("oilmill", "RegulatoryThreshold")
         assert dict(Threshold.objects.values_list("code", "value")) == {
             "CASH_LIMIT": D("5000"), "FASCICOLO_SELF_USE_MAX": D("350"), "MONTHLY_REG_MAX": D("700"),
@@ -115,17 +104,17 @@ def test_the_threshold_seed_goes_back_and_forward():
         assert not Threshold.objects.filter(code="OIL_DENSITY").exists()
         later = Threshold.objects.create(code="CASH_LIMIT", value=D("3000"), unit="EUR", period="operation",
                                          valid_from=date(2027, 1, 1))  # a version added by the superuser
-        apps = _migrate("0060_e0_policy_thresholds")
+        apps = migrate("0060_e0_policy_thresholds")
         assert list(apps.get_model("oilmill", "RegulatoryThreshold").objects.values_list("pk", flat=True)) == [later.pk]
     finally:
-        _migrate(leaf)
+        migrate(leaf)
 
 
 @pytest.mark.django_db(transaction=True)
 def test_the_reminder_seed_adds_the_staff_types_and_goes_back():
-    leaf = _leaf()
+    leaf = leaf_migration()
     try:
-        apps = _migrate("0066_not_policy")
+        apps = migrate("0066_not_policy")
         User = apps.get_model("auth", "User")
         Profile = apps.get_model("oilmill", "UserProfile")
 
@@ -138,7 +127,7 @@ def test_the_reminder_seed_adds_the_staff_types_and_goes_back():
         tablet = profile("m67.tablet", "tablet", ["weighing.created"])
         assert not apps.get_model("oilmill", "NotificationTemplate").objects.filter(event="payment_reminder").exists()
 
-        apps = _migrate("0067_not_seed_reminders")
+        apps = migrate("0067_not_seed_reminders")
         Profile = apps.get_model("oilmill", "UserProfile")
         staff_types = [
             "credit.overdue", "payment.recorded", "pickup.open_balance", "oil_correction.requested",
@@ -158,9 +147,9 @@ def test_the_reminder_seed_adds_the_staff_types_and_goes_back():
             for placeholder in ("{amount_due}", "{due_date}", "{open_total}", "{partita_count}", "{mill_name}"):
                 assert placeholder in template.body, (template.channel, template.language, placeholder)
 
-        apps = _migrate("0066_not_policy")
+        apps = migrate("0066_not_policy")
         Profile = apps.get_model("oilmill", "UserProfile")
         assert Profile.objects.get(pk=office.pk).notification_preferences == ["queue.created", "weighing.updated"]
         assert not apps.get_model("oilmill", "NotificationTemplate").objects.filter(event="payment_reminder").exists()
     finally:
-        _migrate(leaf)
+        migrate(leaf)

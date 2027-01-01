@@ -7,14 +7,12 @@ import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
+from oilmill.tests.migrations.helpers import migrate
+
 
 @pytest.mark.django_db(transaction=True)
 def test_migrations_backfill_the_gross_weight_and_rename_duplicates():
     leaf = MigrationExecutor(connection).loader.graph.leaf_nodes("oilmill")
-
-    def migrate(target):
-        MigrationExecutor(connection).migrate([("oilmill", target)])
-        return MigrationExecutor(connection).loader.project_state([("oilmill", target)]).apps
 
     try:
         apps = migrate("0043_weighing_gross_box_protect")

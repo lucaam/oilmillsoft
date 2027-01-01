@@ -6,14 +6,10 @@ from django.db.migrations.executor import MigrationExecutor
 
 from oilmill.models import RetailSale
 from oilmill.tests import retail_helpers as h
+from oilmill.tests.migrations.helpers import migrate
 from oilmill.tests.retail_helpers import line
 
 pytestmark = pytest.mark.django_db
-
-
-def _migrate(target):
-    MigrationExecutor(connection).migrate([("oilmill", target)])
-    return MigrationExecutor(connection).loader.project_state([("oilmill", target)]).apps
 
 
 @pytest.mark.django_db(transaction=True)
@@ -24,12 +20,12 @@ def test_the_wh_r_migration_goes_back_and_forward_and_refuses_with_counter_sales
         run, _fmt, article, _item = h.counter(units=5, kg="3.44")
         h.draft([line(run, article, 1)])
         with pytest.raises(RuntimeError, match="1 vendite al banco"):
-            _migrate("0126_whe_backfill_lot_cold_flags")
+            migrate("0126_whe_backfill_lot_cold_flags")
         RetailSale.objects.all().delete()
-        apps = _migrate("0126_whe_backfill_lot_cold_flags")
+        apps = migrate("0126_whe_backfill_lot_cold_flags")
         assert "oilmill_retailsale" not in set(connection.introspection.table_names())
         assert not hasattr(apps.get_model("oilmill", "FinishedGoodsMovement"), "retail_sale")
-        _migrate(leaf)
+        migrate(leaf)
         assert {"oilmill_retailsale", "oilmill_rtdailyclose", "oilmill_retailreturn"} <= set(connection.introspection.table_names())
     finally:
-        _migrate(leaf)
+        migrate(leaf)

@@ -11,7 +11,6 @@ from oilmill.models import UserProfile
 from oilmill.tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
-
 migration = importlib.import_module("oilmill.migrations.0047_default_notification_preferences")
 
 

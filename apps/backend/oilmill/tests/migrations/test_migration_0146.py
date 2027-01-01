@@ -6,15 +6,10 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
 BEFORE = [("oilmill", "0145_app_yield_warning_bounds")]
-
 AFTER = [("oilmill", "0146_push_prefs_existing_accounts")]
-
 OLD_TABLET = ["customer.created", "weighing.created", "weighing.updated"]
-
 OLD_FORKLIFT = ["weighing.created", "weighing.updated"]
-
 QUEUE = ["queue.created", "queue.updated"]
-
 ACCOUNTS = {
     # username: (role, preferences before, preferences after 0146)
     "m0146-tablet-default": ("tablet", OLD_TABLET, OLD_TABLET + QUEUE),

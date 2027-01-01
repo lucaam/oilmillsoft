@@ -17,18 +17,11 @@ from oilmill.tests.factories import (
     WeighingFactory,
     WeighingParcelFactory,
 )
+from oilmill.tests.migrations.helpers import migrate
 from oilmill.tests.test_schema_pricing_portal_notices import SEEDED_CULTIVARS
 
 pytestmark = pytest.mark.django_db
-
 PHASE_1_LEAF = "0047_default_notification_preferences"
-
-
-def _migrate(target):
-    MigrationExecutor(connection).migrate([("oilmill", target)])
-    return MigrationExecutor(connection).loader.project_state([("oilmill", target)]).apps
-
-
 PHASE_2_TABLES = (
     "oilmill_cultivar", "oilmill_weighingparcel", "oilmill_pricelist", "oilmill_pricelistitem", "oilmill_partitacharge",
     "oilmill_deliveryreceipt", "oilmill_oilsettlement", "oilmill_notificationtemplate", "oilmill_customernotification",
@@ -56,10 +49,10 @@ def test_the_phase_2_migrations_go_back_to_phase_1_and_forward_again():
         NotificationTemplateFactory(event="payment_reminder")  # added later by the payments package
 
         # the reverse of the cultivar seed keeps the cultivars in use and those added by hand
-        apps = _migrate("0050_provenance")
+        apps = migrate("0050_provenance")
         assert set(apps.get_model("oilmill", "Cultivar").objects.values_list("name", flat=True)) == {"Coratina", "Nostrale"}
 
-        apps = _migrate(PHASE_1_LEAF)
+        apps = migrate(PHASE_1_LEAF)
         tables = set(connection.introspection.table_names())
         assert not tables & set(PHASE_2_TABLES)
         old_weighing = apps.get_model("oilmill", "Weighing").objects.get(pk=weighing.pk)
@@ -71,7 +64,7 @@ def test_the_phase_2_migrations_go_back_to_phase_1_and_forward_again():
         # a Phase 1 row written before the columns come back
         old_customer = apps.get_model("oilmill", "Customer").objects.create(customer_number="R47", full_name="Rosa Bianchi")
 
-        _migrate(leaf)
+        migrate(leaf)
         assert set(connection.introspection.table_names()) >= set(PHASE_2_TABLES)
         assert Cultivar.objects.count() == SEEDED_CULTIVARS  # seeded again ("Nostrale" went with the table)
         assert NotificationTemplate.objects.filter(event="oil_ready").count() == 4  # payment_reminder: 0067
@@ -90,7 +83,7 @@ def test_the_phase_2_migrations_go_back_to_phase_1_and_forward_again():
 
         assert AppConfiguration.get_current().oil_density_kg_per_l == Decimal("0.9160")
     finally:
-        _migrate(leaf)
+        migrate(leaf)
 
 
 PHASE_2_CHAIN = (

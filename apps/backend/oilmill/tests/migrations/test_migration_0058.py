@@ -6,18 +6,14 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
-BEFORE = [("oilmill", "0057_sso_identity")]
+from oilmill.tests.migrations.helpers import table_columns
 
+BEFORE = [("oilmill", "0057_sso_identity")]
 AFTER = [("oilmill", "0058_versions_and_idempotency")]
 
 
 def _tables():
     return set(connection.introspection.table_names())
-
-
-def _columns(table):
-    with connection.cursor() as cursor:
-        return {column.name for column in connection.introspection.get_table_description(cursor, table)}
 
 
 @pytest.mark.django_db(transaction=True)
@@ -26,7 +22,7 @@ def test_existing_rows_get_version_one_and_the_migration_goes_back():
     leaf = executor.loader.graph.leaf_nodes("oilmill")
     try:
         executor.migrate(BEFORE)
-        assert "version" not in _columns("oilmill_customer")
+        assert "version" not in table_columns("oilmill_customer")
         assert "oilmill_idempotencykey" not in _tables()
         old = executor.loader.project_state(BEFORE).apps
         customer = old.get_model("oilmill", "Customer").objects.create(customer_number="M0058", full_name="Cliente storico")
@@ -39,7 +35,7 @@ def test_existing_rows_get_version_one_and_the_migration_goes_back():
         new = executor.loader.project_state(AFTER).apps
         assert new.get_model("oilmill", "Customer").objects.get(pk=customer.pk).version == 1
         assert new.get_model("oilmill", "Weighing").objects.get(pk=weighing.pk).version == 1
-        assert {"version"} <= _columns("oilmill_millingbatch")
+        assert {"version"} <= table_columns("oilmill_millingbatch")
         assert "oilmill_idempotencykey" in _tables()
     finally:
         executor = MigrationExecutor(connection)
