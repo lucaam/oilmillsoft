@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Container, Group, Paper, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
 import { IconCheck, IconClock } from '@tabler/icons-react'
+import { ApiError } from '../../lib/api'
 import { formatDateTime, formatKg } from '../../lib/format'
 import { ConfirmModal, DetailList, ErrorAlert, Notice, StatusBadge, notify } from '../../ui'
 import {
@@ -29,6 +30,8 @@ export default function PublicBookingManagePage() {
   const token = useMemo(() => new URLSearchParams(window.location.search).get('t'), [])
   const [booking, setBooking] = useState(null)
   const [error, setError] = useState('')
+  // a link without a token or of no booking stays as it is; anything else may pass with a retry
+  const [final, setFinal] = useState(false)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState('')
   const [actionError, setActionError] = useState('')
@@ -38,13 +41,18 @@ export default function PublicBookingManagePage() {
   const load = useCallback(async () => {
     if (!token) {
       setError(t('booking.manage.missing_token'))
+      setFinal(true)
       return
     }
     try {
       const data = await loadPublicBooking(token)
-      if (mounted.current) setBooking(data)
+      if (!mounted.current) return
+      setBooking(data)
+      setError('')
     } catch (failure) {
-      if (mounted.current) setError(errorText(failure, 'booking.manage.load_failed'))
+      if (!mounted.current) return
+      setError(errorText(failure, 'booking.manage.load_failed'))
+      setFinal(failure instanceof ApiError && failure.status === 404)
     }
   }, [token, t])
 
@@ -76,7 +84,7 @@ export default function PublicBookingManagePage() {
   if (error) {
     return (
       <Container size={760} py="xl">
-        <ErrorAlert error={error} data-test-subj="public-manage-error" />
+        <ErrorAlert error={error} onRetry={final ? undefined : load} data-test-subj="public-manage-error" />
       </Container>
     )
   }
