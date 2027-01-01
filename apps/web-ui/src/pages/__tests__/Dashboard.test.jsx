@@ -198,9 +198,28 @@ describe('Dashboard', () => {
       return { ok: false, status: 500, json: async () => null }
     })
     fireEvent.click(screen.getByText('Giorno'))
-    expect(await screen.findByTestId('dashboard-error')).toHaveTextContent('Impossibile caricare la dashboard.')
+    const alert = await screen.findByTestId('dashboard-error')
+    expect(alert).toHaveTextContent('Impossibile caricare la dashboard.')
+    expect(alert).not.toHaveTextContent('non aggiornati')
     expect(screen.queryByTestId('dashboard-metric-weighings')).toBeNull()
     expect(screen.queryByText('Pesate del giorno')).toBeNull()
+  })
+
+  it('shows no numbers of another campaign when the read of the chosen one fails', async () => {
+    const PAST = { id: 3, label: '2025/26', start_date: '2025-07-01', end_date: '2026-06-30', is_current: false }
+    responses = [{ ...summary(140, '0.000'), campaign: PAST }]
+    renderPage('/dashboard?campaign=3')
+    expect(await screen.findByTestId('dashboard-metric-weighings-value')).toHaveTextContent('140')
+    fetchMock.mockImplementation(async (url) => {
+      if (String(url).endsWith('/campaigns/')) return { ok: true, status: 200, json: async () => ({ results: CAMPAIGNS }) }
+      return { ok: false, status: 500, json: async () => null }
+    })
+    const selector = screen.getByTestId('dashboard-campaign')
+    await waitFor(() => expect(selector.options).toHaveLength(3))
+    fireEvent.change(selector, { target: { value: '2' } })
+    const alert = await screen.findByTestId('dashboard-error')
+    expect(alert).not.toHaveTextContent('non aggiornati')
+    expect(screen.queryAllByTestId(/^dashboard-metric-/)).toHaveLength(0)
   })
 
   it('puts the figures two per row on a phone', async () => {
