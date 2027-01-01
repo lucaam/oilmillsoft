@@ -139,7 +139,7 @@ export default function EInvoicingPolicyPanel({ user, onSaved }) {
               description={adapterHelp(t('einvoicing.policy.rt_adapter_help'), namesOf(saved.rt_adapters), 'policy-einvoicing-rt-adapters')}
               error={message('rt_adapter')} onChange={(event) => set('rt_adapter', event.currentTarget.value)} data-test-subj="policy-einvoicing-rt-adapter" />
             {/* whole years: a number field, so the browser offers the arrows */}
-            <TextInput type="number" min={1} max={30} step={1} label={t('einvoicing.policy.einvoice_retention_years')} description={t('einvoicing.policy.retention_help')}
+            <TextInput type="number" min={1} max={30} step={1} maw={320} label={t('einvoicing.policy.einvoice_retention_years')} description={t('einvoicing.policy.retention_help')}
               value={form.einvoice_retention_years} disabled={!canWrite} error={message('einvoice_retention_years')}
               onChange={(event) => set('einvoice_retention_years', event.currentTarget.value)} data-test-subj="policy-einvoicing-retention" />
           </SimpleGrid>

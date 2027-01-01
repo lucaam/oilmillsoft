@@ -201,7 +201,10 @@ test.describe('Prenotazioni', () => {
             await pub.locator('[data-test-subj="public-booking-kg"]').fill('250')
             await pub.locator('[data-test-subj="public-booking-name"]').fill('Visitatore Prova')
             await pub.locator('[data-test-subj="public-booking-phone"]').fill('+39 333 999 8877')
-            await expect(pub.locator('[data-test-subj="public-booking-submit"]')).toBeDisabled()
+            // without the privacy notice read, the page says so under it and focuses it
+            await pub.locator('[data-test-subj="public-booking-submit"]').click()
+            await expect(pub.locator('[data-test-subj="public-booking-privacy-error"]')).toBeVisible()
+            await expect(pub.locator('[data-test-subj="public-booking-privacy"] input')).toBeFocused()
             await pub.locator('[data-test-subj="public-booking-privacy"] input').check()
             const requested = pub.waitForResponse((response) => response.url().endsWith('/api/v1/public/booking/') && response.request().method() === 'POST')
             await pub.locator('[data-test-subj="public-booking-submit"]').click()

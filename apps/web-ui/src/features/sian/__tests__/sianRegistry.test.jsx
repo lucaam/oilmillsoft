@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,6 +10,7 @@ import { ApiError, DATA_CHANGED_EVENT } from '../../../lib/api'
 import i18n from '../../../i18n'
 import { sianErrorText } from '../sianApi'
 import { renderUi } from '../../../test/renderUi'
+import { writeTouchMode } from '../../../hooks/useLayoutMode'
 import { clearToasts, findToast } from '../../../test/toasts'
 
 // The SIAN registry: the lines by tab, the
@@ -491,13 +492,13 @@ describe('SianRegistryPage: the category of a milling\'s oil', () => {
     const select = await within(flyout).findByTestId('sian-op-category')
     await waitFor(() => expect(optionValues(select)).toEqual(['lampante', 'pending']))
     expect(within(flyout).getByText('Senza analisi l\'olio molito resta in attesa di classificazione.')).toBeInTheDocument()
-    // the drawer names the line and its source in words; the key shows only on its own labelled
-    // row (the register's manual entry asks for it), never in the title or the source
+    // the drawer names the line and its source in words; the key, which only the manual entry
+    // asks for, is not the office's
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByRole('heading', { level: 2 })).not.toHaveTextContent('batch:5:T0B')
     expect(within(flyout).getByTestId('sian-op-source')).toHaveTextContent('Molitura #5')
     expect(within(flyout).getByTestId('sian-op-source')).not.toHaveTextContent('batch:5:T0B')
-    expect(within(flyout).getByTestId('sian-op-source-key')).toHaveTextContent('batch:5:T0B')
+    expect(within(flyout).queryByTestId('sian-op-source-key')).toBeNull()
     fireEvent.click(within(flyout).getByTestId('sian-op-category-classify'))
     expect(screen.getByTestId('where')).toHaveTextContent('/sian_registry?tab=classifications&tank_id=4')
   })
@@ -1005,3 +1006,112 @@ describe('SianRegistryPage: the table of lines', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('operation=11')
   })
 })
+
+describe('SianRegistryPage: the deadline in words', () => {
+  it('says overdue, due soon, in time and late in a word before the date, with an icon, not by colour alone', async () => {
+    server([
+      [/^GET \/sian\/operations\/\?/, page([
+        line({ id: 11, due_state: 'overdue', due_date: '2026-11-20' }),
+        line({ id: 12, due_state: 'soon', due_date: '2026-11-26' }),
+        line({ id: 13, due_state: 'ok', due_date: '2026-11-30' }),
+        line({ id: 14, due_state: 'late', due_date: '2026-11-18' }),
+        line({ id: 15, due_state: 'none', due_date: null }),
+      ])],
+      ...COMMON,
+    ])
+    renderPage(admin, '/sian_registry?tab=all')
+    const badge = async (id) => within(await screen.findByTestId(`sian-op-row-${id}`)).getByTestId('sian-due-badge')
+    expect(await badge(11)).toHaveTextContent(/^Scaduta 20\/11\/26$/)
+    expect(await badge(12)).toHaveTextContent(/^In scadenza 26\/11\/26$/)
+    expect(await badge(13)).toHaveTextContent(/^Nei termini 30\/11\/26$/)
+    expect(await badge(14)).toHaveTextContent(/^In ritardo 18\/11\/26$/)
+    for (const id of [11, 12, 13, 14]) expect((await badge(id)).querySelector('svg')).not.toBeNull()
+    expect(await badge(15)).toHaveTextContent(/^—$/)
+  })
+})
+
+describe('SianRegistryPage: the lines on a phone', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('titles a card with its subject, shows the code as a badge and opens the line on a tap, with «Apri» in its corner', async () => {
+    vi.stubGlobal('innerWidth', 412)
+    server([
+      [/^GET \/sian\/operations\/11\//, detail()],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(office)
+    const card = await screen.findByTestId('sian-op-row-11')
+    expect(within(screen.getByTestId('data-table-cards')).getByTestId('sian-op-row-11')).toBe(card)
+    expect(card.querySelector('div')).toHaveTextContent(/^F2ADM401 · Fase Collaudo A/)
+    expect(within(card).getByTestId('sian-code-11')).toHaveClass('mantine-Badge-root')
+    expect(within(card).getByTestId('sian-code-11')).toHaveTextContent('T0A')
+    // no full-width button per card: «Apri» is the icon of the card, named for the screen readers
+    expect(within(card).getByTestId('sian-op-open')).toHaveAccessibleName('Apri')
+    expect(within(card).getByTestId('sian-op-open')).toHaveTextContent(/^$/)
+    // a tap anywhere on the card, here on its checks badge
+    fireEvent.click(within(card).getByTestId('sian-checks-11'))
+    expect(await screen.findByTestId('sian-op-flyout')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('operation=11'))
+  })
+})
+
+describe('SianRegistryPage: the flyout puts the fields to edit first', () => {
+  const follows = (first, second) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  it('opens a draft on its form and save, with the read-only detail closed below and the source key last in it', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail()],
+      [/^GET \/sian\/operations\/\?/, page([line()])],
+      ...COMMON,
+    ])
+    renderPage(admin, '/sian_registry?operation=11')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    const form = await within(flyout).findByTestId('sian-op-edit')
+    const detailSection = within(flyout).getByTestId('sian-op-detail')
+    expect(follows(form, detailSection)).toBe(true)
+    expect(follows(within(flyout).getByTestId('sian-op-save'), within(flyout).getByTestId('sian-op-derived'))).toBe(true)
+    // why the quantities are not in the form, said where the form is
+    expect(within(flyout).getByTestId('sian-op-derived-help')).toBeVisible()
+    const toggle = within(flyout).getByTestId('sian-op-detail-toggle')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(flyout).getByTestId('sian-op-derived')).not.toBeVisible()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => expect(within(flyout).getByTestId('sian-op-derived')).toBeVisible())
+    expect(within(flyout).getByTestId('sian-op-oil-kg')).toHaveTextContent('48 kg')
+    const key = within(flyout).getByTestId('sian-op-source-key')
+    expect(key).toHaveTextContent('batch:5:T0A')
+    expect(follows(within(flyout).getByTestId('sian-op-source'), key)).toBe(true)
+    expect(follows(within(flyout).getByTestId('sian-op-derived'), key)).toBe(true)
+  })
+
+  it('opens a line with nothing to edit on its detail', async () => {
+    server([
+      [/^GET \/sian\/operations\/11\//, detail({ status: 'confirmed', actions: ['unconfirm'], confirmed_by: 'e2e.admin', confirmed_at: '2026-11-25T09:00:00+01:00' })],
+      [/^GET \/sian\/operations\/\?/, page([line({ status: 'confirmed' })])],
+      ...COMMON,
+    ])
+    renderPage(admin, '/sian_registry?tab=confirmed&operation=11')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    expect(await within(flyout).findByTestId('sian-op-derived')).toBeVisible()
+    expect(within(flyout).queryByTestId('sian-op-edit')).toBeNull()
+    expect(within(flyout).getByTestId('sian-op-detail-toggle')).toHaveAttribute('aria-expanded', 'true')
+    expect(within(flyout).getByTestId('sian-op-derived-help')).toBeVisible()
+  })
+})
+
+describe('SianRegistryPage: the guide of the provisional file', () => {
+  afterEach(() => act(() => writeTouchMode('auto')))
+
+  it('opens the guide from a button of the theme, 48 px to tap in touch mode', async () => {
+    act(() => writeTouchMode('on'))
+    server([[/^GET \/sian\/operations\/\?/, page([line()])], ...COMMON])
+    renderPage()
+    const help = await screen.findByTestId('sian-provisional-help')
+    expect(help).toBe(screen.getByRole('link', { name: /Come si invia/ }))
+    expect(help).toHaveAttribute('href', expect.stringContaining('funzioni/sian/invio/'))
+    expect(help.style.getPropertyValue('--button-height')).toContain('3rem')
+  })
+})
+

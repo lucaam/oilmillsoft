@@ -117,7 +117,7 @@ describe('booking API and helpers', () => {
 
   it('translates a refusal by its code, with its numbers', () => {
     const error = new ApiError('x', 400, { code: 'booking_cutoff', cutoff_hours: 12, detail: 'x' })
-    expect(api.errorText(error, 'booking.new.failed')).toBe('Lo slot è troppo vicino: serve un preavviso di almeno 12 ore.')
+    expect(api.errorText(error, 'booking.new.failed')).toBe('La fascia oraria è troppo vicina: serve un preavviso di almeno 12 ore.')
     // a throttled request says how long to wait (Retry-After: the public requests are counted per hour)
     const throttled = new ApiError('x', 429, { detail: 'Troppe richieste: riprova tra 1800 secondi.', code: 'throttled' }, new Headers({ 'Retry-After': '1800' }))
     expect(api.errorText(throttled, 'booking.new.failed')).toBe('Troppe richieste: riprova tra 30 minuti.')
@@ -162,6 +162,15 @@ describe('BookingPolicyPanel', () => {
     expect(writes.at(-1).body).toEqual({ booking_enabled: true })
     fireEvent.change(screen.getByTestId('policy-booking-booking_capacity_ratio'), { target: { value: '1.5' } })
     expect(screen.getByTestId('policy-booking-save')).toBeDisabled()
+  })
+
+  it('keeps the numbers of the rules as wide as their values', async () => {
+    server([[/^GET \/admin-policy\/booking\//, POLICY]])
+    wrap(<BookingPolicyPanel user={admin} onSaved={vi.fn()} />)
+    const width = (field) => screen.getByTestId(`policy-booking-${field}`).closest('.mantine-InputWrapper-root').style.maxWidth
+    await screen.findByTestId('policy-booking-booking_window_days')
+    expect(width('booking_window_days')).toContain('20rem')
+    expect(width('booking_capacity_ratio')).toContain('20rem')
   })
 
   it('says a failed read of the rules with its retry, which reads them again', async () => {
@@ -260,6 +269,19 @@ describe('BookingsPage', () => {
     const toggle = await screen.findByTestId('bookings-privacy-version-1-toggle')
     expect(toggle).toBe(within(screen.getByTestId('bookings-privacy-version-1')).getByRole('button', { name: /Informativa/ }))
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('puts the state of a time slot on its own line in every card, never beside the time where it wraps in some only', async () => {
+    const two = [...LINES, { ...LINES[0], id: 5, code: 'L2', name: 'Linea 2', calendar_id: 10 }]
+    server(routes([['/booking/overview/', overview({ lines: two })]]))
+    wrap(<BookingsPage user={office} />)
+    const card = await screen.findByTestId('bookings-slot-09:00')
+    const state = within(card).getByText('Disponibile')
+    const time = within(card).getByText('09:00-10:00').parentElement
+    // no wrapping row holds the two: the state is a line of the card's column of its own
+    expect(time.contains(state)).toBe(false)
+    expect(state.closest('.mantine-Group-root')).toBeNull()
+    expect(time.parentElement.contains(state)).toBe(true)
   })
 
   it('keeps «Linea» and its number together in the day\'s slots and bookings', async () => {
@@ -364,7 +386,7 @@ describe('BookingFlyout', () => {
     expect(await screen.findByTestId('booking-flyout-details')).toHaveTextContent('+393331234512')
     fireEvent.click(screen.getByTestId('booking-flyout-confirm'))
     const callout = await screen.findByTestId('booking-flyout-overbook')
-    expect(callout).toHaveTextContent('Slot pieno: 600 kg confermati su 800 kg.')
+    expect(callout).toHaveTextContent('Fascia oraria piena: 600 kg confermati su 800 kg.')
     expect(screen.getByTestId('booking-flyout-overbook-confirm')).toBeDisabled()
     fireEvent.change(screen.getByTestId('booking-flyout-overbook-reason'), { target: { value: 'Cliente storico' } })
     fireEvent.click(screen.getByTestId('booking-flyout-overbook-confirm'))
@@ -463,14 +485,262 @@ describe('public booking pages', () => {
     fireEvent.change(screen.getByTestId('public-booking-kg'), { target: { value: '300' } })
     fireEvent.change(screen.getByTestId('public-booking-name'), { target: { value: 'Mario Rossi' } })
     fireEvent.change(screen.getByTestId('public-booking-phone'), { target: { value: '333 1234512' } })
-    expect(screen.getByTestId('public-booking-submit')).toBeDisabled() // the information is not read yet
+    // the information is not read yet: the page says so under it and sends nothing
+    fireEvent.click(screen.getByTestId('public-booking-submit'))
+    expect(await screen.findByTestId('public-booking-privacy-error')).toHaveTextContent("Conferma di aver letto l'informativa.")
+    expect(within(screen.getByTestId('public-booking-privacy')).getByRole('checkbox')).toHaveFocus()
+    expect(writes).toEqual([])
     fireEvent.click(within(screen.getByTestId('public-booking-privacy')).getByRole('checkbox'))
+    expect(screen.queryByTestId('public-booking-privacy-error')).toBeNull()
     fireEvent.click(screen.getByTestId('public-booking-submit'))
     expect(await screen.findByTestId('location')).toHaveTextContent('/public/booking/manage?t=tok-1')
     expect(writes).toEqual([{ method: 'POST', path: '/public/booking/', body: {
       line_id: 4, starts_at: `${day}T09:00:00+01:00`, estimated_kg: '300', is_organic: false, certification: '', oil_destination: '',
       contact_name: 'Mario Rossi', contact_phone: '333 1234512', contact_email: '', language: 'it', privacy_notice_version: 3, privacy_acknowledged: true,
     } }])
+  })
+
+  it('keeps «Prenota la molitura» active, says under each field what is missing and focuses the first', async () => {
+    const { writes } = server([[/^GET \/public\/booking\/\?/, INFO]])
+    wrap(<PublicBookingPage />, '/public/booking')
+    const submit = await screen.findByTestId('public-booking-submit')
+    expect(submit).toBeEnabled()
+    expect(submit).toHaveTextContent('Prenota la molitura')
+    // nothing is said before a first try
+    expect(screen.queryByTestId('public-booking-day-error')).toBeNull()
+    fireEvent.click(submit)
+    expect(await screen.findByTestId('public-booking-day-error')).toHaveTextContent('Scegli il giorno.')
+    expect(screen.getByTestId('public-booking-kg-error')).toHaveTextContent('Indica i kg di olive.')
+    expect(screen.getByTestId('public-booking-name-error')).toHaveTextContent('Indica il nome.')
+    expect(screen.getByTestId('public-booking-contact-error')).toHaveTextContent("Indica un telefono o un'email.")
+    expect(screen.getByTestId('public-booking-privacy-error')).toHaveTextContent("Conferma di aver letto l'informativa.")
+    expect(screen.getByTestId('public-booking-day')).toHaveFocus()
+    expect(screen.getByTestId('public-booking-name')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('public-booking-email')).toHaveAttribute('aria-invalid', 'true')
+    // the errors follow the fields once shown
+    fireEvent.change(screen.getByTestId('public-booking-name'), { target: { value: 'Mario Rossi' } })
+    expect(screen.queryByTestId('public-booking-name-error')).toBeNull()
+    fireEvent.change(screen.getByTestId('public-booking-email'), { target: { value: 'mario@example.org' } })
+    expect(screen.queryByTestId('public-booking-contact-error')).toBeNull()
+    expect(writes).toEqual([])
+  })
+
+  it('marks the required fields, the contact as one group of two', async () => {
+    server([[/^GET \/public\/booking\/\?/, INFO]])
+    wrap(<PublicBookingPage />, '/public/booking')
+    expect(await screen.findByTestId('public-booking-name')).toBeRequired()
+    expect(screen.getByTestId('public-booking-day')).toBeRequired()
+    expect(screen.getByTestId('public-booking-kg')).toBeRequired()
+    expect(within(screen.getByTestId('public-booking-privacy')).getByRole('checkbox')).toBeRequired()
+    // telephone or email: the group is required, neither field alone
+    const contact = screen.getByRole('group', { name: /Telefono o email/ })
+    expect(contact).toHaveTextContent('*')
+    expect(screen.getByTestId('public-booking-phone')).not.toBeRequired()
+    expect(screen.getByTestId('public-booking-email')).not.toBeRequired()
+    expect(screen.getByTestId('public-booking-privacy')).toHaveTextContent('*')
+  })
+
+  it('asks for a time slot of the day chosen and focuses the first free one', async () => {
+    const day = addDays(TODAY, 3)
+    server([
+      [/^GET \/public\/booking\/availability\//, { line_id: 4, slots: [
+        { starts_at: `${day}T09:00:00+01:00`, ends_at: `${day}T10:00:00+01:00`, availability: 'full' },
+        { starts_at: `${day}T10:00:00+01:00`, ends_at: `${day}T11:00:00+01:00`, availability: 'available' },
+      ] }],
+      [/^GET \/public\/booking\/\?/, INFO],
+    ])
+    wrap(<PublicBookingPage />, '/public/booking')
+    fireEvent.change(await screen.findByTestId('public-booking-day'), { target: { value: day } })
+    await screen.findByTestId('public-booking-slot-10:00')
+    expect(screen.getByRole('group', { name: /Fascia oraria/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('public-booking-submit'))
+    expect(await screen.findByTestId('public-booking-slot-error')).toHaveTextContent('Scegli una fascia oraria.')
+    expect(screen.queryByTestId('public-booking-day-error')).toBeNull()
+    expect(screen.getByTestId('public-booking-slot-10:00')).toHaveFocus()
+    fireEvent.click(screen.getByTestId('public-booking-slot-10:00'))
+    expect(screen.queryByTestId('public-booking-slot-error')).toBeNull()
+  })
+
+  it('offers a retry when the page cannot be read', async () => {
+    let down = true
+    server([[/^GET \/public\/booking\/\?/, () => (down ? [{ detail: 'Servizio non disponibile.' }, 503] : INFO)]])
+    wrap(<PublicBookingPage />, '/public/booking')
+    const failure = await screen.findByTestId('public-booking-error')
+    down = false
+    fireEvent.click(within(failure).getByTestId('public-booking-error-retry'))
+    expect(await screen.findByTestId('public-booking-notice')).toHaveTextContent('Il testo.')
+    expect(screen.queryByTestId('public-booking-error')).toBeNull()
+  })
+
+  it('says a failed read of the time slots with its retry, never that the day has none', async () => {
+    const day = addDays(TODAY, 3)
+    let down = true
+    server([
+      [/^GET \/public\/booking\/availability\//, () => (down ? [{ detail: 'Errore interno.' }, 500]
+        : { line_id: 4, slots: [{ starts_at: `${day}T09:00:00+01:00`, ends_at: `${day}T10:00:00+01:00`, availability: 'available' }] })],
+      [/^GET \/public\/booking\/\?/, INFO],
+    ])
+    wrap(<PublicBookingPage />, '/public/booking')
+    fireEvent.change(await screen.findByTestId('public-booking-day'), { target: { value: day } })
+    const failure = await screen.findByTestId('public-booking-slots-error')
+    expect(screen.queryByTestId('public-booking-no-slots')).toBeNull()
+    down = false
+    fireEvent.click(within(failure).getByTestId('public-booking-slots-error-retry'))
+    expect(await screen.findByTestId('public-booking-slot-09:00')).toBeInTheDocument()
+    expect(screen.queryByTestId('public-booking-slots-error')).toBeNull()
+  })
+
+  describe('what the request misses and what the server refuses, said where it applies', () => {
+    const day = addDays(TODAY, 3)
+    const slotAt = (hour, availability = 'available') => ({
+      starts_at: `${day}T${String(hour).padStart(2, '0')}:00:00+01:00`, ends_at: `${day}T${String(hour + 1).padStart(2, '0')}:00:00+01:00`, availability,
+    })
+    const chooseDay = async () => fireEvent.change(await screen.findByTestId('public-booking-day'), { target: { value: day } })
+    const fillTheRest = () => {
+      fireEvent.change(screen.getByTestId('public-booking-kg'), { target: { value: '300' } })
+      fireEvent.change(screen.getByTestId('public-booking-name'), { target: { value: 'Mario Rossi' } })
+      fireEvent.change(screen.getByTestId('public-booking-phone'), { target: { value: '333 1234512' } })
+      fireEvent.click(within(screen.getByTestId('public-booking-privacy')).getByRole('checkbox'))
+    }
+
+    it('names the missing contact on the group and on both its fields, and the missing slot on each slot', async () => {
+      server([[/^GET \/public\/booking\/availability\//, { line_id: 4, slots: [slotAt(9), slotAt(10)] }], [/^GET \/public\/booking\/\?/, INFO]])
+      wrap(<PublicBookingPage />, '/public/booking')
+      await chooseDay()
+      await screen.findByTestId('public-booking-slot-09:00')
+      fireEvent.click(screen.getByTestId('public-booking-submit'))
+      const contact = "Indica un telefono o un'email."
+      expect(await screen.findByTestId('public-booking-contact-error')).toHaveTextContent(contact)
+      expect(screen.getByTestId('public-booking-phone')).toHaveAccessibleDescription(contact)
+      expect(screen.getByTestId('public-booking-email')).toHaveAccessibleDescription(contact)
+      expect(screen.getByRole('group', { name: /Telefono o email/ })).toHaveAccessibleDescription(contact)
+      expect(screen.getByTestId('public-booking-slot-09:00')).toHaveAccessibleDescription('Scegli una fascia oraria.')
+      expect(screen.getByRole('group', { name: /Fascia oraria/ })).toHaveAccessibleDescription('Scegli una fascia oraria.')
+      // once filled, nothing describes them any more
+      fireEvent.change(screen.getByTestId('public-booking-phone'), { target: { value: '333 1234512' } })
+      fireEvent.click(screen.getByTestId('public-booking-slot-09:00'))
+      expect(screen.getByTestId('public-booking-email')).not.toHaveAccessibleDescription(contact)
+      expect(screen.getByTestId('public-booking-slot-09:00')).not.toHaveAccessibleDescription('Scegli una fascia oraria.')
+    })
+
+    it('leaves a failed read of the slots to its alert and focuses its retry', async () => {
+      const { writes } = server([[/^GET \/public\/booking\/availability\//, [{ detail: 'Errore interno.' }, 500]], [/^GET \/public\/booking\/\?/, INFO]])
+      wrap(<PublicBookingPage />, '/public/booking')
+      await chooseDay()
+      await screen.findByTestId('public-booking-slots-error')
+      fillTheRest()
+      fireEvent.click(screen.getByTestId('public-booking-submit'))
+      await waitFor(() => expect(screen.getByTestId('public-booking-slots-error-retry')).toHaveFocus())
+      expect(screen.queryByTestId('public-booking-day-error')).toBeNull()
+      expect(screen.queryByTestId('public-booking-slot-error')).toBeNull()
+      expect(writes).toEqual([])
+    })
+
+    it('takes a day with every slot full for a day without a free one', async () => {
+      const { writes } = server([[/^GET \/public\/booking\/availability\//, { line_id: 4, slots: [slotAt(9, 'full'), slotAt(10, 'full')] }], [/^GET \/public\/booking\/\?/, INFO]])
+      wrap(<PublicBookingPage />, '/public/booking')
+      await chooseDay()
+      await screen.findByTestId('public-booking-slot-09:00')
+      fillTheRest()
+      fireEvent.click(screen.getByTestId('public-booking-submit'))
+      expect(await screen.findByTestId('public-booking-day-error')).toHaveTextContent('Scegli un giorno con fasce orarie libere.')
+      expect(screen.queryByTestId('public-booking-slot-error')).toBeNull()
+      expect(screen.getByTestId('public-booking-day')).toHaveFocus()
+      expect(writes).toEqual([])
+    })
+
+    it('says the slots are on their way to a request sent before them, then asks for one', async () => {
+      const { fetchMock, writes } = server([[/^GET \/public\/booking\/availability\//, { line_id: 4, slots: [slotAt(9)] }], [/^GET \/public\/booking\/\?/, INFO]])
+      let release
+      const gate = new Promise((resolve) => { release = resolve })
+      vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+        if (String(url).includes('/public/booking/availability/')) await gate
+        return fetchMock(url, init)
+      }))
+      wrap(<PublicBookingPage />, '/public/booking')
+      await chooseDay()
+      fillTheRest()
+      fireEvent.click(screen.getByTestId('public-booking-submit'))
+      expect(await screen.findByTestId('public-booking-slots-loading')).toHaveTextContent('Le fasce orarie del giorno si stanno caricando.')
+      expect(writes).toEqual([])
+      await act(async () => release())
+      expect(await screen.findByTestId('public-booking-slot-error')).toHaveTextContent('Scegli una fascia oraria.')
+      expect(screen.queryByTestId('public-booking-slots-loading')).toBeNull()
+    })
+
+    it('puts the server\'s refusal of a field under it, focuses it and clears it once the field changes', async () => {
+      let answer = [{ code: 'invalid_contact', detail: 'Recapito non valido.', fields: ['contact_phone'] }, 400]
+      server([
+        [/^GET \/public\/booking\/availability\//, { line_id: 4, slots: [slotAt(9)] }],
+        [/^GET \/public\/booking\/\?/, INFO],
+        [/^POST \/public\/booking\//, () => answer],
+      ])
+      wrap(<PublicBookingPage />, '/public/booking')
+      await chooseDay()
+      fireEvent.click(await screen.findByTestId('public-booking-slot-09:00'))
+      fillTheRest()
+      fireEvent.click(screen.getByTestId('public-booking-submit'))
+      const phone = screen.getByTestId('public-booking-phone')
+      await waitFor(() => expect(phone).toHaveAccessibleDescription('Telefono o email non validi.'))
+      expect(phone).toHaveFocus()
+      expect(screen.queryByTestId('public-booking-submit-error')).toBeNull()
+      fireEvent.change(phone, { target: { value: '333 7654321' } })
+      expect(phone).not.toHaveAccessibleDescription('Telefono o email non validi.')
+
+      answer = [{ code: 'kg_out_of_range', detail: 'Quantità fuori dai limiti.', min_kg: '100.000', max_kg: '5000.000' }, 400]
+      fireEvent.click(screen.getByTestId('public-booking-submit'))
+      expect(await screen.findByTestId('public-booking-kg-error')).toHaveTextContent('Quantità di olive fuori dai limiti della linea.')
+      expect(screen.getByTestId('public-booking-kg')).toHaveFocus()
+
+      // a refusal of no field stays by the button
+      answer = [{ code: 'contact_throttled', detail: 'Troppe prenotazioni attive per questo recapito.' }, 429]
+      fireEvent.change(screen.getByTestId('public-booking-kg'), { target: { value: '400' } })
+      fireEvent.click(screen.getByTestId('public-booking-submit'))
+      expect(await screen.findByTestId('public-booking-submit-error')).toBeInTheDocument()
+    })
+  })
+
+  it("a booking's own page offers a retry after a failed read, none for a booking that does not exist", async () => {
+    window.history.replaceState({}, '', '/public/booking/manage?t=tok-1')
+    let answer = [{ detail: 'Servizio non disponibile.' }, 503]
+    server([[/^GET \/public\/booking\/tok-1\//, () => answer]])
+    const { unmount } = wrap(<PublicBookingManagePage />, '/public/booking/manage?t=tok-1')
+    const failure = await screen.findByTestId('public-manage-error')
+    answer = { code: 'PR-7K3Q', status: 'confirmed', slot: { starts_at: `${TODAY}T09:00:00+01:00`, ends_at: `${TODAY}T10:00:00+01:00`, line_name: 'Linea 1' },
+      estimated_kg: '300.000', is_organic: false, certification: null, oil_destination: null, name_masked: 'M*** R***', contact_masked: '+39 *** *** 12',
+      awaiting: null, cancellable: false, cancel_until: null, notices: [], partita: null }
+    fireEvent.click(within(failure).getByTestId('public-manage-error-retry'))
+    expect(await screen.findByTestId('public-manage-code')).toHaveTextContent('PR-7K3Q')
+    expect(screen.queryByTestId('public-manage-error')).toBeNull()
+    unmount()
+    vi.unstubAllGlobals()
+
+    server([[/^GET \/public\/booking\/tok-1\//, [{ detail: 'Prenotazione non trovata.' }, 404]]])
+    wrap(<PublicBookingManagePage />, '/public/booking/manage?t=tok-1')
+    expect(await screen.findByTestId('public-manage-error')).toHaveTextContent('Prenotazione non trovata.')
+    expect(screen.queryByTestId('public-manage-error-retry')).toBeNull()
+  })
+
+  it("a booking's own page stops its reloads at a booking that does not exist, and keeps them after a failure on the way", async () => {
+    window.history.replaceState({}, '', '/public/booking/manage?t=tok-1')
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { fetchMock } = server([[/^GET \/public\/booking\/tok-1\//, [{ detail: 'Prenotazione non trovata.' }, 404]]])
+      const { unmount } = wrap(<PublicBookingManagePage />, '/public/booking/manage?t=tok-1')
+      await screen.findByTestId('public-manage-error')
+      await act(async () => { vi.advanceTimersByTime(3 * 60_000) })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      unmount()
+      vi.unstubAllGlobals()
+
+      const down = server([[/^GET \/public\/booking\/tok-1\//, [{ detail: 'Servizio non disponibile.' }, 503]]])
+      wrap(<PublicBookingManagePage />, '/public/booking/manage?t=tok-1')
+      await screen.findByTestId('public-manage-error')
+      await act(async () => { vi.advanceTimersByTime(60_000) })
+      await waitFor(() => expect(down.fetchMock).toHaveBeenCalledTimes(2))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("a booking's own page takes the contact's code, says a wrong one and cancels in time", async () => {
@@ -530,14 +800,14 @@ describe('the office types a booking, closes a line and checks a customer in', (
     fireEvent.click(await screen.findByTestId('bookings-new'))
     const flyout = await screen.findByTestId('booking-new-flyout')
     const slotSelect = within(flyout).getByTestId('booking-new-slot')
-    await waitFor(() => expect(within(slotSelect).getAllByRole('option')).toHaveLength(2)) // "Scegli lo slot" and 09:00 (10:00 is past)
+    await waitFor(() => expect(within(slotSelect).getAllByRole('option')).toHaveLength(2)) // "Scegli la fascia oraria" and 09:00 (10:00 is past)
     expect(slotSelect).toHaveTextContent('09:00-10:00 · liberi 300 kg')
     fireEvent.change(slotSelect, { target: { value: `${TODAY}T09:00:00+01:00` } })
     fireEvent.change(within(flyout).getByTestId('booking-new-kg'), { target: { value: '300' } })
     fireEvent.change(within(flyout).getByTestId('booking-new-name'), { target: { value: 'Mario Rossi' } })
     fireEvent.change(within(flyout).getByTestId('booking-new-phone'), { target: { value: '333 1234512' } })
     fireEvent.click(within(flyout).getByTestId('booking-new-save'))
-    expect(await within(flyout).findByTestId('booking-new-overbook')).toHaveTextContent('Slot pieno: 600 kg confermati su 800 kg.')
+    expect(await within(flyout).findByTestId('booking-new-overbook')).toHaveTextContent('Fascia oraria piena: 600 kg confermati su 800 kg.')
     // the reason first
     fireEvent.click(within(flyout).getByTestId('booking-new-save'))
     await new Promise((resolve) => { setTimeout(resolve, 50) })

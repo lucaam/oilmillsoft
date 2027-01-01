@@ -113,6 +113,7 @@ export default function BottlingPolicyPanel({ user, onSaved }) {
     <DecimalInput
       label={t(`bottling.policy.${field}`)}
       unit={unit}
+      maw={320}
       value={form[field] ?? ''}
       onChange={set(field)}
       error={errorOf(field)}

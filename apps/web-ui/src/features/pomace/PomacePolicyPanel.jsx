@@ -104,7 +104,7 @@ function Policy({ canWrite, onSaved }) {
               <Text size="sm">{t('pomace.policy.read_only')}</Text>
             </Group>
           )}
-          <DecimalInput label={t('pomace.policy.percent')} description={t('pomace.policy.percent_help')} unit="%" value={form.sian_pomace_percent}
+          <DecimalInput label={t('pomace.policy.percent')} description={t('pomace.policy.percent_help')} unit="%" maw={320} value={form.sian_pomace_percent}
             disabled={!canWrite} error={fieldErrors.sian_pomace_percent || percentInvalid || undefined} onChange={set('sian_pomace_percent')}
             data-test-subj="policy-pomace-sian_pomace_percent" />
           <Radio.Group label={t('pomace.policy.owner')} description={t('pomace.policy.owner_help')} value={form.pomace_ownership_default ?? ''}
@@ -116,7 +116,7 @@ function Policy({ canWrite, onSaved }) {
               ))}
             </Group>
           </Radio.Group>
-          <DecimalInput label={t('pomace.policy.value')} description={t('pomace.policy.value_help')} unit="€/t" value={form.pomace_value_per_tonne}
+          <DecimalInput label={t('pomace.policy.value')} description={t('pomace.policy.value_help')} unit="€/t" maw={320} value={form.pomace_value_per_tonne}
             disabled={!canWrite} error={fieldErrors.pomace_value_per_tonne || valueInvalid || undefined} onChange={set('pomace_value_per_tonne')}
             data-test-subj="policy-pomace-pomace_value_per_tonne" />
           <ErrorAlert error={saveError || null} data-test-subj="policy-pomace-save-error" />

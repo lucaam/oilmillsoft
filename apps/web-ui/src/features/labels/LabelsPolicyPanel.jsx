@@ -124,6 +124,7 @@ function Policy({ canWrite, onSaved }) {
             type="number"
             min={1}
             max={120}
+            maw={320}
             label={t('labels.policy.tmc_default_months')}
             description={t('labels.policy.tmc_default_help')}
             rightSection={<Text size="xs" c="dimmed">{t('labels.policy.months')}</Text>}
@@ -138,6 +139,7 @@ function Policy({ canWrite, onSaved }) {
             type="number"
             min={1}
             max={120}
+            maw={320}
             label={t('labels.policy.tmc_warning_months')}
             description={t('labels.policy.tmc_warning_help')}
             rightSection={<Text size="xs" c="dimmed">{t('labels.policy.months')}</Text>}
@@ -162,6 +164,7 @@ function Policy({ canWrite, onSaved }) {
             label={t('labels.policy.label_quantity_min_digit_mm')}
             description={t('labels.policy.quantity_digits_help')}
             unit="mm"
+            maw={320}
             value={form.label_quantity_min_digit_mm}
             onChange={set('label_quantity_min_digit_mm')}
             error={digits === null ? t('labels.policy.quantity_digits_invalid') : fieldError('label_quantity_min_digit_mm')}

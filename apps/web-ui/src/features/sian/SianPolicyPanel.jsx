@@ -180,15 +180,15 @@ export default function SianPolicyPanel({ user, onSaved }) {
             ))}
             {group(t('sian.policy.deadlines_title'), t('sian.policy.deadlines_help', { days: policy?.sian_reg_days ?? 6 }), (
               <>
-                <TextInput type="number" min={0} max={30} step={1} label={t('sian.policy.due_days')} description={t('sian.policy.due_days_help')}
+                <TextInput type="number" min={0} max={30} step={1} maw={320} label={t('sian.policy.due_days')} description={t('sian.policy.due_days_help')}
                   value={form.sian_due_warning_days} disabled={disabled} error={errorOf('sian_due_warning_days')}
                   onChange={(event) => set('sian_due_warning_days')(event.currentTarget.value)} data-test-subj="policy-sian-due-days" />
-                <DateField label={t('sian.policy.start_date')} description={t('sian.policy.start_date_help')} value={form.sian_registry_start_date} disabled={disabled}
+                <DateField label={t('sian.policy.start_date')} description={t('sian.policy.start_date_help')} maw={320} value={form.sian_registry_start_date} disabled={disabled}
                   error={errorOf('sian_registry_start_date')} onChange={set('sian_registry_start_date')} data-test-subj="policy-sian-start-date" />
               </>
             ))}
             {group(t('sian.policy.measured_title'), t('sian.policy.measured_help'), (
-              <DecimalInput label={t('sian.policy.measured_tolerance')} description={t('sian.policy.measured_tolerance_help')} unit="%" maw={240}
+              <DecimalInput label={t('sian.policy.measured_tolerance')} description={t('sian.policy.measured_tolerance_help')} unit="%" maw={320}
                 value={form.sian_measured_tolerance_percent} disabled={disabled} error={errorOf('sian_measured_tolerance_percent')}
                 onChange={set('sian_measured_tolerance_percent')} data-test-subj="policy-sian-measured-tolerance" />
             ))}

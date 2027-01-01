@@ -2,15 +2,18 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Container, Group, Image, Paper, SimpleGrid, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { IconExternalLink } from '@tabler/icons-react'
-import { apiFetch, describeError } from '../lib/api'
+import { ApiError, apiFetch, describeError } from '../lib/api'
 import { formatDateTime, formatKg, formatTime } from '../lib/format'
 import CustomerPortal from '../features/portal/CustomerPortal'
 import { DetailList, ErrorAlert, StatTile } from '../ui'
 
 const QUEUE_STATUSES = ['queued', 'milling', 'completed', 'collected']
+// a link of no weighing (404) or expired or revoked (410) stays so: no retry brings it back
+const isFinal = (error) => error instanceof ApiError && [404, 410].includes(error.status)
 
-// The page of the QR on a receipt or the public TV: the weighing without personal data, then the
-// customer portal behind the receipt's PIN.
+// The page of the QR on a receipt or the public TV: this weighing's figures (the partita's are
+// the portal's) without personal data, then the customer portal behind the receipt's PIN. A read
+// that fails on the way offers a retry.
 export default function PublicWeighingPage() {
   const { t } = useTranslation()
   const params = useMemo(() => new URLSearchParams(window.location.search), [])
@@ -18,31 +21,45 @@ export default function PublicWeighingPage() {
   const token = params.get('t')
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [final, setFinal] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    const controller = new AbortController()
     const load = async () => {
       if (!token) {
         setError(t('public_unlock.missing_token'))
+        setFinal(true)
         setLoading(false)
         return
       }
       try {
-        setData(await apiFetch(`/public/links/${encodeURIComponent(token)}/`))
+        setData(await apiFetch(`/public/links/${encodeURIComponent(token)}/`, { signal: controller.signal }))
+        setError('')
       } catch (loadError) {
+        if (loadError?.name === 'AbortError') return
         // the backend explains expired or revoked links; anything else gets the page's message
         setError(describeError(loadError, t('public_weighing.load_failed')))
+        setFinal(isFinal(loadError))
       } finally {
-        setLoading(false)
+        if (!controller.signal.aborted) setLoading(false)
       }
     }
     load()
-  }, [token, t])
+    return () => controller.abort()
+  }, [token, t, attempt])
+
+  const retry = () => {
+    setError('')
+    setLoading(true)
+    setAttempt((value) => value + 1)
+  }
 
   if (error) {
     return (
       <Container size={760} py="xl">
-        <ErrorAlert error={error} data-test-subj="public-weighing-error" />
+        <ErrorAlert error={error} onRetry={final ? undefined : retry} data-test-subj="public-weighing-error" />
       </Container>
     )
   }

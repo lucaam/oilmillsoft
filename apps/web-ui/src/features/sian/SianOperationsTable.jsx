@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Group, Stack, Text, Tooltip } from '@mantine/core'
-import { IconEye, IconListSearch } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCircleCheck, IconClock, IconClockExclamation, IconEye, IconListSearch } from '@tabler/icons-react'
+import useLayoutMode from '../../hooks/useLayoutMode'
 import { formatDate, formatPercent } from '../../lib/format'
 import { DataTable, StatusBadge } from '../../ui'
 import { ChecksHealth } from './SianChecks'
@@ -30,15 +31,20 @@ export function StatusBadges({ line }) {
   )
 }
 
+const DUE_ICONS = { overdue: IconAlertTriangle, soon: IconClock, ok: IconCircleCheck, late: IconClockExclamation }
+
 // The deadline of a line (`sian-due-badge`, data-due-state): danger when overdue (or uploaded
-// late), warning within the warning days, plain otherwise; "—" for a line with no deadline.
+// late), warning within the warning days, plain otherwise, each with its icon and its word before
+// the date; "—" for a line with no deadline.
 export function DueBadge({ line }) {
   const { t } = useTranslation()
   if (!line?.due_date || line.due_state === 'none') return <span data-test-subj="sian-due-badge" data-due-state="none">—</span>
+  const Icon = DUE_ICONS[line.due_state]
+  const date = formatDate(line.due_date)
   const badge = (
     <StatusBadge tone={DUE_TONES[line.due_state] ?? 'neutral'} variant={line.due_state === 'ok' ? 'outline' : 'light'}
-      data-due-state={line.due_state} data-test-subj="sian-due-badge">
-      {formatDate(line.due_date)}
+      leftSection={Icon ? <Icon size={12} aria-hidden /> : undefined} data-due-state={line.due_state} data-test-subj="sian-due-badge">
+      {t(`sian.due_badge.${line.due_state}`, { date, defaultValue: date })}
     </StatusBadge>
   )
   // an exported line is due (soon or overdue) until its file is uploaded
@@ -72,25 +78,30 @@ export function MeasuredBadge({ line }) {
 // hidden, the column chooser of `tableId` shows them: olives (only on a milling's lines), litres,
 // document and, outside the outcome view (`outcomeView`, ordered by date), the date of the fact
 // (the deadline orders the other tabs) and the SIAN number. Subject, place, state and SIAN number
-// wrap at their width rather than widen the table.
+// wrap at their width rather than widen the table. A card on the phone is titled by the subject,
+// with the code as a badge, and opens on a tap; its "Apri" is the icon in its corner.
 export default function SianOperationsTable({
   tableId, items, total, loading, page, pageSize, onPage, sort, onSort, selectable, selectedIds, onSelect, onOpen, showChecks = true,
   showOutcome = false, outcomeView = false, noItemsMessage,
 }) {
   const { t } = useTranslation()
+  const { cards } = useLayoutMode()
+  const open = { name: t('sian.open'), icon: IconListSearch, onClick: (line) => onOpen(line), 'data-test-subj': 'sian-op-open' }
 
   const columns = [
-    { field: 'due_date', name: t('sian.columns.due'), sortable: true, width: '6.5rem', render: (_value, line) => <DueBadge line={line} /> },
+    { field: 'due_date', name: t('sian.columns.due'), sortable: true, width: '11rem', render: (_value, line) => <DueBadge line={line} /> },
     { field: 'operation_date', name: t('sian.columns.date'), sortable: true, width: '6rem', defaultHidden: !outcomeView, render: (day) => formatDate(day) },
     {
-      field: 'code', name: t('sian.columns.code'), hideable: false, mobileOptions: { enlarge: true },
+      field: 'code', name: t('sian.columns.code'), hideable: false, mobileOptions: { header: false },
       render: (_code, line) => (
         <Tooltip label={line.code?.description || t('sian.needs_code_hint')} multiline maw={320}>
-          <Text component="strong" fw={700} size="sm" tabIndex={0} data-test-subj={`sian-code-${line.id}`}>{codeLabel(line)}</Text>
+          {cards
+            ? <StatusBadge variant="outline" tabIndex={0} data-test-subj={`sian-code-${line.id}`}>{codeLabel(line)}</StatusBadge>
+            : <Text component="strong" fw={700} size="sm" tabIndex={0} data-test-subj={`sian-code-${line.id}`}>{codeLabel(line)}</Text>}
         </Tooltip>
       ),
     },
-    { field: 'customer', name: t('sian.columns.subject'), width: '10rem', render: (_customer, line) => subjectLabel(line, t) },
+    { field: 'customer', name: t('sian.columns.subject'), width: '10rem', mobileOptions: { enlarge: true }, render: (_customer, line) => subjectLabel(line, t) },
     {
       field: 'tank', name: t('sian.columns.place'), width: '9rem',
       render: (_tank, line) => (line.lot?.lot_code ? (
@@ -147,8 +158,10 @@ export default function SianOperationsTable({
         isSelectable: (line) => (selectable ? selectable(line) : true),
         notSelectableLabel: t('sian.not_selectable'),
       } : undefined}
-      primaryAction={(line) => ({ name: t('sian.open'), icon: IconListSearch, onClick: () => onOpen(line), 'data-test-subj': 'sian-op-open' })}
-      rowProps={(line) => ({ 'data-test-subj': `sian-op-row-${line.id}` })}
+      cards={cards}
+      primaryAction={cards ? undefined : () => open}
+      actions={cards ? [{ ...open, isPrimary: true }] : undefined}
+      rowProps={(line) => ({ 'data-test-subj': `sian-op-row-${line.id}`, ...(cards ? { onClick: () => onOpen(line) } : {}) })}
       noItemsMessage={noItemsMessage}
       data-test-subj="sian-operations-table"
     />

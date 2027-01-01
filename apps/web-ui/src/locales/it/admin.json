@@ -7,13 +7,13 @@
     "secret_placeholder": "•••••••• (impostato)",
     "secret_hint": "Valore già salvato: lascia vuoto per non modificarlo.",
     "tabs": {
-      "branding": "Branding",
+      "branding": "Marchio",
       "scale": "Configurazione bilancia",
       "sso": "Impostazioni SSO",
       "notifications": "Notifiche cliente"
     },
     "branding": {
-      "title": "Branding del frantoio",
+      "title": "Marchio del frantoio",
       "description": "Nome e logo mostrati nella barra in alto, nelle viste pubbliche e nella dashboard.",
       "name": "Nome del frantoio",
       "logo": "Logo del frantoio",
@@ -21,9 +21,9 @@
       "logo_prompt": "Scegli o trascina un'immagine",
       "current_logo": "Logo attuale",
       "remove_logo": "Rimuovi logo",
-      "save": "Salva branding",
-      "saved": "Branding del frantoio aggiornato.",
-      "save_failed": "Salvataggio del branding non riuscito.",
+      "save": "Salva il marchio",
+      "saved": "Marchio del frantoio aggiornato.",
+      "save_failed": "Salvataggio del marchio non riuscito.",
       "colors_title": "Colori",
       "colors_help": "Le superfici restano neutre: questi colori sono accenti. Vuoto: il colore predefinito.",
       "color": {

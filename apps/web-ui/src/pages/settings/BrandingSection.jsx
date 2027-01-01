@@ -171,7 +171,7 @@ function Colors({ colors, errors, onChange }) {
       {/* the colours are values computed from the draft: inline styles, not the theme's */}
       <Paper withBorder p="md" data-test-subj="branding-preview" style={{ background: 'var(--app-page)', color: text }}>
         <Stack gap="xs">
-          <Text size="xs" fw={600} tt="uppercase" style={{ color: text }}>{t('admin.branding.preview')}</Text>
+          <Text size="sm" fw={600} style={{ color: text }}>{t('admin.branding.preview')}</Text>
           <Text size="sm" px="xs" py={4} bdrs="sm" style={{ color: text, background: selection }}>{t('admin.branding.preview_text')}</Text>
           <Group gap="sm">
             <Box px="md" py={6} style={{ background: action, color: label }} bdrs="md" data-test-subj="branding-preview-primary">

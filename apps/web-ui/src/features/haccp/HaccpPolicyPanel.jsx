@@ -126,7 +126,7 @@ function Policy({ canWrite, onSaved }) {
 
   const errorOf = (field) => errors[field] || localErrors[field] || undefined
   const whole = (field, max, help) => (
-    <TextInput type="number" min={1} max={max} step={1} label={t(`haccp.policy.${field}`)} description={help} value={form[field]} disabled={!canWrite}
+    <TextInput type="number" min={1} max={max} step={1} maw={320} label={t(`haccp.policy.${field}`)} description={help} value={form[field]} disabled={!canWrite}
       error={errorOf(field)} onChange={(event) => set(field)(event.currentTarget.value)} data-test-subj={SUBJECTS[field]} />
   )
 
@@ -141,7 +141,7 @@ function Policy({ canWrite, onSaved }) {
             {whole('haccp_retention_years', 30, t('haccp.policy.retention_help'))}
             {whole('haccp_expiry_warning_days', 365, t('haccp.policy.expiry_help'))}
             {['haccp_storage_min_celsius', 'haccp_storage_max_celsius'].map((field) => (
-              <DecimalInput key={field} allowNegative label={t(`haccp.policy.${field}`)} description={t('haccp.policy.storage_help')} unit="°C" value={form[field]}
+              <DecimalInput key={field} allowNegative maw={320} label={t(`haccp.policy.${field}`)} description={t('haccp.policy.storage_help')} unit="°C" value={form[field]}
                 disabled={!canWrite} error={errorOf(field)} onChange={set(field)} data-test-subj={SUBJECTS[field]} />
             ))}
           </SimpleGrid>

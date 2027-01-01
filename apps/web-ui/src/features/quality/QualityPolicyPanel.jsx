@@ -160,7 +160,7 @@ export default function QualityPolicyPanel({ user, onSaved }) {
       data={SELECTS[name].map((value) => ({ value, label: t(`quality.policy.values.${value}`) }))} />
   )
   const number = (name, min, max) => (
-    <TextInput key={name} {...field(name)} type="number" min={min} max={max} step={1} value={form[name]} onChange={(event) => set(name)(event.currentTarget.value)} />
+    <TextInput key={name} {...field(name)} type="number" maw={320} min={min} max={max} step={1} value={form[name]} onChange={(event) => set(name)(event.currentTarget.value)} />
   )
   const day = (name) => <DateField key={name} {...field(name)} max={millToday()} value={form[name]} onChange={set(name)} />
   // a list of codes: none ticked is every one (the help says it)

@@ -38,7 +38,7 @@ test.describe('Pagina Amministrazione', () => {
     await page.goto('/#/admin')
     await page.locator('[data-test-subj="admin-mill-logo"]').setInputFiles(logoPath)
     await page.locator('[data-test-subj="admin-branding-save"]').click()
-    await expect(page.locator('[data-test-subj="toast"]')).toContainText(/Branding del frantoio aggiornato|Mill branding updated/)
+    await expect(page.locator('[data-test-subj="toast"]')).toContainText(/Marchio del frantoio aggiornato|Mill branding updated/)
     await expect(page.locator('[data-test-subj="shell-brand"] img')).toHaveAttribute('src', /\/media\/branding\/.+\.png/)
     const stored = await (await page.request.get('/api/v1/app-settings/')).json()
     expect(stored.mill_logo_url).toMatch(/\/media\/branding\/.+\.png/)

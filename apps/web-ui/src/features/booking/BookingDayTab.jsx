@@ -131,13 +131,14 @@ export default function BookingDayTab({ user, overview, onOverviewChanged }) {
                   style={open ? { cursor: 'pointer' } : undefined}
                 >
                   <Stack gap={4}>
-                    {/* the slot and its line read whole («06:00-08:00 · Linea 2»): the state goes under them when the card is narrow */}
-                    <Group gap="xs" align="center" justify="space-between" wrap="wrap">
-                      <Text size="sm"><strong>{label}</strong>{!lineId && lines.length > 1 ? `\u00a0·\u00a0${keepPair(lineName(slot.line_id))}` : ''}</Text>
+                    {/* the slot and its line read whole («06:00-08:00 · Linea 2»), the state on its own line in every
+                        card: beside them it wrapped only where the line name is wider */}
+                    <Text size="sm"><strong>{label}</strong>{!lineId && lines.length > 1 ? `\u00a0·\u00a0${keepPair(lineName(slot.line_id))}` : ''}</Text>
+                    <Box>
                       {slot.closed
                         ? <StatusBadge>{t('booking.day.closed')}</StatusBadge>
                         : <StatusBadge tone={AVAILABILITY_TONES[slot.availability]}>{t(`booking.availability.${slot.availability}`)}</StatusBadge>}
-                    </Group>
+                    </Box>
                     <Progress size="sm" value={limit ? (Math.min(Number(slot.confirmed_kg) || 0, limit) / limit) * 100 : 0} color={PROGRESS_COLORS[slot.availability]} />
                     <Text size="xs" c="dimmed">
                       {t('booking.day.kilos', { confirmed: formatKg(slot.confirmed_kg, 0), limit: formatKg(slot.limit_kg, 0) })}

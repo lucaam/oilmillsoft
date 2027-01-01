@@ -114,7 +114,7 @@ function Policy({ canWrite, onSaved }) {
             error={fieldErrors.spreading_region || undefined} onChange={(event) => setRegion(event.currentTarget.value)}
             data={[{ value: '', label: t('pomace.policy.region_off') }, ...regions.map((value) => ({ value, label: regionName(t, value) }))]}
             data-test-subj="policy-spreading-spreading_region" />
-          <TextInput type="number" min={1} max={365} step={1} label={t('pomace.policy.warning_days')} description={t('pomace.policy.warning_days_help')}
+          <TextInput type="number" min={1} max={365} step={1} maw={320} label={t('pomace.policy.warning_days')} description={t('pomace.policy.warning_days_help')}
             value={days} disabled={!canWrite} error={fieldErrors.av_storage_warning_days || daysValue === null || undefined}
             onChange={(event) => setDays(event.currentTarget.value)} data-test-subj="policy-spreading-av_storage_warning_days" />
           <ErrorAlert error={saveError || null} data-test-subj="policy-spreading-save-error" />
