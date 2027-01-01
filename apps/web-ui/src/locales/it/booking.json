@@ -338,6 +338,7 @@
       "submit": "Prenota la molitura",
       "contact": "Telefono o email",
       "slots_failed": "Impossibile leggere le fasce orarie del giorno.",
+      "slots_loading": "Le fasce orarie del giorno si stanno caricando.",
       "required_day": "Scegli il giorno.",
       "required_other_day": "Scegli un giorno con fasce orarie libere.",
       "required_slot": "Scegli una fascia oraria.",

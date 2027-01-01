@@ -17,8 +17,20 @@ import {
 } from './bookingApi'
 
 const SLOT_COLORS = { available: 'green', limited: 'yellow', full: 'red' }
-// the fields a request needs, in the page's order: the first one missing takes the focus
-const REQUIRED = ['day', 'slot', 'kg', 'name', 'contact', 'privacy']
+// the fields of a request in the page's order: the first one with a problem takes the focus
+const FIELDS = ['day', 'slot', 'kg', 'name', 'contact', 'phone', 'email', 'privacy']
+// a refusal of the server under its field: the fields it names, or the field its code is about
+const SERVER_FIELDS = { contact_name: 'name', contact: 'contact', contact_phone: 'phone', contact_email: 'email', estimated_kg: 'kg', starts_at: 'slot' }
+const CODE_FIELDS = {
+  kg_out_of_range: 'kg', privacy_notice_required: 'privacy', invalid_slot: 'slot', slot_full: 'slot', slot_closed: 'slot',
+  slot_in_past: 'slot', outside_booking_window: 'slot', booking_cutoff: 'slot',
+}
+function refusedFields(failure) {
+  if (!(failure instanceof ApiError)) return []
+  const data = failure.data && typeof failure.data === 'object' ? failure.data : {}
+  const named = [...(Array.isArray(data.fields) ? data.fields : []), ...(data.errors && typeof data.errors === 'object' ? Object.keys(data.errors) : [])]
+  return [...new Set([...named.map((field) => SERVER_FIELDS[field]), CODE_FIELDS[failure.code]].filter(Boolean))]
+}
 // the kilos a line takes, as people write them («Fino a 5000 kg.», never the API's «5000.000»); no limit, no text
 function kgLimits(t, line) {
   const min = line?.min_kg ? formatNumber(line.min_kg, { maximumFractionDigits: 3 }) : null
@@ -58,12 +70,18 @@ export default function PublicBookingPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [tried, setTried] = useState(false)
+  const [refused, setRefused] = useState({}) // the server's refusals by field, until the field changes
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [slotsError, setSlotsError] = useState('')
   const [slotsAttempt, setSlotsAttempt] = useState(0)
-  const fields = { day: useRef(null), slots: useRef(null), kg: useRef(null), name: useRef(null), phone: useRef(null), privacy: useRef(null) }
+  const fields = {
+    day: useRef(null), slots: useRef(null), slotsRetry: useRef(null), kg: useRef(null), name: useRef(null), phone: useRef(null), email: useRef(null),
+    privacy: useRef(null),
+  }
   const slotLabelId = useId()
+  const slotErrorId = useId()
   const contactLabelId = useId()
+  const contactErrorId = useId()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -100,24 +118,45 @@ export default function PublicBookingPage() {
   const line = useMemo(() => info?.lines?.find((item) => String(item.id) === lineId), [info, lineId])
   const kgValue = apiDecimal(kg)
   const kgValid = /^\d+(\.\d{1,3})?$/.test(kgValue) && Number(kgValue) > 0
-  const noFreeSlot = Boolean(day) && (slots?.length === 0 || Boolean(slotsError))
+  const slotsLoading = Boolean(day) && slots === null && !slotsError
+  // every slot full is a day without a free one, as a day with none
+  const noFreeSlot = Boolean(slots) && !slots.some((slot) => slot.availability !== 'full')
+  // what keeps the request from leaving, by field: null when nothing, '' when the page already says
+  // it elsewhere (a failed read of the slots has its alert with the retry)
   const missing = {
-    day: !day ? t('booking.public.required_day') : (noFreeSlot ? t('booking.public.required_other_day') : ''),
-    slot: day && !noFreeSlot && !startsAt ? t('booking.public.required_slot') : '',
-    kg: kgValid ? '' : t(kg === '' ? 'booking.public.required_kg' : 'booking.new.kg_invalid'),
-    name: name.trim() ? '' : t('booking.public.required_name'),
-    contact: phone.trim() || email.trim() ? '' : t('booking.public.required_contact'),
-    privacy: read ? '' : t('booking.public.required_privacy'),
+    day: !day ? t('booking.public.required_day') : (noFreeSlot ? t('booking.public.required_other_day') : null),
+    slot: slotsError ? '' : (day && !noFreeSlot && !slotsLoading && !startsAt ? t('booking.public.required_slot') : null),
+    kg: kgValid ? null : t(kg === '' ? 'booking.public.required_kg' : 'booking.new.kg_invalid'),
+    name: name.trim() ? null : t('booking.public.required_name'),
+    contact: phone.trim() || email.trim() ? null : t('booking.public.required_contact'),
+    privacy: read ? null : t('booking.public.required_privacy'),
   }
-  // the errors show once a request was tried, then follow the fields
-  const shown = (key) => (tried ? missing[key] || undefined : undefined)
+  // the errors show once a request was tried, then follow the fields; a refusal stays until its field changes
+  const shown = (key) => refused[key] ?? (tried ? missing[key] || undefined : undefined)
   const kgError = shown('kg') ?? (kg !== '' && !kgValid ? t('booking.new.kg_invalid') : undefined)
+  const slotError = shown('slot')
+  const contactError = shown('contact')
+  // the contact's error names the group and both its fields, a field's own refusal that field
+  const contactInput = (key) => (refused[key]
+    ? { error: refused[key] }
+    : { error: Boolean(contactError), attributes: contactError ? { input: { 'aria-describedby': contactErrorId } } : undefined })
   const focusFirst = (key) => {
-    // a missing slot focuses the first free one, or the day to change when none is free
-    const target = key === 'slot'
-      ? fields.slots.current?.querySelector('button:not(:disabled)') ?? fields.day.current
-      : { day: fields.day, kg: fields.kg, name: fields.name, contact: fields.phone, privacy: fields.privacy }[key]?.current
+    const target = {
+      day: fields.day.current,
+      // the failed read's retry, else the first free slot
+      slot: slotsError ? fields.slotsRetry.current?.querySelector('button') : fields.slots.current?.querySelector('button:not(:disabled)'),
+      kg: fields.kg.current,
+      name: fields.name.current,
+      contact: fields.phone.current,
+      phone: fields.phone.current,
+      email: fields.email.current,
+      privacy: fields.privacy.current,
+    }[key]
     target?.focus()
+  }
+  const edit = (keys, setter) => (value) => {
+    setter(value)
+    setRefused((current) => (keys.some((key) => current[key]) ? Object.fromEntries(Object.entries(current).filter(([key]) => !keys.includes(key))) : current))
   }
 
   if (loadError === 'disabled') {
@@ -138,14 +177,15 @@ export default function PublicBookingPage() {
   const submit = async (event) => {
     event?.preventDefault?.()
     if (busy) return
-    const first = REQUIRED.find((key) => missing[key])
-    if (first || !line) {
+    const first = FIELDS.find((key) => missing[key] !== null && missing[key] !== undefined)
+    if (first || slotsLoading || !line) {
       setTried(true)
       focusFirst(first)
       return
     }
     setBusy(true)
     setError('')
+    setRefused({})
     try {
       const created = await requestBooking({
         line_id: Number(lineId), starts_at: startsAt, estimated_kg: kgValue, is_organic: organic, certification,
@@ -154,8 +194,15 @@ export default function PublicBookingPage() {
       })
       navigate(`/public/booking/manage?t=${encodeURIComponent(created.token)}`)
     } catch (failure) {
-      setError(errorText(failure, 'booking.public.failed'))
+      const text = errorText(failure, 'booking.public.failed')
+      const keys = refusedFields(failure)
       setBusy(false)
+      if (keys.length === 0) {
+        setError(text)
+        return
+      }
+      setRefused(Object.fromEntries(keys.map((key) => [key, text])))
+      focusFirst(FIELDS.find((key) => keys.includes(key)))
     }
   }
 
@@ -182,7 +229,7 @@ export default function PublicBookingPage() {
                     <NativeSelect
                       label={t('booking.fields.line')}
                       value={lineId}
-                      onChange={(event) => { setLineId(event.currentTarget.value); setStartsAt('') }}
+                      onChange={(event) => edit(['slot'], (value) => { setLineId(value); setStartsAt('') })(event.currentTarget.value)}
                       data={info.lines.map((item) => ({ value: String(item.id), label: item.name }))}
                       data-test-subj="public-booking-line"
                     />
@@ -194,14 +241,22 @@ export default function PublicBookingPage() {
                       min={firstDay}
                       max={lastDay}
                       value={day}
-                      onChange={(value) => { setDay(value); setStartsAt('') }}
+                      onChange={edit(['day', 'slot'], (value) => { setDay(value); setStartsAt('') })}
                       error={shown('day')}
                       errorProps={{ 'data-test-subj': 'public-booking-day-error' }}
                       data-test-subj="public-booking-day"
                     />
                   </SimpleGrid>
-                  {day && slots === null && !slotsError && <Stack gap="xs"><Skeleton height={14} /><Skeleton height={14} /></Stack>}
-                  <ErrorAlert error={slotsError} onRetry={() => setSlotsAttempt((attempt) => attempt + 1)} data-test-subj="public-booking-slots-error" />
+                  {slotsLoading && (
+                    <Stack gap="xs" aria-busy>
+                      <Skeleton height={14} />
+                      <Skeleton height={14} />
+                      {tried && <Text size="sm" role="status" data-test-subj="public-booking-slots-loading">{t('booking.public.slots_loading')}</Text>}
+                    </Stack>
+                  )}
+                  <Box ref={fields.slotsRetry}>
+                    <ErrorAlert error={slotsError} onRetry={() => setSlotsAttempt((attempt) => attempt + 1)} data-test-subj="public-booking-slots-error" />
+                  </Box>
                   {day && slots?.length === 0 && <Text size="sm" c="dimmed" data-test-subj="public-booking-no-slots">{t('booking.public.no_slots')}</Text>}
                   {slots?.length > 0 && (
                     <Input.Wrapper
@@ -209,10 +264,11 @@ export default function PublicBookingPage() {
                       labelElement="div"
                       labelProps={{ id: slotLabelId }}
                       required
-                      error={shown('slot')}
-                      errorProps={{ 'data-test-subj': 'public-booking-slot-error' }}
+                      error={slotError}
+                      errorProps={{ id: slotErrorId, 'data-test-subj': 'public-booking-slot-error' }}
                       role="group"
                       aria-labelledby={slotLabelId}
+                      aria-describedby={slotError ? slotErrorId : undefined}
                     >
                       <Group ref={fields.slots} gap="xs" wrap="wrap" mt={4}>
                         {slots.map((slot) => {
@@ -224,8 +280,9 @@ export default function PublicBookingPage() {
                               variant={chosen ? 'filled' : 'light'}
                               color={SLOT_COLORS[slot.availability]}
                               disabled={slot.availability === 'full'}
-                              onClick={() => setStartsAt(slot.starts_at)}
+                              onClick={() => edit(['slot'], setStartsAt)(slot.starts_at)}
                               aria-pressed={chosen}
+                              aria-describedby={slotError ? slotErrorId : undefined}
                               data-test-subj={`public-booking-slot-${label.slice(0, 5)}`}
                               data-availability={slot.availability}
                             >
@@ -249,7 +306,7 @@ export default function PublicBookingPage() {
                     unit="kg"
                     maw={320}
                     value={kg}
-                    onChange={setKg}
+                    onChange={edit(['kg'], setKg)}
                     error={kgError}
                     errorProps={{ 'data-test-subj': 'public-booking-kg-error' }}
                     data-test-subj="public-booking-kg"
@@ -281,7 +338,7 @@ export default function PublicBookingPage() {
                     <Text size="xs" c="dimmed">{t('booking.public.who_help')}</Text>
                   </div>
                   <TextInput ref={fields.name} label={t('booking.fields.contact_name')} required maxLength={120} autoComplete="name" value={name}
-                    onChange={(event) => setName(event.currentTarget.value)} error={shown('name')} errorProps={{ 'data-test-subj': 'public-booking-name-error' }}
+                    onChange={(event) => edit(['name'], setName)(event.currentTarget.value)} error={shown('name')} errorProps={{ 'data-test-subj': 'public-booking-name-error' }}
                     data-test-subj="public-booking-name" />
                   {/* one of the two: the group is what is required, each field alone is not */}
                   <Input.Wrapper
@@ -289,16 +346,17 @@ export default function PublicBookingPage() {
                     labelElement="div"
                     labelProps={{ id: contactLabelId }}
                     required
-                    error={shown('contact')}
-                    errorProps={{ 'data-test-subj': 'public-booking-contact-error' }}
+                    error={contactError}
+                    errorProps={{ id: contactErrorId, 'data-test-subj': 'public-booking-contact-error' }}
                     role="group"
                     aria-labelledby={contactLabelId}
+                    aria-describedby={contactError ? contactErrorId : undefined}
                   >
                     <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="md" mt={4}>
-                      <TextInput ref={fields.phone} type="tel" label={t('booking.fields.contact_phone')} autoComplete="tel" value={phone} error={Boolean(shown('contact'))}
-                        onChange={(event) => setPhone(event.currentTarget.value)} data-test-subj="public-booking-phone" />
-                      <TextInput type="email" label={t('booking.fields.contact_email')} autoComplete="email" value={email} error={Boolean(shown('contact'))}
-                        onChange={(event) => setEmail(event.currentTarget.value)} data-test-subj="public-booking-email" />
+                      <TextInput ref={fields.phone} type="tel" label={t('booking.fields.contact_phone')} autoComplete="tel" value={phone} {...contactInput('phone')}
+                        onChange={(event) => edit(['contact', 'phone'], setPhone)(event.currentTarget.value)} data-test-subj="public-booking-phone" />
+                      <TextInput ref={fields.email} type="email" label={t('booking.fields.contact_email')} autoComplete="email" value={email} {...contactInput('email')}
+                        onChange={(event) => edit(['contact', 'email'], setEmail)(event.currentTarget.value)} data-test-subj="public-booking-email" />
                     </SimpleGrid>
                   </Input.Wrapper>
                   <Text size="xs" c="dimmed">{info.channels?.sms || info.channels?.email ? t('booking.public.code_will_come') : t('booking.public.office_will_confirm')}</Text>
@@ -315,7 +373,7 @@ export default function PublicBookingPage() {
                   <Checkbox
                     ref={fields.privacy}
                     checked={read}
-                    onChange={(event) => setRead(event.currentTarget.checked)}
+                    onChange={(event) => edit(['privacy'], setRead)(event.currentTarget.checked)}
                     required
                     label={<>{t('booking.public.privacy_read', { version: info.privacy_notice?.version ?? '' })}<Text span c="var(--mantine-color-error)" aria-hidden>{'\u00a0*'}</Text></>}
                     error={shown('privacy')}

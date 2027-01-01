@@ -338,6 +338,7 @@
       "submit": "Book the milling",
       "contact": "Phone or email",
       "slots_failed": "Could not read the time slots of the day.",
+      "slots_loading": "The time slots of the day are loading.",
       "required_day": "Choose the day.",
       "required_other_day": "Choose a day with free time slots.",
       "required_slot": "Choose a time slot.",
