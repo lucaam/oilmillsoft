@@ -14,6 +14,7 @@ from oilmill import realtime
 from oilmill.models import AdminPolicy, ProcessingLine
 from oilmill.tests import sian_helpers
 from oilmill.tests.factories import CustomerFactory, ProcessingLineFactory, UserFactory, VegetationWaterContainerFactory
+from oilmill.tests.sian_helpers import login, patch, post  # noqa: F401 (re-exported)
 
 D = Decimal
 ROME = sian_helpers.ROME
@@ -57,20 +58,8 @@ def complete(olives="1000.00", **options):
     return sian_helpers.complete(olives=olives, **options)
 
 
-def login(client, role):
-    return sian_helpers.login(client, role)
-
-
 def user(role):
     return UserFactory(role=role)
-
-
-def post(client, url, body=None, **headers):
-    return sian_helpers.post(client, url, body, **headers)
-
-
-def patch(client, url, body=None):
-    return sian_helpers.patch(client, url, body)
 
 
 def sent_events(monkeypatch):
