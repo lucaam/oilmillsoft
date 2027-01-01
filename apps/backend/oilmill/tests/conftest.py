@@ -1,10 +1,12 @@
-"""Database setup shared by the backend tests.
+"""Fixtures and database setup shared by the backend tests.
 
 - Under xdist one worker migrates a template database under a file lock and every worker clones it
   (``CREATE DATABASE ... TEMPLATE``) instead of running the migrations again.
 - A ``transaction=True`` test ends with a flush that empties every table, the rows the migrations
   seed included: right after the flush they are loaded back from the snapshot taken when the
   database was set up, so the next test (and a ``--reuse-db`` run) finds them.
+- Clients per role, the events sent to the sockets, a broken channel layer, a clean cache and the
+  time of the SIAN tests. A fixture of the same name in a test module wins over these.
 """
 
 import fcntl
@@ -13,13 +15,17 @@ from contextlib import contextmanager
 import pytest
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
+from django.core.cache import cache
 from django.db import connections
-from django.test import TransactionTestCase
+from django.test import Client, TransactionTestCase
 from django.test.utils import setup_databases, teardown_databases
 from pytest_django.fixtures import _disable_migrations, _get_databases_for_setup
 
-from oilmill.models import RegulatoryThreshold
+from oilmill import realtime
+from oilmill.models import RegulatoryThreshold, UserProfile
+from oilmill.tests import sian_helpers, stock_helpers
 
+R = UserProfile
 _seeds = {}  # alias -> the rows of the database right after the migrations (serialize_db_to_string)
 
 
@@ -125,3 +131,76 @@ def django_db_setup(request, django_test_environment, django_db_blocker, django_
                 teardown_databases(db_cfg, verbosity=verbosity)
             except Exception as exc:  # noqa: BLE001 - as pytest-django: a warning, not an error of the last test
                 request.node.warn(pytest.PytestWarning(f"Error when trying to teardown test databases: {exc!r}"))
+
+
+@pytest.fixture
+def login():
+    """``login(role)``: a new client logged in as a new user of ``role`` (None: anonymous), with ``client.user``."""
+    return lambda role: stock_helpers.login(Client(), role)
+
+
+@pytest.fixture
+def superuser(login):
+    return login(R.ROLE_SUPERUSER)
+
+
+@pytest.fixture
+def admin(login):
+    return login(R.ROLE_ADMIN)
+
+
+@pytest.fixture
+def office(login):
+    return login(R.ROLE_OFFICE)
+
+
+@pytest.fixture
+def tablet(login):
+    return login(R.ROLE_TABLET)
+
+
+@pytest.fixture
+def forklift(login):
+    return login(R.ROLE_FORKLIFT)
+
+
+@pytest.fixture
+def viewer(login):
+    return login(R.ROLE_VIEWER)
+
+
+@pytest.fixture
+def ws_events(monkeypatch):
+    """The events sent to the socket groups after the commits: ``[(group, payload)]``."""
+    events = []
+    monkeypatch.setattr(realtime, "async_to_sync", lambda send: lambda group, message: events.append((group, message["payload"])))
+    return events
+
+
+@pytest.fixture
+def broken_channel_layer(monkeypatch):
+    """A Redis outage: every ``realtime.get_channel_layer`` call raises. The list holds one entry
+    (the call's arguments) per attempt, so a test can assert the publish was tried."""
+    calls = []
+
+    def down(*args):
+        calls.append(args)
+        raise ConnectionError("redis unreachable")
+
+    monkeypatch.setattr(realtime, "get_channel_layer", down)
+    return calls
+
+
+@pytest.fixture
+def clean_cache():
+    """An empty cache before and after the test (throttle buckets, discovery documents)."""
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@pytest.fixture
+def sian_time(monkeypatch):
+    """``sian_helpers.setup_time``: the clock on ``sian_helpers.NOW`` (25/11/2026 10:00 Europe/Rome)."""
+    sian_helpers.setup_time(monkeypatch)
+    return sian_helpers.NOW
