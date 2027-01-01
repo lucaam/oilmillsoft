@@ -163,7 +163,7 @@
       "partita_has_charges": "La partita ha addebiti registrati: eliminali prima di toglierle l'ultima pesata.",
       "partita_has_notices": "Il cliente ha già ricevuto avvisi per questa partita: non si può togliere la sua ultima pesata.",
       "price_list_changed": "Il listino è cambiato nel frattempo: ricarica gli addebiti e riprova.",
-      "sian_line_sent": "La partita ha righe già inviate al registro SIAN: non si può rimuovere dalla coda.",
+      "sian_line_sent": "La partita ha righe già inviate al registro SIAN: non si può togliere dalla coda.",
       "own_partita_not_supported": "Operazione non prevista per una partita conto proprio (del frantoio, senza cliente).",
       "weighing_has_intake": "La pesata ha un'assunzione di olive approvata, pagata o fatturata: revoca prima l'approvazione, il pagamento o il documento.",
       "own_partita_mixed_supplier": "Una partita conto proprio raccoglie le olive di un solo fornitore.",
