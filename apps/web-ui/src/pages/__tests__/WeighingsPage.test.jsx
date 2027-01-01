@@ -913,6 +913,20 @@ describe('WeighingsPage', () => {
     expect(within(flyout).queryByText('Il cliente è obbligatorio.')).not.toBeInTheDocument()
   })
 
+  it('says a gross weight with too many decimals is refused for its decimals', async () => {
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
+    const gross = within(flyout).getByTestId('manual-weighing-gross')
+    fireEvent.change(gross, { target: { value: '400,1234' } })
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+    await waitFor(() => expect(gross).toHaveFocus())
+    expect(gross).toHaveAccessibleDescription(/Il peso lordo ha troppi decimali: al massimo 3\./)
+    expect(within(flyout).queryByText('Il peso lordo deve essere maggiore di 0.')).not.toBeInTheDocument()
+    expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(false)
+  })
+
   it('gives the gross weight a format hint and no example value', async () => {
     renderPage({ url: '/weighings?new=1' })
     const gross = within(await screen.findByTestId('manual-weighing-flyout')).getByTestId('manual-weighing-gross')

@@ -63,6 +63,7 @@
     "date_time": "Date and time",
     "gross": "Gross weight",
     "gross_hint": "Up to 3 decimals.",
+    "gross_decimals": "The gross weight has too many decimals: 3 at most.",
     "tare_method": "Tare calculation",
     "tare_by_crates": "From the crates",
     "tare_manual": "By hand",

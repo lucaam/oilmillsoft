@@ -63,6 +63,7 @@
     "date_time": "Data e ora",
     "gross": "Peso lordo",
     "gross_hint": "Al massimo 3 decimali.",
+    "gross_decimals": "Il peso lordo ha troppi decimali: al massimo 3.",
     "tare_method": "Calcolo della tara",
     "tare_by_crates": "Dai cassoni",
     "tare_manual": "A mano",

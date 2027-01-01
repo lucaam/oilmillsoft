@@ -11,7 +11,7 @@ import { useOfflineOperation } from '../../offline/useOfflineOperation'
 import { useConnectivity } from '../../offline/ConnectivityProvider'
 import { recall } from '../../offline/sessionCache'
 import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer } from '../../ui'
-import { decimalInput, defaultTare, isDecimal, sameKg, weighingPreview } from './weighingMath'
+import { decimalInput, decimalPlaces, defaultTare, isDecimal, sameKg, weighingPreview } from './weighingMath'
 import { millLocalNow, millLocalOf, millLocalToIso } from './weighingModel'
 
 // the tare the server would take, with the language's separator
@@ -108,7 +108,8 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
     const found = {}
     if (!form.customer_id) found.customer = t('weighings.customer_required')
     if (!millLocalToIso(form.occurred_at)) found.date = t('weighings.date_required')
-    if (!isDecimal(form.gross_kg, 3, { positive: true })) found.gross = t('weighings.gross_required')
+    if (decimalPlaces(decimalInput(form.gross_kg)) > 3) found.gross = t('weighings.gross_decimals')
+    else if (!isDecimal(form.gross_kg, 3, { positive: true })) found.gross = t('weighings.gross_required')
     if (form.tare_mode === 'manual') {
       if (!isDecimal(form.tare_kg, 3)) {
         found.tare = t('weighings_lifecycle.tare_required')
