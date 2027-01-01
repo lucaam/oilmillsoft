@@ -43,9 +43,10 @@ tr[data-highlighted] > .end {
   }
 }
 
-/* A row's checkbox: the label around it is the target, 48 px in touch mode (--app-touch-target). */
+/* A row's checkbox: the label around it is the target, 48 px in touch mode (--app-touch-target);
+   a block, so no line box adds to the row's height. */
 .checkTarget {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   min-width: var(--app-touch-target, 0);
