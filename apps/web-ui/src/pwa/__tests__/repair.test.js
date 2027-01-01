@@ -3,6 +3,7 @@ import {
   CHUNK_RELOAD_KEY, canRepair, currentBuild, handlePreloadError, isChunkLoadFailure, reloadOnStaleChunk, repairApp,
   resetRepairForTests,
 } from '../repair'
+import { getNetworkState, resetNetworkForTests } from '../../offline/network'
 
 let reload
 
@@ -163,6 +164,21 @@ describe('canRepair', () => {
     expect(await canRepair()).toBe(false)
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 502 })))
     expect(await canRepair()).toBe(false)
+  })
+
+  it('never moves the network state: it asks the web front, not the API', async () => {
+    resetNetworkForTests()
+    stubBrowser({ registrations: [registration()] })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 502, headers: { 'Content-Type': 'text/html' } })))
+    expect(await canRepair()).toBe(false)
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    expect(await canRepair()).toBe(false)
+    expect(getNetworkState().reachable).toBe(true)
+
+    resetNetworkForTests({ reachable: false })
+    vi.stubGlobal('fetch', vi.fn(async () => script()))
+    expect(await canRepair()).toBe(true)
+    expect(getNetworkState().reachable).toBe(false)
   })
 
   it('gives up on a server that does not answer in time', async () => {
