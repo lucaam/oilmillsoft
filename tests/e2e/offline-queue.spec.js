@@ -64,6 +64,8 @@ test.describe('Coda offline', () => {
         await expect(card.locator('[data-test-subj="queue-action-milling"]')).toBeEnabled()
 
         await goOffline(context, page)
+        // nothing reaches the board offline: the badge never says "live"
+        await expect(page.locator('[data-test-subj="queue-realtime"]')).toHaveAttribute('data-updates', 'offline')
         await card.locator('[data-test-subj="queue-action-milling"]').click()
         await expect(lane(page, 'milling').locator(`[data-ticket-id="${ticket.id}"]`)).toBeVisible()
         await expect(card.locator('[data-test-subj="queue-card-pending"]')).toBeVisible()

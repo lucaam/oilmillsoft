@@ -108,7 +108,7 @@ function previousOil(batch) {
 export default function QueuePage({ user }) {
   const { t } = useTranslation()
   const { focusTarget, clearFocusTarget } = useNotificationContext()
-  const { realtime, resolveConflict } = useConnectivity()
+  const { realtime, online, resolveConflict } = useConnectivity()
   const { submit } = useOfflineOperation()
   // asked before the transitions to "collected" and "milling" (they render their own warnings)
   const pickupGuard = usePickupGuard({ user })
@@ -623,6 +623,9 @@ export default function QueuePage({ user }) {
   // --- the header: capacity, next start (only when known and there is a queue), freshness ---
   // the predictions of the partite in milling carry their real start: the next start is a queued one's
   const queuedCount = data.tickets.filter((ticket) => ticket.status === 'queued').length
+  // without a network nothing reaches the board, whatever the socket said last
+  let updates = 'offline'
+  if (online) updates = realtime === 'live' ? 'live' : 'polling'
   const nextStart = queuedCount > 0
     ? (data.insights?.predictions || []).filter((item) => item.status === 'queued').map((item) => item.estimated_start_at).filter(Boolean).sort()[0] ?? null
     : null
@@ -638,8 +641,8 @@ export default function QueuePage({ user }) {
       {data.fromCache && data.savedAt && <StatusBadge component="span" tone="warning" data-test-subj="queue-stale">{t('queue.board.cached', { time: formatTime(data.savedAt) })}</StatusBadge>}
       {!data.fromCache && data.loadedAt && <Text span size="sm" c="dimmed" data-test-subj="queue-updated">{t('queue.board.updated', { time: formatTime(data.loadedAt) })}</Text>}
       {data.refreshError && <Text span size="sm" c="red" data-test-subj="queue-refresh-failed">{t('queue.board.refresh_failed')}</Text>}
-      <StatusBadge component="span" variant="dot" tone={realtime === 'live' ? 'success' : 'warning'} data-test-subj="queue-realtime">
-        {realtime === 'live' ? t('queue.board.realtime_live') : t('queue.board.realtime_polling')}
+      <StatusBadge component="span" variant="dot" tone={updates === 'live' ? 'success' : 'warning'} data-test-subj="queue-realtime" data-updates={updates}>
+        {t(`queue.board.realtime_${updates}`)}
       </StatusBadge>
     </Group>
   )

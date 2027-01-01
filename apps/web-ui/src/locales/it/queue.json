@@ -107,6 +107,7 @@
       "refresh_failed": "Aggiornamento non riuscito: dati dell'ultimo caricamento",
       "realtime_live": "In tempo reale",
       "realtime_polling": "Aggiornamento ogni 30 s",
+      "realtime_offline": "Aggiornamenti sospesi",
       "add_open": "Aggiungi partita ({{count}})",
       "filter_overdue": "Scadute",
       "filter_pending": "In attesa di invio",

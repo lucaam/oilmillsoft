@@ -107,6 +107,7 @@
       "refresh_failed": "Refresh failed: data of the last load",
       "realtime_live": "Live",
       "realtime_polling": "Refreshed every 30 s",
+      "realtime_offline": "Updates paused",
       "add_open": "Add batch ({{count}})",
       "filter_overdue": "Overdue",
       "filter_pending": "Waiting to be sent",

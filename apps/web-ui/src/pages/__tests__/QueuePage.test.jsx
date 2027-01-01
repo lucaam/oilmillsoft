@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TOUCH_MODE_STORAGE_KEY } from '../../hooks/useLayoutMode'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
+import { resetNetworkForTests } from '../../offline/network'
 import { resetOilSettingsForTests } from '../../features/oil/oilSettings'
 
 // the focus target a staff notification sets (staffEvents.queueLink): null unless a test sets it;
@@ -249,6 +250,18 @@ describe('QueuePage board', () => {
     expect(await screen.findByTestId('queue-menu-milling')).toHaveTextContent('Riapri molitura')
     expect(screen.getByTestId('queue-menu-edit-oil')).toBeInTheDocument()
     expect(screen.queryByTestId('queue-menu-remove')).toBeNull() // milled: it cannot leave the queue
+  })
+
+  it('never says "live" while the device is offline', async () => {
+    act(() => resetNetworkForTests({ realtime: 'live' }))
+    await renderQueue()
+    const badge = screen.getByTestId('queue-realtime')
+    expect(badge).toHaveTextContent('In tempo reale')
+    act(() => resetNetworkForTests({ realtime: 'live', browserOnline: false }))
+    await waitFor(() => expect(badge).toHaveTextContent('Aggiornamenti sospesi'))
+    expect(badge).toHaveAttribute('data-updates', 'offline')
+    act(() => resetNetworkForTests({ realtime: 'polling' }))
+    await waitFor(() => expect(badge).toHaveTextContent('Aggiornamento ogni 30 s'))
   })
 
   it('takes the next start from the queued partite, never the real start of one in milling', async () => {
