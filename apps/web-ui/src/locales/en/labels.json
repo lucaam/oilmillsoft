@@ -222,7 +222,7 @@
       "best_before": "Best before",
       "best_before_help": "Proposed by the mill's rules.",
       "harvest_campaign": "Harvest campaign",
-      "harvest_help": "Only when the lot is 100% of that harvest.",
+      "harvest_help": "Only when the lot is 100% of that harvest (yyyy/yyyy).",
       "labelled": "Labelled (L); off: L1, to label later",
       "labelled_help": "A PDO/PGI oil is never packaged without its label.",
       "confirm": "Confirm and record",
@@ -235,8 +235,8 @@
       "units_of": "{{units}} of {{produced}} {{format}}",
       "in_quarantine": "{{units}} in quarantine",
       "cold": "Cold",
-      "move": "Movement",
-      "history": "Movements",
+      "move": "Record a movement",
+      "history": "History",
       "movements": "Movements of the lot",
       "movements_of": "Movements of the lot {{lot}}",
       "movement_title": "Movement of the lot {{lot}}",
@@ -277,6 +277,7 @@
       "document_date": "DDT date",
       "document_needs_customer": "Name the customer who issued the DDT.",
       "mix_confirm": "Confirm the emptying",
+      "to_confirm": "Warnings to confirm",
       "confirmations": {
         "tank_mixed_origin": "The tank holds oil of a different provenance (organic, PDO/PGI): if you confirm, the tank loses its organic or PDO/PGI status."
       },

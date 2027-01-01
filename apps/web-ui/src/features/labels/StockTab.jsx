@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, NativeSelect, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { IconArrowBackUp, IconFileText, IconHistory, IconPackageExport, IconPlus, IconTag } from '@tabler/icons-react'
 import { can } from '../../capabilities'
+import useLayoutMode from '../../hooks/useLayoutMode'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import { FOUR_DIGIT_YEAR, apiDecimal, formatDate, formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
@@ -18,6 +20,29 @@ import { CATEGORIES, CLASSIFIED_ONLY_KINDS, OFFICE_KINDS, REASON_KINDS, labelsEr
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
 // the codes asked so far with those of a new 409 confirmation_required: a write may be asked twice
 const withCodes = (codes, warnings) => [...new Set([...codes, ...warnings.map((warning) => warning?.code).filter(Boolean)])]
+// longer than a double-click: its second half lands on the confirmation that replaced "Registra"
+const CONFIRM_ARM_MS = 600
+
+// A confirmation the server asked for (`pending`: a new value at each answer, null without one).
+// Its notice (noticeRef, focusable) is brought into view and focused by reveal(), when it appears
+// and on Enter, which never confirms; the footer's button that confirms is `armed` only
+// CONFIRM_ARM_MS after it appears.
+function useConfirmation(pending) {
+  const noticeRef = useRef(null)
+  const [armedFor, setArmedFor] = useState(null)
+  useEffect(() => {
+    if (!pending) return undefined
+    const timer = setTimeout(() => setArmedFor(pending), CONFIRM_ARM_MS)
+    return () => clearTimeout(timer)
+  }, [pending])
+  const reveal = () => {
+    const notice = noticeRef.current
+    if (!notice) return
+    notice.focus({ preventScroll: true })
+    notice.scrollIntoView?.({ block: 'center' })
+  }
+  return { noticeRef, reveal, armed: Boolean(pending) && armedFor === pending }
+}
 
 // A lot of the mill's own oil: an L (or an L1 to label later) from the mill's oil in a tank, the
 // TMC proposed by the policy (a practice), the harvest campaign when all of one harvest, the
@@ -29,7 +54,8 @@ function MillLotFlyout({ onClose, onSaved }) {
   const [formatsError, setFormatsError] = useState(null)
   const [policy, setPolicy] = useState(null)
   const [policyError, setPolicyError] = useState(null)
-  const [policyAttempt, setPolicyAttempt] = useState(0)
+  // a retry of a failed read (formats or rules) reads both again
+  const [attempt, setAttempt] = useState(0)
   const [form, setForm] = useState({ tank_id: '', bulk_kg: '', category: 'evo', labelled: true, best_before: '', harvest_campaign: '', origin: null, units: {} })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -41,9 +67,12 @@ function MillLotFlyout({ onClose, onSaved }) {
   const [asked, setAsked] = useState([])
   const [pending, setPending] = useState(null)
   const keys = useRef(attemptKeys())
+  const offline = useOnlineOnly()
+  const confirmation = useConfirmation(asked.length > 0 ? asked : null)
 
   useEffect(() => {
     const request = new AbortController()
+    setFormatsError(null)
     loadFormats({ signal: request.signal }).then(setFormats).catch((failure) => {
       if (failure?.name !== 'AbortError') setFormatsError(labelsErrorText(t, failure, 'labels.stock.lot_failed'))
     })
@@ -56,7 +85,7 @@ function MillLotFlyout({ onClose, onSaved }) {
       // only a proposal: without it the TMC is typed
       .catch(() => {})
     return () => request.abort()
-  }, [t, policyAttempt])
+  }, [t, attempt])
 
   const set = (key) => (value) => {
     setForm((previous) => ({ ...previous, [key]: value }))
@@ -85,7 +114,7 @@ function MillLotFlyout({ onClose, onSaved }) {
 
   const submit = async (event, acknowledge = []) => {
     event?.preventDefault?.()
-    if (busy || !valid) return
+    if (busy || !valid || offline.disabled) return
     setBusy(true)
     setError(null)
     const body = {
@@ -105,8 +134,11 @@ function MillLotFlyout({ onClose, onSaved }) {
       keys.current.settle(failure)
       if (failure instanceof ApiError && failure.code === 'confirmation_required') {
         const answered = failure.data?.warnings || []
-        setWarnings(answered)
-        setAsked((previous) => withCodes(previous, answered))
+        flushSync(() => {
+          setWarnings(answered)
+          setAsked((previous) => withCodes(previous, answered))
+        })
+        confirmation.reveal()
       }
       // the rules' DOP/IGP default the tank does not justify: the server asks for the origin, under
       // its field when the form shows it
@@ -126,7 +158,10 @@ function MillLotFlyout({ onClose, onSaved }) {
       {!pending && (
         <OnlineOnly>
           {confirming ? (
-            <Button variant="filled" color="yellow" loading={busy} onClick={() => submit(null, asked)} data-test-subj="mill-lot-confirm">{t('labels.stock.confirm')}</Button>
+            <Button variant="filled" color="yellow" loading={busy} disabled={!confirmation.armed || !valid} onClick={() => submit(null, asked)}
+              data-test-subj="mill-lot-confirm">
+              {t('labels.stock.confirm')}
+            </Button>
           ) : (
             <Button variant="filled" onClick={submit} loading={busy} disabled={!valid} data-test-subj="mill-lot-save">{t('labels.stock.record_lot')}</Button>
           )}
@@ -140,7 +175,8 @@ function MillLotFlyout({ onClose, onSaved }) {
       title={t('labels.stock.lot_new_title')}
       subtitle={t('labels.stock.lot_new_help')}
       onClose={onClose}
-      onSubmit={submit}
+      // with a confirmation asked, Enter shows it: only the footer's button confirms
+      onSubmit={(event) => (confirming ? confirmation.reveal() : submit(event))}
       busy={busy}
       footer={footer}
       data-test-subj="mill-lot-flyout"
@@ -189,7 +225,7 @@ function MillLotFlyout({ onClose, onSaved }) {
               data-test-subj="mill-lot-category"
             />
           </SimpleGrid>
-          <ErrorAlert error={policyError} onRetry={() => setPolicyAttempt((value) => value + 1)} data-test-subj="mill-lot-origins-error" />
+          <ErrorAlert error={policyError} onRetry={() => setAttempt((value) => value + 1)} data-test-subj="mill-lot-origins-error" />
           {originField && (
             <NativeSelect
               label={t('labels.stock.origin')}
@@ -204,7 +240,7 @@ function MillLotFlyout({ onClose, onSaved }) {
           )}
           <Stack gap="xs">
             <Title order={4}>{t('labels.stock.formats')}</Title>
-            <ErrorAlert error={formatsError} data-test-subj="mill-lot-formats-error" />
+            <ErrorAlert error={formatsError} onRetry={() => setAttempt((value) => value + 1)} data-test-subj="mill-lot-formats-error" />
             <SimpleGrid cols={2} spacing="sm">
               {formats.map((format) => (
                 <TextInput
@@ -237,7 +273,6 @@ function MillLotFlyout({ onClose, onSaved }) {
             <TextInput
               label={t('labels.stock.harvest_campaign')}
               description={t('labels.stock.harvest_help')}
-              placeholder="2026/2027"
               maxLength={9}
               value={form.harvest_campaign}
               onChange={(event) => set('harvest_campaign')(event.currentTarget.value)}
@@ -253,7 +288,11 @@ function MillLotFlyout({ onClose, onSaved }) {
             disabled={busy}
             data-test-subj="mill-lot-labelled"
           />
-          <WarningList warnings={warnings} textOf={(warning) => labelsWarningText(t, warning)} title={t('labels.warnings_title')} testSubj="mill-lot-warnings" />
+          {warnings.length > 0 && (
+            <Box ref={confirmation.noticeRef} tabIndex={-1} role="group" aria-label={t('labels.stock.to_confirm')} data-test-subj="mill-lot-confirmation">
+              <WarningList warnings={warnings} textOf={(warning) => labelsWarningText(t, warning)} title={t('labels.warnings_title')} testSubj="mill-lot-warnings" />
+            </Box>
+          )}
         </>
       )}
     </FormDrawer>
@@ -291,6 +330,8 @@ function MovementFlyout({ lot, onClose, onSaved }) {
   const [error, setError] = useState(null)
   // what the server asked to confirm: the warnings of its last answer, the codes of all of them
   const [confirm, setConfirm] = useState(null)
+  const confirmation = useConfirmation(confirm)
+  const offline = useOnlineOnly()
   const keys = useRef(attemptKeys())
   const units = parseUnits(form.units)
   const item = lot.stock.find((row) => String(row.format.id) === form.format_id)
@@ -308,7 +349,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
 
   const submit = async (event, acknowledge = null) => {
     event?.preventDefault?.()
-    if (busy || !valid) return
+    if (busy || !valid || offline.disabled) return
     setBusy(true)
     setError(null)
     try {
@@ -332,7 +373,8 @@ function MovementFlyout({ lot, onClose, onSaved }) {
       keys.current.settle(failure)
       const answered = form.kind === 'emptying' && failure instanceof ApiError ? confirmationsOf(failure) : []
       if (answered.length) {
-        setConfirm((previous) => ({ warnings: answered, codes: withCodes(previous?.codes ?? [], answered) }))
+        flushSync(() => setConfirm((previous) => ({ warnings: answered, codes: withCodes(previous?.codes ?? [], answered) })))
+        confirmation.reveal()
         return
       }
       setError(labelsErrorText(t, failure, 'labels.stock.movement_failed'))
@@ -341,18 +383,27 @@ function MovementFlyout({ lot, onClose, onSaved }) {
     }
   }
 
+  // with a confirmation asked, the footer's button confirms it (a plain resend would be asked again)
   const footer = (
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="fg-movement-cancel">{t('labels.close')}</Button>
       <OnlineOnly>
-        <Button variant="filled" onClick={submit} loading={busy} disabled={!valid} data-test-subj="fg-movement-save">{t('labels.stock.record')}</Button>
+        {confirm ? (
+          <Button variant="filled" color="yellow" onClick={() => submit(null, confirm.codes)} loading={busy} disabled={!confirmation.armed || !valid}
+            data-test-subj="fg-movement-confirm-mix">
+            {t('labels.stock.mix_confirm')}
+          </Button>
+        ) : (
+          <Button variant="filled" onClick={submit} loading={busy} disabled={!valid} data-test-subj="fg-movement-save">{t('labels.stock.record')}</Button>
+        )}
       </OnlineOnly>
     </Group>
   )
 
   return (
-    <FormDrawer title={t('labels.stock.movement_title', { lot: lot.lot_code })} size="sm" onClose={onClose} onSubmit={submit} busy={busy} footer={footer}
-      data-test-subj="fg-movement-flyout">
+    // with a confirmation asked, Enter shows it: only the footer's button confirms
+    <FormDrawer title={t('labels.stock.movement_title', { lot: lot.lot_code })} size="sm" onClose={onClose}
+      onSubmit={(event) => (confirm ? confirmation.reveal() : submit(event))} busy={busy} footer={footer} data-test-subj="fg-movement-flyout">
       <ErrorAlert error={error} data-test-subj="fg-movement-error" />
       <NativeSelect
         label={t('labels.stock.kind')}
@@ -454,15 +505,9 @@ function MovementFlyout({ lot, onClose, onSaved }) {
       )}
       <Text size="xs" c="dimmed">{t('labels.no_personal_data')}</Text>
       {confirm && (
-        <WarningList warnings={confirm.warnings} textOf={(warning) => confirmationText(t, warning)} title={t('labels.warnings_title')} testSubj="fg-movement-mix">
-          <Group>
-            <OnlineOnly>
-              <Button size="xs" color="yellow" loading={busy} onClick={() => submit(null, confirm.codes)} data-test-subj="fg-movement-confirm-mix">
-                {t('labels.stock.mix_confirm')}
-              </Button>
-            </OnlineOnly>
-          </Group>
-        </WarningList>
+        <Box ref={confirmation.noticeRef} tabIndex={-1} role="group" aria-label={t('labels.stock.to_confirm')} data-test-subj="fg-movement-confirmation">
+          <WarningList warnings={confirm.warnings} textOf={(warning) => confirmationText(t, warning)} title={t('labels.warnings_title')} testSubj="fg-movement-mix" />
+        </Box>
       )}
     </FormDrawer>
   )
@@ -473,6 +518,7 @@ function Movements({ lot, user, version, onChanged }) {
   const { t } = useTranslation()
   const [rows, setRows] = useState([])
   const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
   const [reversing, setReversing] = useState(null)
   const canReverse = can(user, 'stock.adjust')
 
@@ -487,7 +533,7 @@ function Movements({ lot, user, version, onChanged }) {
         if (failure?.name !== 'AbortError') setError(labelsErrorText(t, failure, 'labels.stock.load_failed'))
       })
     return () => request.abort()
-  }, [lot.id, version, t])
+  }, [lot.id, version, attempt, t])
 
   const reverse = async (reason) => {
     try {
@@ -537,7 +583,7 @@ function Movements({ lot, user, version, onChanged }) {
 
   return (
     <Box data-test-subj={`fg-movements-${lot.lot_code}`}>
-      <ErrorAlert error={error} data-test-subj="fg-movements-error" />
+      <ErrorAlert error={error} onRetry={() => setAttempt((value) => value + 1)} data-test-subj="fg-movements-error" />
       <DataTable
         items={rows}
         columns={columns}
@@ -567,6 +613,8 @@ function Movements({ lot, user, version, onChanged }) {
 export default function StockTab({ user }) {
   const { t } = useTranslation()
   const offline = useOnlineOnly()
+  // in a card the two actions share the title's line: without their icons the lot code keeps its line
+  const { cards } = useLayoutMode()
   const editable = can(user, 'labels.write')
   const [modal, setModal] = useState(null)
   const keys = useRef(attemptKeys())
@@ -668,7 +716,9 @@ export default function StockTab({ user }) {
       available: () => editable,
       render: (lot) => (
         <OnlineOnly showReason={false}>
-          <Button variant="subtle" size="xs" leftSection={<IconPackageExport size={14} />} onClick={() => setMoving(lot)} data-test-subj="fg-lot-move">{t('labels.stock.move')}</Button>
+          <Button variant="subtle" size="xs" leftSection={cards ? undefined : <IconPackageExport size={14} />} onClick={() => setMoving(lot)} data-test-subj="fg-lot-move">
+            {t('labels.stock.move')}
+          </Button>
         </OnlineOnly>
       ),
     },
@@ -676,7 +726,8 @@ export default function StockTab({ user }) {
       name: t('labels.stock.history'),
       isPrimary: true,
       render: (lot) => (
-        <Button variant="subtle" size="xs" leftSection={<IconHistory size={14} />} onClick={() => setOpen(open === lot.id ? null : lot.id)} data-test-subj="fg-lot-history">
+        <Button variant="subtle" size="xs" leftSection={cards ? undefined : <IconHistory size={14} />} onClick={() => setOpen(open === lot.id ? null : lot.id)}
+          data-test-subj="fg-lot-history">
           {t('labels.stock.history')}
         </Button>
       ),

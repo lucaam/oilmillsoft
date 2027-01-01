@@ -10,6 +10,7 @@ import { bindReadCacheUser, loadSnapshot } from '../../offline/readCache'
 import { outboxEditorFor } from '../../offline/operations'
 import { DATA_CHANGED_EVENT } from '../../lib/api'
 import { typeInto } from '../../test/type'
+import { TOUCH_MODE_STORAGE_KEY } from '../../hooks/useLayoutMode'
 
 // The focus target of a notification, as the provider keeps it: set by a test, cleared by the page.
 const { addToast, focus } = vi.hoisted(() => {
@@ -134,6 +135,12 @@ async function openEdit(number = 'C0007') {
 const field = (container, name) => container.querySelector(`[data-test-subj="customer-form-${name}"]`)
 const type = typeInto
 const saveButton = (container) => within(container).queryByText('Salva cliente')
+// a click of a person: the focus moves to the button first
+const clickSave = (container) => {
+  const button = saveButton(container).closest('button')
+  button.focus()
+  fireEvent.click(button)
+}
 
 beforeEach(() => {
   accountTab.mockReset().mockReturnValue(null)
@@ -157,7 +164,7 @@ describe('customer edit flyout and the Phase 2 tabs', () => {
     const panel = await openEdit()
     expect(accountTab).toHaveBeenCalledWith(expect.objectContaining({ user: OFFICE, customer: expect.objectContaining({ id: 7 }) }))
     expect(panel.querySelector('[role="tablist"]')).toBeNull()
-    expect(within(panel).getByPlaceholderText('Rossi')).toHaveValue('Rossi')
+    expect(within(panel).getByRole('textbox', { name: /^Cognome \/ Ragione sociale/ })).toHaveValue('Rossi')
     expect(saveButton(panel)).toBeInTheDocument()
   })
 
@@ -173,7 +180,7 @@ describe('customer edit flyout and the Phase 2 tabs', () => {
 
     fireEvent.click(within(panel).getByTestId('customer-form-tab'))
     expect(within(panel).queryByTestId('account-panel')).not.toBeInTheDocument()
-    expect(within(panel).getByPlaceholderText('Rossi')).toBeVisible()
+    expect(within(panel).getByRole('textbox', { name: /^Cognome \/ Ragione sociale/ })).toBeVisible()
     expect(saveButton(panel)).toBeInTheDocument()
   })
 
@@ -363,6 +370,17 @@ describe('saving', () => {
     expect(panel).toHaveTextContent('Con la cooperativa attiva lo stato di socio si cambia dal libro soci.')
   })
 
+  it('a membership the members\' book refuses stays in the form, with the focus on the switch', async () => {
+    routes['PATCH /customers/7/'] = () => json({ code: 'member_book_managed', detail: 'Lo decide il libro soci.', field: 'is_member' }, 409)
+    renderPage()
+    const panel = await openEdit()
+    fireEvent.click(field(panel, 'is_member'))
+    clickSave(panel)
+    expect(await within(panel).findByTestId('customer-form-error')).toHaveTextContent('Socio: Con la cooperativa attiva lo stato di socio si cambia dal libro soci.')
+    expect(writes()).toEqual([expect.objectContaining({ method: 'PATCH', path: '/customers/7/', body: { is_member: false } })])
+    expect(field(panel, 'is_member')).toHaveFocus()
+  })
+
   it('with the cooperative off the switch stays free', async () => {
     routes['GET /cooperative/overview/'] = () => json({ cooperative_mode: 'off', enabled: false })
     renderPage()
@@ -394,10 +412,79 @@ describe('saving', () => {
     renderPage()
     const panel = await openEdit()
     type(field(panel, 'tax_code'), 'RSSMRA80A01H501')
-    fireEvent.click(saveButton(panel))
+    type(field(panel, 'email'), 'mario@example.com')
+    clickSave(panel)
     expect(await within(panel).findByTestId('customer-form-error')).toHaveTextContent('Codice fiscale')
     expect(writes()).toEqual([])
     expect(flyout()).not.toBeNull()
+    expect(field(panel, 'tax_code')).toHaveFocus()
+  })
+
+  it('a new customer\'s fields show no example data: the formats are in the hints', async () => {
+    renderPage()
+    await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(screen.getByTestId('customers-new'))
+    const panel = await waitFor(() => {
+      expect(flyout()).not.toBeNull()
+      return flyout()
+    })
+    expect(await within(panel).findByText('Vuoto = assegnato automaticamente (il prossimo è C0009)')).toBeInTheDocument()
+    for (const example of ['C0001', 'Rossi', 'Mario', 'Carlo', 'RSSMRA80A01H501U', '01234567890', '+39 02 1234567', '+39 333 1234567',
+      'mario.rossi@email.it', 'Garibaldi', '12 oppure 12/A', 'Via Roma 1, 00100 Roma', '10093', 'Es. Via Roma 1, Collegno']) {
+      expect(within(panel).queryByPlaceholderText(example)).toBeNull()
+    }
+    expect(within(panel).getByText('16 caratteri (persona) o 11 cifre (società)')).toBeInTheDocument()
+    expect(within(panel).getByText('5 cifre')).toBeInTheDocument()
+  })
+
+  it('an empty new customer puts the focus on its first field in error, under the list of what to fix', async () => {
+    renderPage()
+    await screen.findByTestId('customer-row-C0007')
+    fireEvent.click(screen.getByTestId('customers-new'))
+    const panel = await waitFor(() => {
+      expect(flyout()).not.toBeNull()
+      return flyout()
+    })
+    clickSave(panel)
+    expect(within(panel).getByTestId('customer-form-error')).toHaveTextContent('Cognome / Ragione sociale: Campo obbligatorio')
+    // the number comes before it in the form, but an empty number is allowed
+    expect(field(panel, 'last_name')).toHaveFocus()
+    expect(writes()).toEqual([])
+  })
+
+  it('a missing phone of an edit puts the focus on the phone, the first field of its group', async () => {
+    renderPage()
+    const panel = await openEdit()
+    type(field(panel, 'phone'), '')
+    type(field(panel, 'email'), 'mario@example.com')
+    clickSave(panel)
+    expect(within(panel).getByTestId('customer-form-error')).toHaveTextContent('Contatti')
+    expect(field(panel, 'phone')).toHaveFocus()
+  })
+
+  it('shows a saved edit at once: reopened before the reload answers, the form starts from the saved customer', async () => {
+    let reads = 0
+    const reload = heldAnswer()
+    const saved = { ...CUSTOMER, mobile: '+393339990000', version: 4 }
+    routes['GET /customers/'] = () => ((reads += 1) === 1 ? json({ results: [CUSTOMER, COMPANY], next: null }) : reload.promise)
+    routes['PATCH /customers/7/'] = ({ body }) => json({ ...saved, ...body, version: saved.version + (body.email ? 1 : 0) }, 200, { ETag: '"4"' })
+    renderPage()
+    const panel = await openEdit()
+    type(field(panel, 'mobile'), '+393339990000')
+    clickSave(panel)
+    await waitFor(() => expect(flyout()).toBeNull())
+    await waitFor(() => expect(reads).toBeGreaterThan(1)) // the reload after the save is on its way
+    expect(screen.getByTestId('customer-row-C0007')).toHaveTextContent('+393339990000')
+
+    const again = await openEdit()
+    expect(field(again, 'mobile')).toHaveValue('+393339990000')
+    // its save starts from the version the first one left
+    type(field(again, 'email'), 'mario@example.com')
+    clickSave(again)
+    await waitFor(() => expect(writes()).toHaveLength(2))
+    expect(writes()[1]).toMatchObject({ method: 'PATCH', path: '/customers/7/', body: { email: 'mario@example.com' } })
+    expect(writes()[1].headers['If-Match']).toBe('"4"')
+    await act(async () => reload.send(json({ results: [{ ...saved, email: 'mario@example.com', version: 5 }, COMPANY], next: null })))
   })
 
   it('a new customer goes without its empty fields; the undo deletes it', async () => {
@@ -449,10 +536,11 @@ describe('saving', () => {
     renderPage()
     const panel = await openEdit()
     type(field(panel, 'email'), 'mario@example.com')
-    fireEvent.click(saveButton(panel))
+    clickSave(panel)
     expect(await within(panel).findByTestId('customer-form-error')).toHaveTextContent('Inserisci un indirizzo email valido.')
     expect(undoStore.getLastAction()).toBeNull()
     expect(flyout()).not.toBeNull()
+    expect(field(panel, 'email')).toHaveFocus()
   })
 
   it('a number another customer has is refused under «Numero cliente», from the code of the 409', async () => {
@@ -619,6 +707,41 @@ describe('deleting', () => {
     await waitFor(() => expect(writes()).toEqual([expect.objectContaining({ method: 'DELETE', path: '/customers/7/' })]))
     // the undo of the creation of a customer that is gone is gone too; no "recreate"
     await waitFor(() => expect(undoStore.getLastAction()).toBeNull())
+  })
+
+  // the delete from the ⋯ menu of a row, and the question it asks
+  async function deleteFromMenu(row) {
+    expect(within(row).getByTestId('customer-edit')).toBeInTheDocument()
+    expect(within(row).queryByTestId('customer-delete')).toBeNull()
+    fireEvent.click(within(row).getByTestId('data-table-row-menu'))
+    const item = screen.getByTestId('customer-delete')
+    expect(item).toHaveAttribute('role', 'menuitem')
+    expect(item).toHaveTextContent('Elimina')
+    fireEvent.click(item)
+    expect(await screen.findByText('Eliminare il cliente C0007?')).toBeInTheDocument()
+    expect(writes()).toEqual([])
+  }
+
+  it('on a phone keeps the delete of a card in its ⋯ menu, away from "Modifica"', async () => {
+    renderPage(412)
+    await deleteFromMenu(await screen.findByTestId('customer-row-C0007'))
+  })
+
+  it('on a tablet in touch mode keeps the delete of a row in its ⋯ menu', async () => {
+    window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'on')
+    try {
+      renderPage(1280)
+      await deleteFromMenu(await screen.findByTestId('customer-row-C0007'))
+    } finally {
+      window.localStorage.removeItem(TOUCH_MODE_STORAGE_KEY)
+    }
+  })
+
+  it('with a mouse keeps the delete an icon in the row, named by its tooltip', async () => {
+    renderPage(1440)
+    const row = await screen.findByTestId('customer-row-C0007')
+    expect(within(row).getByTestId('customer-delete')).toHaveAccessibleName('Elimina')
+    expect(within(row).queryByTestId('data-table-row-menu')).toBeNull()
   })
 })
 

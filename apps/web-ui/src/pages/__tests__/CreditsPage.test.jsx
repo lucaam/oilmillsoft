@@ -32,7 +32,7 @@ const account = {
 // totals are those of the rows that pass. Every request is recorded with its query.
 let requests
 // `down`: the reads that fail while it says so ({ cash, campaigns }), read at every request.
-function server({ rows = [rossi, bianchi], fail = false, down = {} } = {}) {
+function server({ rows = [rossi, bianchi], fail = false, down = {}, overdue = '228.52' } = {}) {
   requests = []
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     const [path, search = ''] = String(url).replace(/^.*\/api\/v1/, '').split('?')
@@ -56,7 +56,7 @@ function server({ rows = [rossi, bianchi], fail = false, down = {} } = {}) {
         .filter((row) => !term || `${row.customer.customer_number} ${row.customer.full_name}`.toLowerCase().includes(term))
       return response({
         count: shown.length, page: 1, page_size: 25, results: shown,
-        totals: { residual: shown.reduce((sum, row) => sum + Number(row.residual), 0).toFixed(2), overdue: '228.52', customers_overdue: 1 },
+        totals: { residual: shown.reduce((sum, row) => sum + Number(row.residual), 0).toFixed(2), overdue, customers_overdue: overdue === '0.00' ? 0 : 1 },
       })
     }
     if (method === 'GET' && path === '/credits/export.csv') return new Response('Cliente;Residuo', { status: 200, headers: { 'Content-Type': 'text/csv' } })
@@ -90,6 +90,14 @@ describe('CreditsPage', () => {
     expect(screen.getByTestId('credits-stat-overdue-value').style.color).toBe('var(--mantine-color-red-text)')
     expect(screen.getByTestId('credits-stat-residual-value').style.color).toBe('')
     expect(creditReads()[0].query.get('status')).toBe('with_residual')
+  })
+
+  it('shows a zero overdue total in the plain colour: red only when something is overdue', async () => {
+    server({ rows: [bianchi], overdue: '0.00' })
+    renderPage()
+    await screen.findByTestId('credits-row-8')
+    await waitFor(() => expect(screen.getByTestId('credits-stat-overdue-value')).toHaveTextContent('0,00 €'))
+    expect(screen.getByTestId('credits-stat-overdue-value').style.color).toBe('')
   })
 
   it('says every warning of a row in words, a code it does not know as a generic warning with the code in its tooltip', async () => {

@@ -1,9 +1,11 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import i18n from '../../../i18n'
 import { ApiError } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
+import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
+import { resetNetworkForTests } from '../../../offline/network'
 import ArticlesTab from '../ArticlesTab'
 import LabelsPolicyPanel from '../LabelsPolicyPanel'
 import PrintsTab, { LabelPreview } from '../PrintsTab'
@@ -225,7 +227,23 @@ describe('LabelsPolicyPanel: the height of the quantity', () => {
   })
 })
 
+// the footer's confirmation once armed: it ignores a click for a moment after it appears
+async function clickArmed(button) {
+  await waitFor(() => expect(button).toBeEnabled())
+  fireEvent.click(button)
+}
+
 describe('StockTab: returns and emptyings', () => {
+  // jsdom scrolls nothing: the warning brought into view is recorded here
+  let scrolled
+  beforeEach(() => {
+    scrolled = []
+    Element.prototype.scrollIntoView = function scrollIntoView() { scrolled.push(this) }
+  })
+  afterEach(() => {
+    delete Element.prototype.scrollIntoView
+  })
+
   it('asks a customer for a DDT of a return, and confirms an emptying that mixes', async () => {
     let calls = 0
     const { writes } = server([
@@ -251,7 +269,7 @@ describe('StockTab: returns and emptyings', () => {
     fireEvent.change(within(flyout).getByTestId('fg-movement-tank'), { target: { value: '5' } })
     fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
     expect(await within(flyout).findByTestId('fg-movement-mix')).toBeInTheDocument()
-    fireEvent.click(within(flyout).getByTestId('fg-movement-confirm-mix'))
+    await clickArmed(within(flyout).getByTestId('fg-movement-confirm-mix'))
     await waitFor(() => expect(writes).toHaveLength(2))
     expect(writes[0].body.acknowledge).toBeUndefined()
     expect(writes[1].body).toMatchObject({ kind: 'emptying', tank_id: 5, units: 2, acknowledge: ['tank_mixed_origin'] })
@@ -284,10 +302,123 @@ describe('StockTab: returns and emptyings', () => {
     // what the confirmation does to the tank, said where it is confirmed
     expect(within(shown).getByTestId('fg-movement-mix-tank_mixed_origin'))
       .toHaveTextContent('La botte contiene olio di provenienza diversa (BIO, DOP/IGP): confermando, la botte perde il biologico o la DOP/IGP.')
-    fireEvent.click(within(flyout).getByTestId('fg-movement-confirm-mix'))
+    await clickArmed(within(flyout).getByTestId('fg-movement-confirm-mix'))
     await waitFor(() => expect(writes).toHaveLength(2))
     expect(writes[1].body).toMatchObject({ kind: 'emptying', tank_id: 5, acknowledge: ['tank_mixed_origin'] })
     await waitFor(() => expect(screen.queryByTestId('fg-movement-flyout')).toBeNull())
+  })
+
+  it('with a confirmation asked, the footer\'s one button confirms the emptying: no «Registra» left to resend without it', async () => {
+    const { flyout, writes } = await emptying([asked([{ code: 'emptying_category_mismatch', severity: 'warning', tank_id: 5 }])])
+    const notice = await within(flyout).findByTestId('fg-movement-mix')
+    expect(within(notice).queryByRole('button')).toBeNull()
+    expect(within(flyout).queryByTestId('fg-movement-save')).toBeNull()
+    expect(within(flyout).queryByRole('button', { name: 'Registra' })).toBeNull()
+    const confirm = within(flyout).getByTestId('fg-movement-confirm-mix')
+    expect(confirm).toHaveTextContent(/^Conferma lo svuotamento$/)
+    await clickArmed(confirm)
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes.map((write) => write.body.acknowledge)).toEqual([undefined, ['emptying_category_mismatch']])
+    await waitFor(() => expect(screen.queryByTestId('fg-movement-flyout')).toBeNull())
+  })
+
+  it('brings the warning to confirm into view and focuses it as it appears', async () => {
+    const { flyout } = await emptying([asked([{ code: 'emptying_category_mismatch', severity: 'warning', tank_id: 5 }])])
+    const notice = await within(flyout).findByRole('group', { name: 'Avvisi da confermare' })
+    expect(notice).toBe(within(flyout).getByTestId('fg-movement-confirmation'))
+    expect(notice).toContainElement(within(flyout).getByTestId('fg-movement-mix-emptying_category_mismatch'))
+    expect(notice).toHaveFocus()
+    expect(scrolled).toEqual([notice])
+  })
+
+  it('sends nothing on a second submit right after the question: neither Enter nor the second click of a double-click confirms', async () => {
+    const { flyout, writes } = await emptying([asked([{ code: 'emptying_category_mismatch', severity: 'warning', tank_id: 5 }])])
+    await within(flyout).findByTestId('fg-movement-mix')
+    const confirm = within(flyout).getByTestId('fg-movement-confirm-mix')
+    expect(confirm).toBeDisabled()
+    fireEvent.click(confirm) // the second half of a double-click on «Registra», where the confirmation now is
+    fireEvent.submit(within(flyout).getByTestId('fg-movement-units').closest('form')) // a second Enter, or its repeat
+    // the only write after the question is the one the armed button sends, with the code
+    await clickArmed(confirm)
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes.map((write) => write.body.acknowledge)).toEqual([undefined, ['emptying_category_mismatch']])
+  })
+
+  it('with a confirmation asked, Enter in a field shows the warning again and sends nothing', async () => {
+    const { flyout, writes } = await emptying([asked([{ code: 'tank_mixed_origin', severity: 'warning', tank_id: 5 }])])
+    const notice = await within(flyout).findByRole('group', { name: 'Avvisi da confermare' })
+    const reason = within(flyout).getByTestId('fg-movement-reason')
+    reason.focus()
+    scrolled.length = 0
+    fireEvent.submit(reason.closest('form'))
+    expect(notice).toHaveFocus()
+    expect(scrolled).toEqual([notice])
+    await waitFor(() => expect(within(flyout).getByTestId('fg-movement-confirm-mix')).toBeEnabled())
+    fireEvent.submit(reason.closest('form'))
+    expect(writes).toHaveLength(1)
+    expect(screen.getByTestId('fg-movement-flyout')).toBeInTheDocument()
+  })
+
+  // what a submit started now has done once its promises settled
+  const settled = () => act(() => new Promise((resolve) => { setTimeout(resolve, 0) }))
+
+  it('does nothing on Enter once offline: no request and no "not available offline" failure', async () => {
+    const { writes } = server([
+      [/^POST \/finished-goods\/movements\/$/, [{ movement: { id: 3 }, warnings: [] }, 201]],
+      ['/finished-goods/lots/', page([LOT])], ['/finished-goods/movements/', page([])], ['/storage-tanks/', page([])],
+    ])
+    renderUi(<ConnectivityProvider user={office}><StockTab user={office} /></ConnectivityProvider>, { route: '/products' })
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
+    const flyout = await screen.findByTestId('fg-movement-flyout')
+    fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'gift' } })
+    fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '2' } })
+    act(() => resetNetworkForTests({ browserOnline: false }))
+    await waitFor(() => expect(within(flyout).getByTestId('fg-movement-save')).toBeDisabled())
+    fireEvent.submit(within(flyout).getByTestId('fg-movement-units').closest('form'))
+    await settled()
+    expect(within(flyout).queryByTestId('fg-movement-error')).toBeNull()
+    expect(writes).toEqual([])
+    act(() => resetNetworkForTests({ browserOnline: true }))
+    await waitFor(() => expect(within(flyout).getByTestId('fg-movement-save')).toBeEnabled())
+    fireEvent.submit(within(flyout).getByTestId('fg-movement-units').closest('form'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].body).toMatchObject({ kind: 'gift', units: 2 })
+  })
+
+  it('does nothing on Enter in a new lot once offline: no request and no failure', async () => {
+    const tank = { id: 5, code: 'T005', sian_code: 'S5', name: 'Botte del frantoio', retired_at: null, owners: [{ customer_id: null, customer_number: null, kg: '200.00', liters: '218.34' }] }
+    const { writes } = server([
+      [/^POST \/finished-goods\/lots\/$/, [{ lot_code: 'L26-0013', run: { ...LOT, id: 12 }, warnings: [] }, 201]],
+      ['/finished-goods/lots/', page([])], ['/storage-tanks/', page([tank])], ['/packaging-formats/', page([FORMAT])],
+      ['/admin-policy/bottling/', { default_origin_code: '2', origin_codes: ['1', '2', '3'] }], ['/labels/tmc-proposal/', { best_before: '2028-05-20', months: 18 }],
+    ])
+    renderUi(<ConnectivityProvider user={office}><StockTab user={office} /></ConnectivityProvider>, { route: '/products' })
+    fireEvent.click(await screen.findByTestId('fg-lot-new'))
+    const flyout = await screen.findByTestId('mill-lot-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-tank').querySelectorAll('option').length).toBeGreaterThan(1))
+    fireEvent.change(within(flyout).getByTestId('mill-lot-tank'), { target: { value: '5' } })
+    fireEvent.change(within(flyout).getByTestId('mill-lot-kg'), { target: { value: '82,44' } })
+    fireEvent.change(await within(flyout).findByTestId('mill-lot-units-BOT075'), { target: { value: '120' } })
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-save')).toBeEnabled())
+    act(() => resetNetworkForTests({ browserOnline: false }))
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-save')).toBeDisabled())
+    fireEvent.submit(within(flyout).getByTestId('mill-lot-kg').closest('form'))
+    await settled()
+    expect(within(flyout).queryByTestId('mill-lot-error')).toBeNull()
+    act(() => resetNetworkForTests({ browserOnline: true }))
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-save')).toBeEnabled())
+    // back online the lot is recorded once: the Enter given offline sent nothing
+    fireEvent.submit(within(flyout).getByTestId('mill-lot-kg').closest('form'))
+    await waitFor(() => expect(screen.queryByTestId('mill-lot-flyout')).toBeNull())
+    expect(writes.filter((write) => write.path === '/finished-goods/lots/')).toHaveLength(1)
+  })
+
+  it('keeps the confirmation off while the form is not valid', async () => {
+    const { flyout } = await emptying([asked([{ code: 'tank_mixed_origin', severity: 'warning', tank_id: 5 }])])
+    const confirm = await within(flyout).findByTestId('fg-movement-confirm-mix')
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '' } })
+    expect(confirm).toBeDisabled()
   })
 
   it('sends again every code confirmed so far: a second confirmation keeps the first', async () => {
@@ -295,11 +426,11 @@ describe('StockTab: returns and emptyings', () => {
       [{ code: 'tank_mixed_origin', detail: 'La botte P3 contiene olio di altra provenienza.', tank_id: 5 }, 409],
       asked([{ code: 'emptying_category_mismatch', severity: 'warning', tank_id: 5 }], 'Il lotto lampante va in una botte di altra categoria.'),
     ])
-    fireEvent.click(await within(flyout).findByTestId('fg-movement-confirm-mix'))
+    await clickArmed(await within(flyout).findByTestId('fg-movement-confirm-mix'))
     await waitFor(() => expect(writes).toHaveLength(2))
     expect(await within(flyout).findByTestId('fg-movement-mix-emptying_category_mismatch'))
       .toHaveTextContent("La botte contiene olio di un'altra categoria: conferma lo svuotamento del lampante.")
-    fireEvent.click(within(flyout).getByTestId('fg-movement-confirm-mix'))
+    await clickArmed(within(flyout).getByTestId('fg-movement-confirm-mix'))
     await waitFor(() => expect(writes).toHaveLength(3))
     expect(writes.map((write) => write.body.acknowledge)).toEqual([undefined, ['tank_mixed_origin'], ['tank_mixed_origin', 'emptying_category_mismatch']])
     await waitFor(() => expect(screen.queryByTestId('fg-movement-flyout')).toBeNull())
@@ -318,7 +449,7 @@ describe('StockTab: returns and emptyings', () => {
     fireEvent.click(within(flyout).getByTestId('fg-movement-save'))
     await waitFor(() => expect(writes).toHaveLength(2))
     expect(writes[1].body.acknowledge).toBeUndefined()
-    fireEvent.click(await within(flyout).findByTestId('fg-movement-confirm-mix'))
+    await clickArmed(await within(flyout).findByTestId('fg-movement-confirm-mix'))
     await waitFor(() => expect(writes).toHaveLength(3))
     return writes
   }

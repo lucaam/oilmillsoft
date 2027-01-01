@@ -63,7 +63,7 @@
     "reprice_blocked_weighings": "Weighings: {{list}}",
     "reprice_blocked_partita": "no. {{number}}",
     "reprice_blocked_partita_id": "id {{id}}",
-    "description": "Estimated revenue — {{date}} · {{customers}} customers, {{kg}}",
+    "description": "Estimated revenue — {{date}} · updated at {{time}}",
     "edit_price_scope_one": "Applies to the validated weighings of {{period}}: {{count}} weighing, {{kg}}.",
     "edit_price_scope_other": "Applies to the validated weighings of {{period}}: {{count}} weighings, {{kg}}.",
     "weighing_moment": "Date and time"

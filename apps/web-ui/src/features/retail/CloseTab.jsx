@@ -167,7 +167,8 @@ export default function CloseTab({ user }) {
   return (
     <Stack gap="md" data-test-subj="retail-close-tab">
       <DateField w={200} label={t('retail.close.day')} max={millToday()} value={day} onChange={setDay} data-test-subj="retail-close-day" />
-      <ErrorAlert error={error || loadError} data-test-subj="retail-close-error" />
+      {/* a refused close first; the read of the day, when it failed, with its retry */}
+      <ErrorAlert error={error || loadError} onRetry={error ? undefined : () => load()} data-test-subj="retail-close-error" />
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
         <Paper withBorder p="md" data-test-subj="retail-day">
           <Stack gap="sm">
@@ -200,11 +201,12 @@ export default function CloseTab({ user }) {
                 <Title order={3} size="h5">{t('retail.close.form_title')}</Title>
                 <Text size="xs" c="dimmed">{t('retail.close.form_help')}</Text>
               </div>
-              <SimpleGrid cols={2} spacing="sm">
+              {/* the fields at the bottom of the row: the number's hint over it does not lower it */}
+              <Group grow align="flex-end" gap="sm" wrap="nowrap">
                 <TextInput label={t('retail.rt.serial')} value={form.rt_serial} onChange={fromEvent('rt_serial')} data-test-subj="retail-close-rt_serial" />
-                <TextInput label={t('retail.close.z_number')} placeholder="0001" value={form.z_number} error={form.z_number !== '' && !Z_NUMBER.test(form.z_number)}
-                  onChange={fromEvent('z_number')} data-test-subj="retail-close-z_number" />
-              </SimpleGrid>
+                <TextInput label={t('retail.close.z_number')} description={t('retail.close.z_number_help')} value={form.z_number}
+                  error={form.z_number !== '' && !Z_NUMBER.test(form.z_number)} onChange={fromEvent('z_number')} data-test-subj="retail-close-z_number" />
+              </Group>
               <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
                 {['total_amount', 'amount_cash', 'amount_electronic', 'amount_not_collected'].map((field) => (
                   <DecimalInput key={field} label={t(`retail.close.${field}`)} unit="€" value={form[field]} error={form[field] !== '' && centsOf(form[field]) === null}

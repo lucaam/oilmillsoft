@@ -70,6 +70,11 @@ const writes = (method, path) => requests.filter((request) => request.method ===
 const toastTexts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => node.textContent)
 const expectToast = (text) => waitFor(() => expect(toastTexts().some((value) => value.includes(text))).toBe(true))
 const wrap = (node) => renderUi(node, { route: '/products' })
+// the footer's confirmation once armed: it ignores a click for a moment after it appears
+async function clickArmed(button) {
+  await waitFor(() => expect(button).toBeEnabled())
+  fireEvent.click(button)
+}
 
 beforeEach(() => {
   printed.length = 0
@@ -104,6 +109,40 @@ describe('the failed reads and the empty lists', () => {
     serve({ 'GET /labels/prints/': page([]) })
     wrap(<PrintsTab user={office} />)
     expect(await screen.findByText('Nessuna stampa.')).toBeInTheDocument()
+  })
+
+  it('the formats of a new lot: a failed read says so, and its retry reads them again', async () => {
+    let formats = [500, { detail: 'Formati non raggiungibili' }]
+    serve({
+      'GET /finished-goods/lots/': page([]), 'GET /storage-tanks/': page([MILL_TANK]), 'GET /packaging-formats/': () => formats,
+      'GET /admin-policy/bottling/': [200, ORIGINS], 'GET /labels/tmc-proposal/': [200, { best_before: '2028-05-20', months: 18 }],
+    })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(await screen.findByTestId('fg-lot-new'))
+    const flyout = await screen.findByTestId('mill-lot-flyout')
+    const alert = await within(flyout).findByTestId('mill-lot-formats-error')
+    expect(alert).toHaveTextContent('Formati non raggiungibili')
+    expect(within(flyout).queryByTestId('mill-lot-units-BOT075')).toBeNull()
+    formats = page([FORMAT])
+    fireEvent.click(within(alert).getByRole('button', { name: 'Riprova' }))
+    expect(await within(flyout).findByTestId('mill-lot-units-BOT075')).toBeInTheDocument()
+    expect(within(flyout).queryByTestId('mill-lot-formats-error')).toBeNull()
+  })
+
+  it('the movements of a lot: a failed read says so, and its retry reads them again', async () => {
+    const MOVEMENT = { id: 3, occurred_at: '2026-11-25T10:00:00+01:00', kind: 'gift', format: FORMAT, units: 10, direction: -1, liters: '7.50',
+      tank: null, kg: null, delivery_note: null, quarantine: false, reversed: false, reversible: false }
+    let movements = [500, { detail: 'Movimenti non raggiungibili' }]
+    serve({ 'GET /finished-goods/lots/': page([LOT]), 'GET /finished-goods/movements/': () => movements })
+    wrap(<StockTab user={office} />)
+    fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-history'))
+    const history = await screen.findByTestId('fg-movements-L26-0012')
+    const alert = await within(history).findByTestId('fg-movements-error')
+    expect(alert).toHaveTextContent('Movimenti non raggiungibili')
+    movements = page([MOVEMENT])
+    fireEvent.click(within(alert).getByRole('button', { name: 'Riprova' }))
+    expect(await within(history).findByTestId('fg-movement-row-3')).toHaveTextContent('Omaggio')
+    expect(within(history).queryByTestId('fg-movements-error')).toBeNull()
   })
 
   it('the policy: a failed read says so, with a retry', async () => {
@@ -190,6 +229,28 @@ describe('TextsTab: a text and a template saved', () => {
 })
 
 describe('StockTab: the lots of the mill', () => {
+  it('names the two actions of a lot by what they do: record a movement, read its history', async () => {
+    serve({ 'GET /finished-goods/lots/': page([LOT]) })
+    wrap(<StockTab user={office} />)
+    const row = await screen.findByTestId('fg-lot-row-L26-0012')
+    expect(within(row).getByTestId('fg-lot-move')).toHaveTextContent(/^Registra movimento$/)
+    expect(within(row).getByTestId('fg-lot-history')).toHaveTextContent(/^Storico$/)
+    expect(within(row).getByTestId('fg-lot-move').querySelector('svg')).not.toBeNull()
+  })
+
+  it('on a phone gives the two actions of a lot card no icons, so the lot code keeps its line', async () => {
+    serve({ 'GET /finished-goods/lots/': page([LOT]) })
+    window.innerWidth = 412
+    try {
+      wrap(<StockTab user={office} />)
+      const card = await screen.findByTestId('fg-lot-row-L26-0012')
+      for (const subj of ['fg-lot-move', 'fg-lot-history']) expect(within(card).getByTestId(subj).querySelector('svg')).toBeNull()
+      expect(within(card).getByTestId('fg-lot-move')).toHaveTextContent(/^Registra movimento$/)
+    } finally {
+      window.innerWidth = 1024
+    }
+  })
+
   it('records a lot from the oil of the mill with the TMC proposed', async () => {
     let lots = []
     serve({
@@ -213,6 +274,9 @@ describe('StockTab: the lots of the mill', () => {
     fireEvent.change(within(flyout).getByTestId('mill-lot-kg'), { target: { value: '82,44' } })
     fireEvent.change(await within(flyout).findByTestId('mill-lot-units-BOT075'), { target: { value: '120' } })
     expect(within(flyout).getByTestId('mill-lot-liters')).toHaveTextContent(/90,00 L/)
+    // the harvest's format in its hint, never an example campaign in the field
+    expect(within(flyout).getByTestId('mill-lot-harvest')).not.toHaveAttribute('placeholder')
+    expect(within(flyout).getByTestId('mill-lot-harvest')).toHaveAccessibleDescription('Solo se il lotto è al 100% di quella raccolta (aaaa/aaaa).')
     fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
     await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(1))
     expect(writes('POST', '/finished-goods/lots/')[0].body).toEqual({
@@ -300,9 +364,52 @@ describe('StockTab: the lots of the mill', () => {
     fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
     const warnings = await within(flyout).findByTestId('mill-lot-warnings')
     expect(within(warnings).getByTestId('mill-lot-warnings-tl_unclassified')).toHaveTextContent('Olio in attesa di classificazione')
-    fireEvent.click(within(flyout).getByTestId('mill-lot-confirm'))
+    await clickArmed(within(flyout).getByTestId('mill-lot-confirm'))
     await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(2))
     expect(writes('POST', '/finished-goods/lots/')[1].body.acknowledge).toEqual(['tl_unclassified'])
+  })
+
+  // a lot whose first write the server asks to confirm (tl_unclassified), then records
+  const askedLot = async () => {
+    let attempts = 0
+    const flyout = await millLot(MILL_TANK, ORIGINS, () => {
+      attempts += 1
+      return attempts === 1
+        ? [409, { code: 'confirmation_required', detail: 'Conferma.', warnings: [{ code: 'tl_unclassified', severity: 'warning' }] }]
+        : [201, { lot_code: 'L26-0013', run: { ...LOT, id: 12 }, warnings: [] }]
+    })
+    await waitFor(() => expect(within(flyout).getByTestId('mill-lot-origin')).toHaveValue('2'))
+    fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
+    expect(await within(flyout).findByTestId('mill-lot-confirm')).toHaveTextContent('Conferma e registra')
+    return flyout
+  }
+
+  it('with a confirmation asked, the lot\'s warning is focused as it appears, and neither Enter nor a click right away confirms', async () => {
+    const flyout = await askedLot()
+    const notice = within(flyout).getByRole('group', { name: 'Avvisi da confermare' })
+    expect(notice).toContainElement(within(flyout).getByTestId('mill-lot-warnings-tl_unclassified'))
+    expect(notice).toHaveFocus()
+    expect(within(flyout).queryByTestId('mill-lot-save')).toBeNull()
+    const confirm = within(flyout).getByTestId('mill-lot-confirm')
+    expect(confirm).toBeDisabled()
+    fireEvent.click(confirm) // the second half of a double-click on «Registra il lotto»
+    const kg = within(flyout).getByTestId('mill-lot-kg')
+    kg.focus()
+    fireEvent.submit(kg.closest('form')) // a second Enter
+    expect(notice).toHaveFocus()
+    await clickArmed(confirm)
+    await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(2))
+    expect(writes('POST', '/finished-goods/lots/').map((write) => write.body.acknowledge)).toEqual([[], ['tl_unclassified']])
+  })
+
+  it('keeps the lot\'s confirmation off while the form is not valid', async () => {
+    const flyout = await askedLot()
+    const confirm = within(flyout).getByTestId('mill-lot-confirm')
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.change(within(flyout).getByTestId('mill-lot-kg'), { target: { value: '' } })
+    expect(confirm).toBeDisabled()
+    fireEvent.click(confirm)
+    expect(writes('POST', '/finished-goods/lots/')).toHaveLength(1)
   })
 
   it('confirms a mill lot for every code the server asked, across two answers', async () => {
@@ -313,9 +420,9 @@ describe('StockTab: the lots of the mill', () => {
     const flyout = await millLot(MILL_TANK, ORIGINS, () => answers.shift() ?? [201, { lot_code: 'L26-0013', run: { ...LOT, id: 12 }, warnings: [] }])
     await waitFor(() => expect(within(flyout).getByTestId('mill-lot-origin')).toHaveValue('2'))
     fireEvent.click(within(flyout).getByTestId('mill-lot-save'))
-    fireEvent.click(await within(flyout).findByTestId('mill-lot-confirm'))
+    await clickArmed(await within(flyout).findByTestId('mill-lot-confirm'))
     expect(await within(flyout).findByTestId('mill-lot-warnings-tank_mixed_origin')).toBeInTheDocument()
-    fireEvent.click(within(flyout).getByTestId('mill-lot-confirm'))
+    await clickArmed(within(flyout).getByTestId('mill-lot-confirm'))
     await waitFor(() => expect(writes('POST', '/finished-goods/lots/')).toHaveLength(3))
     expect(writes('POST', '/finished-goods/lots/').map((write) => write.body.acknowledge)).toEqual([[], ['tl_unclassified'], ['tl_unclassified', 'tank_mixed_origin']])
   })
