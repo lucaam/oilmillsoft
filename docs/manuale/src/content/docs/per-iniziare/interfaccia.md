@@ -45,7 +45,8 @@ con **Nascondi navigazione** per avere più spazio.
 - **Menu utente**: il tuo nome e il tuo ruolo, la **Lingua**, la **Modalità touch**, il
   **Tema scuro**, **Installa app** se il dispositivo può installare l'app (vedi
   [Installare l'app](/manuale/per-iniziare/installare-app/)), **Guida** (apre questo manuale in una
-  nuova scheda) ed **Esci**.
+  nuova scheda) ed **Esci**. L'ultima riga è la versione del programma, per esempio
+  "Versione 0.5.4 (1a2b3c4)": il numero e, tra parentesi, il codice della versione.
 
 ## Con la tastiera
 

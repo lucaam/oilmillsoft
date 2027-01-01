@@ -53,8 +53,10 @@ Il manuale invece non si apre senza rete: serve il server del frantoio.
 
 ## Gli aggiornamenti
 
-Quando il tecnico aggiorna il programma sul server, l'app lo scopre da sola (al più tardi entro
-un'ora, o quando la riporti in primo piano) e mostra **Nuova versione disponibile**.
+Quando il tecnico aggiorna il programma sul server, l'app lo scopre da sola e mostra **Nuova
+versione disponibile**: appena legge dal server che la versione è cambiata, al più tardi entro
+un'ora o quando la riporti in primo piano. Vale anche nel browser, senza l'app installata: lì
+**Aggiorna** ricarica la pagina. La versione in uso è l'ultima riga del **Menu utente**.
 
 1. Premi **Aggiorna**. L'app si ricarica con la versione nuova.
 
