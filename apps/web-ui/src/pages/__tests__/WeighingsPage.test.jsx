@@ -3,6 +3,7 @@ import UiProvider from '../../ui/UiProvider'
 import { cleanNotifications, notificationsStore } from '@mantine/notifications'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TOUCH_MODE_STORAGE_KEY } from '../../hooks/useLayoutMode'
 import { DATA_CHANGED_EVENT } from '../../lib/api'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
@@ -1117,5 +1118,48 @@ describe('WeighingsPage, the link of a notification', () => {
       await waitFor(() => expect(line).not.toHaveAttribute('data-highlighted'))
       expect(line.style.background).toBe('')
     })
+  })
+})
+
+describe('WeighingsPage columns on a touch screen', () => {
+  // a window narrower than 1440 px, and Tare/Source until the device has chosen its columns
+  const narrowWindow = () => vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    matches: query === '(max-width: 1439.98px)',
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+  }))
+  const header = (name) => screen.queryByRole('columnheader', { name: new RegExp(`^${name}`) })
+  afterEach(() => {
+    window.localStorage.removeItem(TOUCH_MODE_STORAGE_KEY)
+    window.localStorage.removeItem('oilmill-table:weighings')
+  })
+
+  it('starts without Tare and Source, so the row actions never cover the status', async () => {
+    window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'on')
+    narrowWindow()
+    renderPage()
+    await row('e2e-W9')
+    expect(header('Stato')).toBeInTheDocument()
+    expect(header('Netto')).toBeInTheDocument()
+    expect(header('Tara')).toBeNull()
+    expect(header('Fonte')).toBeNull()
+
+    // the Columns menu gives them back, and this device keeps the choice
+    fireEvent.click(screen.getByTestId('data-table-columns'))
+    fireEvent.click(await screen.findByTestId('data-table-column-tare_kg'))
+    await waitFor(() => expect(header('Tara')).toBeInTheDocument())
+    expect(JSON.parse(window.localStorage.getItem('oilmill-table:weighings')).hiddenColumns).toContain('source_key')
+  })
+
+  it('keeps every column with a mouse, at the same width', async () => {
+    window.localStorage.setItem(TOUCH_MODE_STORAGE_KEY, 'off')
+    narrowWindow()
+    renderPage()
+    await row('e2e-W9')
+    expect(header('Tara')).toBeInTheDocument()
+    expect(header('Fonte')).toBeInTheDocument()
   })
 })
