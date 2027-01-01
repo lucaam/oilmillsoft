@@ -7,7 +7,6 @@ from datetime import date, datetime, time
 from decimal import Decimal
 
 import pytest
-from django.db import close_old_connections, connection
 from django.test import Client
 from django.utils import timezone
 
@@ -24,6 +23,7 @@ from oilmill.tests.factories import (
     UserFactory,
     WeighingFactory,
 )
+from oilmill.tests.lock_helpers import run_concurrently
 
 pytestmark = pytest.mark.django_db
 
@@ -282,27 +282,17 @@ def test_two_lists_moved_to_one_date_at_once_give_a_200_and_a_409(monkeypatch):
         return original(price_list, *args, **kwargs)
 
     monkeypatch.setattr(PriceList, "save", save_together)
-    answers, errors = [], []
+    lists = (october, november)
 
-    def move(admin, price_list):
-        close_old_connections()
-        try:
-            client = Client()
-            client.force_login(admin)
-            response = _json(client, "patch", f"/api/v1/price-lists/{price_list.id}/", {"valid_from": "2026-12-01"})
-            answers.append((response.status_code, response.json().get("code")))
-        except Exception as exc:  # a 500: the test client raises it
-            errors.append(exc)
-        finally:
-            connection.close()
+    def move(index):
+        client = Client()
+        client.force_login(admins[index])
+        response = _json(client, "patch", f"/api/v1/price-lists/{lists[index].id}/", {"valid_from": "2026-12-01"})
+        return response.status_code, response.json().get("code")
 
-    threads = [threading.Thread(target=move, args=pair) for pair in zip(admins, (october, november), strict=True)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
+    answers, errors = run_concurrently(2, move)
 
-    assert errors == []
+    assert errors == []  # a 500: the test client raises it
     assert sorted(answers, key=lambda answer: answer[0]) == [(200, None), (409, "valid_from_taken")]
     days = sorted(PriceList.objects.filter(pk__in=[october.id, november.id]).values_list("valid_from", flat=True))
     assert days in ([date(2026, 10, 1), date(2026, 12, 1)], [date(2026, 11, 1), date(2026, 12, 1)])

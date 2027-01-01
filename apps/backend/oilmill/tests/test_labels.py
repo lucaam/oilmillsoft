@@ -9,7 +9,6 @@ from datetime import date, timedelta
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import close_old_connections, connection
 from django.test import Client
 from django.utils import timezone
 
@@ -62,6 +61,7 @@ from oilmill.tests.label_helpers import (
     texts,
     three_quarter,
 )
+from oilmill.tests.lock_helpers import run_concurrently
 
 pytestmark = pytest.mark.django_db
 
@@ -192,28 +192,18 @@ def test_two_simultaneous_active_texts_of_one_category_give_one_text_and_a_409(m
         return original(row, *args, **kwargs)
 
     monkeypatch.setattr(CategoryLabelText, "save", save_together)
-    outcomes, errors = [], []
+    texts = ("Olio extra vergine di oliva", "Altro")
 
-    def create(text):
-        close_old_connections()
-        try:
-            labels.save_text("category", {"category": "evo", "text": text}, actor=None)
-            outcomes.append("created")
-        except labels.LabelError as exc:
-            outcomes.append((exc.status, exc.code))
-        except Exception as exc:  # an IntegrityError left to the caller: a 500
-            errors.append(exc)
-        finally:
-            connection.close()
+    def create(index):
+        labels.save_text("category", {"category": "evo", "text": texts[index]}, actor=None)
+        return "created"
 
-    threads = [threading.Thread(target=create, args=(text,)) for text in ("Olio extra vergine di oliva", "Altro")]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
+    answers, raised = run_concurrently(2, create)
+    refusals = [(exc.status, exc.code) for _index, exc in raised if isinstance(exc, labels.LabelError)]
+    errors = [exc for _index, exc in raised if not isinstance(exc, labels.LabelError)]  # an IntegrityError: a 500
 
     assert errors == []
-    assert sorted(outcomes, key=str) == [(409, "label_text_exists"), "created"]
+    assert sorted([answer for answer in answers if answer is not None] + refusals, key=str) == [(409, "label_text_exists"), "created"]
     assert CategoryLabelText.objects.filter(category="evo", is_active=True).count() == 1
 
 
