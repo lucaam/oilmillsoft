@@ -941,3 +941,71 @@ def test_an_advance_allocated_at_a_delivery_racing_the_oil_correction_of_a_parti
     assert (allocation.credit.ticket_id, allocation.amount) == (ticket.id, D("8.00"))
     assert _milling_items(paid_partita) == [ReconciliationItem.STATUS_OPEN]
     connection.close()
+
+
+def _advance_paying(customer, credit):
+    """A POS payment of 10.00 whose document is still to be issued, 5.00 of it on ``credit``: 5.00 left as an
+    advance."""
+    body = {"customer_id": customer.id, "amount": "10.00", "method": "pos", "auto_allocate": False,
+            "document_pending_reason": "Ricevuta da emettere", "allocations": [{"credit_id": credit.id, "amount": "5.00"}]}
+    return credits.record_payment(body, actor=None)[0]
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("path", ["allocate", "unallocate"])
+@pytest.mark.parametrize("first", ["payment", "correction"])
+def test_an_allocation_of_a_payment_racing_the_oil_correction_of_a_partita_it_already_pays_never_deadlocks(
+        monkeypatch, path, first):
+    """The payment of 10.00, its document still to be issued, pays 5.00 of the delivered partita R, whose molenda is not
+    certified. Allocating 3.00 of it to another partita, or removing that allocation, refreshes the payment's
+    items and those of R, the partita of its earlier allocation, writing R's item; an oil correction holds R
+    FOR UPDATE and writes the same item. The allocation takes the partite of the payment's allocations with
+    those of its document."""
+    customer, office, admin = _certification_setup()
+    ticket = _delivered_partita(customer, office)
+    _other, other_credit = collected_partita(customer)
+    paid = _advance_paying(customer, PartitaCredit.objects.get(ticket=ticket))
+    if path == "unallocate":
+        credits.allocate(paid.id, {"credit_id": other_credit.id, "amount": "3.00"}, actor=None)
+    _day_after_the_delivery(ticket)
+    call = (partial(credits.allocate, paid.id, {"credit_id": other_credit.id, "amount": "3.00"}, actor=None)
+            if path == "allocate" else
+            lambda: credits.unallocate(paid.id, PaymentAllocation.objects.get(payment=paid, credit=other_credit).id,
+                                       actor=None))
+    payment_path = ("payment", call, REFRESHED_ITEMS)
+    correction = ("correction", partial(_correct_oil, ticket, admin), CORRECTION_LOCKS)
+    leader, follower = (payment_path, correction) if first == "payment" else (correction, payment_path)
+    result = interleave(monkeypatch, leader, follower, refusals=REFUSALS + (compliance.ComplianceError,))
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result  # the same first lock: the partita
+    assert result["outcomes"] == {"payment": "ok", "correction": "ok"}
+    assert MillingBatch.objects.get(ticket=ticket).oil_liters == D("41.00")
+    on_other = PaymentAllocation.objects.filter(payment=paid, credit=other_credit).values_list("amount", flat=True)
+    assert list(on_other) == ([D("3.00")] if path == "allocate" else [])
+    assert _milling_items(ticket) == [ReconciliationItem.STATUS_OPEN]
+    connection.close()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_advance_allocated_at_a_delivery_racing_the_oil_correction_of_a_partita_it_already_pays_never_deadlocks(
+        monkeypatch):
+    """The customer's payment of 10.00, its document still to be issued, pays 5.00 of its delivered partita P, whose molenda
+    is not certified. The delivery of its partita Q allocates the other 5.00 to Q's credit and refreshes the
+    payment's items, writing P's item; an oil correction holds P FOR UPDATE and writes the same item. The delivery
+    takes P, the partita of the payment's allocation, without waiting (SKIP LOCKED) before the advance."""
+    customer, office, admin = _certification_setup()
+    paid_partita = _delivered_partita(customer, office)
+    advance = _advance_paying(customer, PartitaCredit.objects.get(ticket=paid_partita))
+    ticket = _milled_with_tins(customer)
+    _day_after_the_delivery(paid_partita)
+    delivery = ("delivery", partial(molenda.record, ticket.id, actor=office, payment_mode="oil", covered=["auto-0"],
+                                    tank_id=_mill_tank().id), ((credits, "_apply_allocations"),))
+    correction = ("correction", partial(_correct_oil, paid_partita, admin), CORRECTION_LOCKS)
+    result = interleave(monkeypatch, delivery, correction, refusals=REFUSALS + (molenda.DeliveryError,
+                                                                                   compliance.ComplianceError))
+    assert not result["errors"], result
+    assert result["overlap"] == "follower_waiting", result  # the delivery took P first
+    assert result["outcomes"] == {"delivery": "ok", "correction": "ok"}
+    assert PaymentAllocation.objects.get(payment=advance, credit__ticket=ticket).amount == D("5.00")
+    assert _milling_items(paid_partita) == [ReconciliationItem.STATUS_OPEN]
+    connection.close()

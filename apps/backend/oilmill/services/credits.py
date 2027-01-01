@@ -1222,7 +1222,7 @@ def allocate(payment_id, data, *, actor):
         available = quantize(payment.amount - payment_allocated(payment))
         if available <= 0:
             raise CreditError(409, "payment_fully_allocated", "L'incasso è già tutto imputato.", payment_id=payment.id)
-        partite = _document_partite(payment.fiscal_document_id)
+        partite = _document_partite(payment.fiscal_document_id) | _payments_partite([payment])
         if sale_entry is not None:
             _locked_credits((), ticket_ids=partite)
             return _allocate_bulk_sale(payment, *sale_entry, available, actor=actor)
@@ -1268,7 +1268,7 @@ def _apply_allocations(payment, plan, *, actor, cause=None):
 
 def _allocate_advances(credit, *, actor):
     """The customer's advances (what its payments not voided left unallocated), oldest first, on
-    ``credit``, locked by the caller. The payments and the partite of their documents are taken with
+    ``credit``, locked by the caller. The payments and the partite of their documents and allocations are taken with
     SKIP LOCKED: one that another transaction is allocating or voiding is left to it, and the caller
     (who holds the partita and the credit, against the order of §1.4) never waits for their locks."""
     residual = residual_of(credit)
@@ -1290,9 +1290,9 @@ def _allocate_advances(credit, *, actor):
         # R6: the cash allocated to one partita stays below the limit
         if payment.method == Payment.METHOD_CASH and _cash_on_credit(credit.id) + share >= _cash_limit(payment.received_on):
             continue
-        # the refresh writes the items of the partite of the payment's document: one another transaction holds
-        # leaves the advance to it, as a payment's lock does
-        if not _lock_free_partite(_document_partite(payment.fiscal_document_id)):
+        # the refresh writes the items of the partite of the payment's document and of its allocations: one
+        # another transaction holds leaves the advance to it, as a payment's lock does
+        if not _lock_free_partite(_document_partite(payment.fiscal_document_id) | _payments_partite([payment])):
             continue
         allocations += _apply_allocations(payment, [(credit, share)], actor=actor, cause="advance")
         residual -= share
@@ -1314,7 +1314,7 @@ def unallocate(payment_id, allocation_id, *, actor):
         allocation = PaymentAllocation.objects.filter(payment=payment, pk=allocation_id).first()
         if allocation is None:
             raise CreditError(404, "not_found", "Imputazione non trovata.")
-        partite = _document_partite(payment.fiscal_document_id)
+        partite = _document_partite(payment.fiscal_document_id) | _payments_partite([payment])
         if allocation.bulk_sale_id is not None:
             _locked_credits((), ticket_ids=partite)
             sale = lock_bulk_sales([allocation.bulk_sale_id])[allocation.bulk_sale_id]
