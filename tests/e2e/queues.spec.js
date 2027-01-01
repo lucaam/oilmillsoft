@@ -129,8 +129,14 @@ test.describe('Coda molitura', () => {
       const ticketId = Number(await ready.getAttribute('data-ticket-id'))
       expect(await q.ticketStatus(ticketId)).toBe('completed')
     } finally {
-      // a partita left milling by a failure would fill the seed's single slot
-      for (const item of (await q.active()).filter((ticket) => ticket.customer?.customer_number === 'C0014' && ticket.status === 'milling')) await q.dispose(item)
+      // a partita left milling by a failure would fill the seed's single slot;
+      // a completed ticket (with oil) blocks a new enqueue for the same customer on the next
+      // repetition: move it to collected so the active-ticket constraint is lifted
+      const c14 = (await q.active()).filter((ticket) => ticket.customer?.customer_number === 'C0014')
+      for (const item of c14) {
+        if (item.status === 'completed') await q.setStatus(item, 'collected').catch(() => {})
+        else await q.dispose(item)
+      }
       expect((await setCapacity(capacity)).ok()).toBeTruthy()
     }
   })
