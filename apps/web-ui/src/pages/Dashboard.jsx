@@ -164,6 +164,12 @@ export default function Dashboard({ user }) {
   const maxQueueCount = Math.max(...queueByStatus.map((item) => item.count), 1)
   const weightsHeading = period === 'day' ? t('dashboard.weights_heading_day') : period === 'month' ? t('dashboard.weights_heading_month') : t('dashboard.weights_heading_week')
   const weights = (stats?.charts?.period_weights || []).map((row) => ({ label: row.label, kg: toNumber(row.kg) ?? 0 }))
+  // the backend says 0 both when a queued partita can start now and when none is queued
+  const snapshot = stats?.operations?.queue_snapshot ?? {}
+  const nextStartMinutes = toNumber(snapshot.predicted_next_start_in_minutes) ?? 0
+  let nextStart = t('dashboard.next_start_none')
+  if (nextStartMinutes > 0) nextStart = t('dashboard.next_start', { minutes: formatNumber(nextStartMinutes, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
+  else if (toNumber(snapshot.queued) > 0) nextStart = t('dashboard.next_start_now')
   const sianPanel = can(user, 'sian.read') && <SianDeadlinesPanel user={user} />
 
   return (
@@ -214,7 +220,7 @@ export default function Dashboard({ user }) {
               </Button>
             </Notice>
           )}
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }}>
+          <SimpleGrid cols={{ base: 2, md: 3 }}>
             <StatTile testSubj="dashboard-metric-customers" loading={showSkeleton} title={t('dashboard.metrics.customers')} value={formatNumber(totals.customers ?? 0)}>
               {totals.customers_total != null && <Text size="xs" c="dimmed">{t('dashboard.metrics.customers_total', { count: totals.customers_total })}</Text>}
             </StatTile>
@@ -323,7 +329,7 @@ export default function Dashboard({ user }) {
                 <Title order={2} size="h4">{t('dashboard.prediction_title')}</Title>
                 <Text size="sm" c="dimmed" data-test-subj="dashboard-estimates-source">{t(`dashboard.prediction_desc_${source}`)}</Text>
               </div>
-              <SimpleGrid cols={{ base: 1, xs: 2, md: 5 }} spacing="sm">
+              <SimpleGrid cols={{ base: 2, md: 5 }} spacing="sm">
                 <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.weighing_to_queue')} value={formatMinutes(kpis.avg_weighing_to_queue_minutes ?? 0)}>
                   {sourceOf('weighing_to_queue')}
                 </StatTile>
@@ -337,7 +343,7 @@ export default function Dashboard({ user }) {
                 <StatTile loading={showSkeleton} title={t('dashboard.prediction_metrics.avg_throughput')} value={t('dashboard.per_hour', { value: formatLiters(kpis.throughput_liters_per_hour ?? 0, 2) })} />
               </SimpleGrid>
               {showSkeleton ? <Skeleton h={16} w="50%" /> : (
-                <Text>{t('dashboard.next_start', { minutes: formatNumber(stats?.operations?.queue_snapshot?.predicted_next_start_in_minutes ?? 0, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}</Text>
+                <Text data-test-subj="dashboard-next-start">{nextStart}</Text>
               )}
               <DataTable
                 items={(stats?.operations?.predictions || []).slice(0, 8)}

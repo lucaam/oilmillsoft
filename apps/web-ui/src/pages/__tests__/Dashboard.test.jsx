@@ -203,6 +203,25 @@ describe('Dashboard', () => {
     expect(screen.queryByText('Pesate del giorno')).toBeNull()
   })
 
+  it('puts the figures two per row on a phone', async () => {
+    renderPage()
+    const tile = await screen.findByTestId('dashboard-metric-customers')
+    // Mantine writes the columns of a responsive grid in the inline style before it: the first rule is the phone's
+    const css = tile.parentElement.previousElementSibling
+    expect(css.tagName).toBe('STYLE')
+    expect(css.textContent.split('@media')[0]).toContain('--sg-cols:2;')
+  })
+
+  it.each([
+    [{ queued: 3, predicted_next_start_in_minutes: '12.5' }, 'Prossimo avvio molitura previsto tra 12,5 minuti'],
+    [{ queued: 2, predicted_next_start_in_minutes: 0 }, 'La prossima partita in coda può entrare in molitura subito.'],
+    [{ queued: 0, predicted_next_start_in_minutes: 0 }, 'Nessuna partita in coda da avviare.'],
+  ])('says when the next milling starts (%o)', async (snapshot, text) => {
+    responses = [{ ...summary(8, '499.750'), operations: { kpis: {}, queue_snapshot: snapshot, predictions: [] } }]
+    renderPage()
+    expect(await screen.findByTestId('dashboard-next-start')).toHaveTextContent(text)
+    expect(screen.getByTestId('dashboard-next-start')).not.toHaveTextContent('0,0 minuti')
+  })
 })
 
 describe('Dashboard period and devices', () => {

@@ -26,6 +26,8 @@
     "tanks_fill": "Riempimento botti",
     "prediction_title": "Previsioni operative",
     "next_start": "Prossimo avvio molitura previsto tra {{minutes}} minuti",
+    "next_start_now": "La prossima partita in coda può entrare in molitura subito.",
+    "next_start_none": "Nessuna partita in coda da avviare.",
     "metrics": {
       "customers": "Clienti della campagna",
       "weighings": "Pesate della campagna",
