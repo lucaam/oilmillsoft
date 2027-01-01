@@ -212,6 +212,7 @@ def test_b01_a_slot_offers_the_lines_capacity_by_the_policys_share_and_refuses_b
     _held(calendar, starts, 500, office)
     refused = _request(client, calendar, starts, estimated_kg="301")
     assert refused.status_code == 409 and refused.json()["code"] == "slot_full"
+    assert refused.json()["detail"] == "La fascia oraria non ha più posto per questa quantità."
     assert "capacity_kg" not in refused.json()  # never the slot's kilos on a public answer
     accepted = _request(client, calendar, starts, estimated_kg="300")
     assert accepted.status_code == 201, accepted.content
@@ -437,9 +438,16 @@ def test_an_expired_code_is_refused_and_a_resend_supersedes_it(client, sms, djan
         with django_capture_on_commit_callbacks(execute=True):
             assert _json(client, "post", f"{PUBLIC}{data['token']}/resend/").status_code == 200
     third = _json(client, "post", f"{PUBLIC}{data['token']}/resend/")
-    assert third.status_code == 429 and third.json()["code"] == "throttled"
+    # its own code: the page tells to call the mill, not to retry later as after a throttle
+    assert (third.status_code, third.json()) == (429, {
+        "code": "booking_code_limit",
+        "detail": "Hai già chiesto il numero massimo di codici per questa prenotazione: contatta il frantoio.",
+    })
+    assert not third.has_header("Retry-After") and third["Cache-Control"] == "no-store"
     new = _sent_code(sms)
     booking = Booking.objects.get(code=data["code"])
+    assert booking.verifications.count() == 3
+    assert AuditEvent.objects.filter(event_type="booking.code_resent", target_id=str(booking.id)).count() == 2
     assert booking.verifications.filter(superseded_at__isnull=True).count() == 1
     if new != old:
         assert _json(client, "post", f"{PUBLIC}{data['token']}/verify/", {"code": old}).json()["code"] == "verification_failed"
@@ -1120,6 +1128,10 @@ def test_the_office_books_beyond_the_capacity_only_with_a_reason(client, office)
     refused = _json(client, "post", f"{OFFICE}bookings/", body)
     assert refused.status_code == 409 and refused.json()["code"] == "slot_full" and refused.json()["overbookable"] is True
     assert refused.json()["capacity_kg"] == "800.000"
+    assert refused.json()["detail"] == "La fascia oraria non ha più posto per questa quantità."
+    past = _json(client, "post", f"{OFFICE}bookings/", {**body, "starts_at": _start(days=-1).isoformat()})
+    assert (past.status_code, past.json()["code"]) == (400, "slot_in_past")
+    assert past.json()["detail"] == "La fascia oraria è già terminata."
     accepted = _json(client, "post", f"{OFFICE}bookings/", {**body, "overbook_reason": "Cliente storico"})
     assert accepted.status_code == 201, accepted.content
     assert {"code": "slot_overbooked", "capacity_kg": "800.000", "confirmed_kg": "850.000"} in accepted.json()["warnings"]
@@ -1191,6 +1203,9 @@ def test_a_calendar_is_validated_and_needs_a_line_with_capacity(client, office):
     for body in bad:
         response = _json(client, "post", f"{OFFICE}calendars/", body)
         assert response.status_code == 400 and response.json()["code"] == "invalid_calendar", body
+    too_short = _json(client, "post", f"{OFFICE}calendars/", bad[0]).json()["errors"]
+    assert too_short == {"weekly_hours": "mon: la fascia 08:00-08:30 è più corta della durata della fascia oraria (60 minuti)."}
+    assert not BookingCalendar.objects.filter(line=line).exists()
     created = _json(client, "post", f"{OFFICE}calendars/", {"line_id": line.id, "slot_minutes": 120,
                                                             "weekly_hours": {"mon": [["14:00", "18:00"], ["08:00", "12:00"]]},
                                                             "min_kg": "50", "max_kg": "1500"})
@@ -1222,6 +1237,7 @@ def test_a_closure_over_active_bookings_warns_and_closes_the_slot(client, office
     client.logout()
     refused = _request(client, calendar, starts + timedelta(hours=1))
     assert refused.status_code == 409 and refused.json()["code"] == "slot_closed"
+    assert refused.json()["detail"] == "La fascia oraria è chiusa."
     client.force_login(office)
     assert client.delete(f"{OFFICE}closures/{created.json()['id']}/").status_code == 204
     assert not BookingClosure.objects.exists()
@@ -1286,15 +1302,20 @@ def test_the_public_request_refusals(client):
         ({"estimated_kg": "abc"}, 400, "invalid_booking"),
         ({"certification": "xyz"}, 400, "invalid_booking"),
         ({"oil_destination": "gift"}, 400, "invalid_booking"),
-        ({"starts_at": (starts + timedelta(minutes=30)).isoformat()}, 400, "invalid_slot"),
+        ({"starts_at": (starts + timedelta(minutes=30)).isoformat()}, 400, "invalid_slot",
+         "La fascia oraria richiesta non esiste nel calendario della linea."),
         ({"line_id": 999999}, 400, "invalid_slot"),
-        ({"starts_at": _start(days=-1).isoformat()}, 400, "slot_in_past"),
-        ({"starts_at": _next_slot(calendar, timezone.now() + timedelta(hours=1)).isoformat()}, 400, "booking_cutoff"),
-        ({"starts_at": _start(days=20).isoformat()}, 400, "outside_booking_window"),
+        ({"starts_at": _start(days=-1).isoformat()}, 400, "slot_in_past", "La fascia oraria è già iniziata."),
+        ({"starts_at": _next_slot(calendar, timezone.now() + timedelta(hours=1)).isoformat()}, 400, "booking_cutoff",
+         "La fascia oraria è troppo vicina: serve un preavviso maggiore."),
+        ({"starts_at": _start(days=20).isoformat()}, 400, "outside_booking_window",
+         "La fascia oraria è oltre la finestra prenotabile."),
     ]
-    for over, status, code in cases:
+    for over, status, code, *detail in cases:
         response = _request(client, calendar, starts, **over)
         assert (response.status_code, response.json()["code"]) == (status, code), (over, response.content)
+        if detail:  # the page says «fascia oraria», never «slot»
+            assert response.json()["detail"] == detail[0], (over, response.content)
     assert not Booking.objects.exists()
 
 

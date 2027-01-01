@@ -377,7 +377,7 @@ describe('BookingFlyout', () => {
       [/^POST \/booking\/bookings\/7\/confirm\//, () => {
         confirmations += 1
         return confirmations === 1
-          ? [{ code: 'slot_full', detail: 'Lo slot non ha più posto per questa quantità.', overbookable: true, capacity_kg: '800.000', confirmed_kg: '600.000' }, 409]
+          ? [{ code: 'slot_full', detail: 'La fascia oraria non ha più posto per questa quantità.', overbookable: true, capacity_kg: '800.000', confirmed_kg: '600.000' }, 409]
           : booking({ status: 'confirmed', overbooked_reason: 'Cliente storico' })
       }],
     ])
@@ -786,6 +786,25 @@ describe('public booking pages', () => {
     expect(writes.map((item) => item.path)).toEqual(['/public/booking/tok-1/verify/', '/public/booking/tok-1/verify/', '/public/booking/tok-1/cancel/'])
     expect(screen.queryByTestId('public-booking-cancel')).toBeNull()
   })
+
+  it('a new code beyond the last one allowed says to contact the mill, not to retry later', async () => {
+    window.history.replaceState({}, '', '/public/booking/manage?t=tok-1')
+    const { writes } = server([
+      [/^GET \/public\/booking\/tok-1\//, {
+        code: 'PR-7K3Q', status: 'pending_verification', slot: { starts_at: `${TODAY}T09:00:00+01:00`, ends_at: `${TODAY}T10:00:00+01:00`, line_name: 'Linea 1' },
+        estimated_kg: '300.000', is_organic: false, certification: null, oil_destination: null, name_masked: 'M*** R***', contact_masked: '+39 *** *** 12',
+        awaiting: 'code', cancellable: true, cancel_until: `${TODAY}T03:00:00+01:00`, notices: [], partita: null,
+      }],
+      [/^POST \/public\/booking\/tok-1\/resend\//, [{ code: 'booking_code_limit', detail: 'Limite dei codici raggiunto.' }, 429]],
+    ])
+    wrap(<PublicBookingManagePage />, '/public/booking/manage?t=tok-1')
+    fireEvent.click(await screen.findByTestId('public-booking-resend'))
+    const refusal = await screen.findByTestId('public-manage-action-error')
+    expect(refusal).toHaveTextContent('Hai già chiesto il numero massimo di codici per questa prenotazione: contatta il frantoio.')
+    expect(refusal).not.toHaveTextContent('riprova')
+    expect(writes.map((item) => item.path)).toEqual(['/public/booking/tok-1/resend/'])
+    expect(screen.getByTestId('public-manage-verify')).toBeInTheDocument()
+  })
 })
 
 describe('the office types a booking, closes a line and checks a customer in', () => {
@@ -803,7 +822,7 @@ describe('the office types a booking, closes a line and checks a customer in', (
     const { writes } = server(base([[/^POST \/booking\/bookings\/$/, () => {
       attempts += 1
       return attempts === 1
-        ? [{ code: 'slot_full', detail: 'Slot pieno.', overbookable: true, capacity_kg: '800.000', confirmed_kg: '600.000' }, 409]
+        ? [{ code: 'slot_full', detail: 'La fascia oraria non ha più posto per questa quantità.', overbookable: true, capacity_kg: '800.000', confirmed_kg: '600.000' }, 409]
         : [booking({ code: 'PR-9ZZZ', manage_url: 'http://x/public/booking/manage?t=tok-9' }), 201]
     }]]))
     wrap(<BookingsPage user={office} />)

@@ -893,7 +893,7 @@ def remove(ticket_id, *, actor, event_type="queue.removed", expect_status=None):
         # the customer was told. They are dealt with first (lines are deleted while the charges
         # are open), so the removal and its undo never lose or bring back half of them.
         if ticket.charges_closed_at is not None or ticket.charges.exists():
-            raise QueueError("La partita ha addebiti registrati: eliminali (con gli addebiti aperti) prima di rimuoverla dalla coda.",
+            raise QueueError("La partita ha addebiti registrati: eliminali (con gli addebiti aperti) prima di toglierla dalla coda.",
                              code="not_removable", current_status=ticket.status)
         if ticket.notifications.exists():
             raise QueueError("Il cliente ha già ricevuto avvisi per questa partita: non si può rimuovere dalla coda.",
