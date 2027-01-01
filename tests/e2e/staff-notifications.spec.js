@@ -2,13 +2,10 @@ const { test, expect, request: playwrightRequest } = require('@playwright/test')
 const { ADMIN, SEED_USERS, apiLogin, login, loginAs } = require('./authHelper')
 const { api } = require('./helpers/fase2')
 
-// WP-NOT (docs/specs/amministrazione-sian-pacchetti.md §7.6): the office's notifications, the
-// morning counts in the notification panel, the `notifications` rules and the manual payment
-// summary. Customers are F2NOTnn (created here); the policy and the preferences changed here are
-// restored after each test. No message ever leaves: the E2E stack has no channel configured.
-//
-// NOT-1, NOT-2 and NOT-4 use the APIs of the packages built next to this one (WP-PAG+ADM-5:
-// credits, payments; ADM-1: oil corrections), all on the integrated wave E.
+// Staff notifications: the office's notifications, the morning counts in the notification panel,
+// the `notifications` rules and the manual payment summary. Customers are F2NOTnn (created here);
+// the policy and the preferences changed here are restored after each test. No message ever
+// leaves: the E2E stack has no channel configured.
 
 test.describe.configure({ timeout: 90_000 })
 
@@ -95,21 +92,25 @@ test.describe("Notifiche all'ufficio e riepiloghi di pagamento", () => {
   test("NOT-4: il pannello delle notifiche mostra all'ufficio i conteggi da guardare, il tablet non li vede", async ({ page }) => {
     await loginAs(page, 'office')
     const f2 = api(page)
-    const summary = await f2.getJson('/staff-alerts/summary/')
-    expect(Object.keys(summary).sort()).toEqual(['haccp_documents', 'locked_links', 'open_items', 'overdue_credits', 'pending_corrections', 'sian_due'])
+    // Check the shape of the response before opening the panel (shape never changes at midnight).
+    const shape = await f2.getJson('/staff-alerts/summary/')
+    expect(Object.keys(shape).sort()).toEqual(['haccp_documents', 'locked_links', 'open_items', 'overdue_credits', 'pending_corrections', 'sian_due'])
 
     await page.goto('/dashboard')
     await page.locator('[data-test-subj="shell-notifications"]').click()
     const header = page.locator('[data-test-subj="staff-alert-summary"]')
     await expect(header).toHaveAttribute('data-state', 'ok')
+    // Read the expected counts AFTER the panel has loaded its own data, so both reads are
+    // anchored to the same moment and a midnight transition between the two reads cannot flip.
+    const summary = await f2.getJson('/staff-alerts/summary/')
     const openItems = header.locator('[data-test-subj="staff-alert-count-open_items"]')
     await expect(openItems).toHaveAttribute('data-count', String(summary.open_items))
     await expect(header.locator('[data-test-subj="staff-alert-count-overdue_credits"]')).toHaveAttribute('data-count', String(summary.overdue_credits))
     await expect(header.locator('[data-test-subj="staff-alert-count-pending_corrections"]')).toHaveAttribute('data-count', String(summary.pending_corrections))
     await expect(header.locator('[data-test-subj="staff-alert-count-sian_due"]')).toHaveAttribute('data-count', String(summary.sian_due))
-    // F5: the receipt links locked by wrong attempts
+    // receipt links locked by wrong attempts
     await expect(header.locator('[data-test-subj="staff-alert-count-locked_links"]')).toHaveAttribute('data-count', String(summary.locked_links))
-    // WG-H: the HACCP documents expired or expiring
+    // HACCP documents expired or expiring
     await expect(header.locator('[data-test-subj="staff-alert-count-haccp_documents"]')).toHaveAttribute('data-count', String(summary.haccp_documents))
 
     await loginAs(page, 'tablet')

@@ -1,10 +1,9 @@
 const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 
-// Wave E foundations (amministrazione-sian-pacchetti.md §2 E0): the three new menu entries with
-// their pages, by role (the pages themselves are covered by compliance.spec.js and
-// reconciliation.spec.js). "Regole amministrative": one tab per policy section, each holding the
-// panel of its package.
+// Self-use, reconciliation and administrative rules: the three menu entries with their pages,
+// by role (the pages themselves are covered by compliance.spec.js and reconciliation.spec.js).
+// "Regole amministrative": one tab per policy section, each holding the panel of its package.
 const SELF_USE = /^(Autoconsumo|Self-use)$/
 const RECONCILIATION = /^(Riconciliazione|Reconciliation)$/
 const ADMIN_POLICIES = /^(Regole amministrative|Administrative rules)$/
@@ -17,7 +16,7 @@ const SECTIONS = [
   ['notifications', 'policy-notify-panel'],
 ]
 
-test.describe('Ondata E: fondamenta', () => {
+test.describe('Menu e accesso: autoconsumo, riconciliazione e regole amministrative', () => {
   test("l'amministratore vede autoconsumo, riconciliazione e regole amministrative nel menu e li apre", async ({ page }) => {
     await loginAs(page, 'admin')
     await page.goto('/dashboard')

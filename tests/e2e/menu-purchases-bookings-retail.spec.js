@@ -1,14 +1,12 @@
 const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 
-// Wave H foundations (parere-ondata-h.md §0, with the orchestrator's decisions at the top): the five
-// new menu entries with their placeholder pages, by role (WH-P, WH-C, WH-B, WH-E and WH-R fill them
-// in), each in its menu section after the entry it relates to; the five new sections of "Regole amministrative",
-// each holding the panel of its package (empty until the package fills it in). The plant section
-// (WH-I, optional) stays hidden until WH-I. The pages are for the staff; the bookings for the
-// tablet too; the forklift and the viewer are denied them all.
-// each test loads five to seven pages afresh (the products and bookings pages read their data): the
-// default 30 s was at its edge on a loaded machine
+// Purchases, cooperative, products, bookings and retail: the five menu entries with their pages,
+// by role, each in its menu section after the entry it relates to; the five new sections of
+// "Regole amministrative". The plant section (optional) stays hidden. The pages are for the staff;
+// the bookings for the tablet too; the forklift and the viewer are denied them all.
+// Each test loads five to seven pages afresh (the products and bookings pages read their data):
+// the default 30 s was at its edge on a loaded machine.
 test.describe.configure({ timeout: 90_000 })
 
 const ADMIN_POLICIES = /^(Regole amministrative|Administrative rules)$/
@@ -18,16 +16,14 @@ const COOPERATIVE = /^(Soci|Members)$/
 const BOOKINGS = /^(Prenotazioni|Bookings)$/
 const PRODUCTS = /^(Prodotto finito|Finished products)$/
 const RETAIL = /^(Banco|Counter)$/
-// [menu label, path, placeholder, the entry it follows in its menu section]: one line each, as
-// each package replaces its own placeholder with the root of its page
+// [menu label, path, placeholder, the entry it follows in its menu section]: one line each
 const PAGES = [
-  // WH-P, WH-C, WH-E and WH-B filled their pages in (purchases.spec.js, cooperative.spec.js, products.spec.js,
-  // bookings.spec.js): their roots
+  // purchases.spec.js, cooperative.spec.js, products.spec.js, bookings.spec.js fill their pages in
   [PURCHASES, '/purchases', 'purchases-page', /^(Autoconsumo|Self-use)$/],
   [COOPERATIVE, '/cooperative', 'cooperative-page', PURCHASES],
   [PRODUCTS, '/products', 'products-page', /^(Confezionamento|Bottling)$/],
   [BOOKINGS, '/bookings', 'bookings-page', /^(Coda|Queue)$/],
-  // WH-R filled the counter in (retail.spec.js): its root, with the page title
+  // retail.spec.js fills the counter in
   [RETAIL, '/retail', 'retail-page', /^(Fatture elettroniche|E-invoices)$/],
 ]
 const BOOKINGS_PAGE = PAGES.find(([label]) => label === BOOKINGS)
@@ -67,7 +63,7 @@ async function expectTouchTarget(locator, what) {
   }, { message: `${what}: at least 48×48 px` }).toBeGreaterThanOrEqual(48)
 }
 
-test.describe('Ondata H: fondamenta', () => {
+test.describe('Menu e accesso: acquisti, soci, prenotazioni, prodotti e banco', () => {
   test("l'amministratore vede le cinque voci, ognuna al suo posto, e le cinque sezioni delle regole", async ({ page }) => {
     await loginAs(page, 'admin')
     await page.goto('/dashboard')
@@ -90,7 +86,7 @@ test.describe('Ondata H: fondamenta', () => {
       }
     })
 
-    await test.step('The administrative rules gain the five wave H sections, after the earlier ones', async () => {
+    await test.step('The administrative rules gain the five purchase-area sections, after the earlier ones', async () => {
       await sidebar.getByRole('link', { name: ADMIN_POLICIES }).click()
       await expect(page).toHaveURL(/\/admin_policies$/)
       await expect(page.getByRole('heading', { name: ADMIN_POLICIES, level: 1 })).toBeVisible()
@@ -98,7 +94,7 @@ test.describe('Ondata H: fondamenta', () => {
       await expect(tabs.first()).toBeVisible()
       const ids = await tabs.evaluateAll((items) => items.map((item) => item.getAttribute('data-test-subj').replace('admin-policies-tab-', '')))
       expect(ids).toEqual([...EARLIER_SECTIONS, ...WAVE_H_SECTIONS.map(([id]) => id)])
-      // the plant section (WH-I, optional) is not there yet
+      // the plant section (optional) is not there yet
       await expect(page.locator('[data-test-subj="admin-policies-tab-plant"]')).toHaveCount(0)
       for (const [section, name] of WAVE_H_SECTIONS) {
         const tab = page.locator(`[data-test-subj="admin-policies-tab-${section}"]`)
@@ -156,7 +152,7 @@ test.describe('Ondata H: fondamenta', () => {
   }
 })
 
-test.describe('Ondata H: prenotazioni sul tablet @tablet', () => {
+test.describe('Prenotazioni sul tablet @tablet', () => {
   test.use(TOUCH_TABLET)
 
   test('@tablet la voce delle prenotazioni è un bersaglio da 48 px e apre la sua pagina', async ({ page }) => {

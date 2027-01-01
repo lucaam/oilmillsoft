@@ -120,7 +120,7 @@ test.describe.serial('Consegna e molenda (T0A)', () => {
   })
 
   test('MOL-2: "Annulla consegna" brings the partita back to ready and "Ritirato" is offered again', async ({ page }) => {
-    test.skip(!ticket, 'needs MOL-1')
+    expect(ticket, 'MOL-1 must have completed').toBeTruthy()
     await loginAs(page, 'office')
     await page.goto('/queue')
     await openCollected(page)

@@ -1,12 +1,11 @@
 const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 
-// Wave G foundations (parere-ondata-g.md §0, with the orchestrator's decisions at the top): the
-// three new menu entries with their pages, by role (WG-Q, WG-F and WG-H filled them in:
-// quality.spec.js, einvoices.spec.js and haccp.spec.js cover them); the pomace, the vegetation
-// water and the spreading as tabs of the by-products page, next to the pit (WG-S); the four new
-// sections of "Regole amministrative", each holding the panel of its package. The pages are for
-// the staff; the tablet, the forklift and the viewer are denied them.
+// Quality, e-invoices and HACCP: the three menu entries with their pages, by role
+// (quality.spec.js, einvoices.spec.js and haccp.spec.js cover the functionality); the pomace,
+// the vegetation water and the spreading as tabs of the by-products page; the four new sections
+// of "Regole amministrative". The pages are for the staff; the tablet, the forklift and the viewer
+// are denied them.
 const QUALITY = /^(Qualità|Quality)$/
 const EINVOICES = /^(Fatture elettroniche|E-invoices)$/
 const HACCP = /^HACCP$/
@@ -19,8 +18,8 @@ const PAGES = [
   [EINVOICES, '/einvoices', 'einvoice-page'],
   [HACCP, '/haccp', 'haccp-page'],
 ]
-// [tab id, its name, its content] of the by-products page, after the pit's tabs (WG-S fills them:
-// the pomace register, the vegetation water, the spreading, off while no region is set)
+// [tab id, its name, its content] of the by-products page, after the pit's tabs
+// (the pomace register, the vegetation water, the spreading — off while no region is set)
 const PIT_TABS = ['stock', 'sales', 'products', 'report']
 const BYPRODUCT_TABS = [
   ['pomace', /^(Sansa|Pomace)$/, 'pomace-tab'],
@@ -53,7 +52,7 @@ async function openByProductTabs(page) {
   for (const [, , placeholder] of BYPRODUCT_TABS) await expect(page.locator(`[data-test-subj="${placeholder}"]`)).toHaveCount(0)
 }
 
-test.describe('Ondata G: fondamenta', () => {
+test.describe('Menu e accesso: qualità, fatture elettroniche e HACCP', () => {
   test("l'amministratore vede qualità, fatture elettroniche e HACCP nel menu e li apre", async ({ page }) => {
     await loginAs(page, 'admin')
     await page.goto('/dashboard')
@@ -77,14 +76,14 @@ test.describe('Ondata G: fondamenta', () => {
       await openByProductTabs(page)
     })
 
-    await test.step('The administrative rules gain the four wave G sections, after the earlier ones', async () => {
+    await test.step('The administrative rules gain the four quality, spreading, einvoicing and HACCP sections, after the earlier ones', async () => {
       await sidebar.getByRole('link', { name: ADMIN_POLICIES }).click()
       await expect(page).toHaveURL(/\/admin_policies$/)
       await expect(page.getByRole('heading', { name: ADMIN_POLICIES, level: 1 })).toBeVisible()
       const tabs = page.locator('[data-test-subj^="admin-policies-tab-"]')
       await expect(tabs.first()).toBeVisible()
       const ids = await tabs.evaluateAll((items) => items.map((item) => item.getAttribute('data-test-subj').replace('admin-policies-tab-', '')))
-      // the later waves add theirs after these (wave H: wave-h-scaffold.spec.js)
+      // the later sections add theirs after these (see menu-purchases-bookings-retail.spec.js)
       expect(ids.slice(0, EARLIER_SECTIONS.length + WAVE_G_SECTIONS.length)).toEqual([...EARLIER_SECTIONS, ...WAVE_G_SECTIONS])
       await expect(page.locator('[data-test-subj="admin-policies-tab-quality"]')).toHaveText(/^(Qualità|Quality)$/)
       await expect(page.locator('[data-test-subj="admin-policies-tab-einvoicing"]')).toHaveText(/^(Fatturazione elettronica|E-invoicing)$/)

@@ -2,9 +2,8 @@ const { test, expect } = require('@playwright/test')
 const { loginAs } = require('./authHelper')
 const { anonymousContext, api } = require('./helpers/fase2')
 
-// Phase 2 foundations (fase-2-funzioni-competitor.md §5.2 WP0-FE, fase-2-pagamenti-e-limiti.md
-// §2.8): the new menu entries with their pages, by role, and the data helpers the
-// Phase 2 specs build on.
+// Initial Phase 2 menu entries (price list, open credits, notification templates) with their
+// pages, by role, and the data helpers the Phase 2 specs build on.
 const PRICE_LIST = /^(Listino|Price list)$/
 const CREDITS = /^(Crediti aperti|Open credits)$/
 const TEMPLATES = /^(Modelli di notifica|Notification templates)$/
