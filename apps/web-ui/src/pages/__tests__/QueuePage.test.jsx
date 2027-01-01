@@ -1051,7 +1051,10 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
     fireEvent.click(within(card('C0022')).getByTestId('queue-card-menu'))
     fireEvent.click(await screen.findByTestId('queue-menu-remove'))
     const cancel = await screen.findByTestId('confirmModalCancelButton')
-    expect(screen.getByText('Togliere questa partita dalla coda?')).toBeInTheDocument()
+    // the partita by its number and what happens to it, with the label of the menu on the button
+    expect(screen.getByRole('heading', { name: 'Togliere la partita n. 8 dalla coda?' })).toBeInTheDocument()
+    expect(screen.getByText('La partita non ha pesate: nessuna torna da accodare.')).toBeInTheDocument()
+    expect(screen.getByTestId('confirmModalConfirmButton')).toHaveTextContent('Togli dalla coda')
     await waitFor(() => expect(cancel).toHaveFocus())
     fireEvent.click(cancel)
     await waitFor(() => expect(screen.queryByTestId('confirmModalConfirmButton')).toBeNull())
@@ -1067,6 +1070,18 @@ describe('QueuePage card menu, filters and the "Aggiungi partita" flyout', () =>
       description: 'Rimetti in coda la partita n. 8',
       undo: { endpoint: '/queue-tickets/undo/', method: 'POST', body: { event_id: 601 } },
     }))
+  })
+
+  it('names one action "Togli dalla coda" and says the weighings go back to be queued', async () => {
+    tickets = [ticket(12, 8, 'queued', 'C0022', { weighings: [101, 102] })]
+    const { card } = await renderQueue()
+    fireEvent.click(within(card('C0022')).getByTestId('queue-card-menu'))
+    const item = await screen.findByTestId('queue-menu-remove')
+    expect(item).toHaveTextContent('Togli dalla coda')
+    fireEvent.click(item)
+    const modal = await screen.findByTestId('confirm-modal')
+    expect(within(modal).getByText('Le sue 2 pesate tornano da accodare.')).toBeInTheDocument()
+    expect(modal).not.toHaveTextContent(/Rimuovi/)
   })
 
   it('lists the weighings of a partita from its menu, and says when they cannot be read', async () => {

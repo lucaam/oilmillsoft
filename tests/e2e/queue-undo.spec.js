@@ -137,6 +137,8 @@ test.describe('Annulla delle operazioni di coda', () => {
       const card = ticketCard(page, ticket)
       await card.locator('[data-test-subj="queue-card-menu"]').click()
       await page.locator('[data-test-subj="queue-menu-remove"]').click()
+      // the confirmation names the partita
+      await expect(page.locator('[data-test-subj="confirm-modal"]')).toContainText(`#${ticket.queue_number}`)
       // a destructive confirmation starts on "Cancel"
       const confirm = page.locator('[data-test-subj="confirmModalConfirmButton"]')
       await expect(page.locator('[data-test-subj="confirmModalCancelButton"]')).toBeFocused()

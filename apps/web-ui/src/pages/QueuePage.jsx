@@ -769,7 +769,7 @@ export default function QueuePage({ user }) {
       )}
       {removing && (
         <ConfirmModal
-          title={t('queue.remove_title')}
+          title={t('queue.remove_title', { number: removing.queue_number ?? '—' })}
           confirmLabel={t('queue.remove')}
           danger
           onlineOnly
@@ -779,7 +779,10 @@ export default function QueuePage({ user }) {
           }}
           onClose={() => setRemoving(null)}
         >
-          {t('queue.remove_confirm')}
+          {/* the server frees its deliveries: they are proposed again among the ones to queue */}
+          {removing.weighings?.length
+            ? t('queue.remove_confirm', { count: removing.weighings.length })
+            : t('queue.remove_confirm_none')}
         </ConfirmModal>
       )}
       {oilDialog && dialogTicket && (

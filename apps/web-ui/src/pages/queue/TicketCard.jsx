@@ -125,7 +125,7 @@ export default function TicketCard({
     if (isRemovable(ticket) && !sync) {
       menuItems.push(
         <Menu.Item key="remove" color="red" leftSection={<IconTrash size={16} />} data-test-subj="queue-menu-remove" disabled={busy || offline.disabled} onClick={() => act('remove')}>
-          {t('queue.board.remove')}
+          {t('queue.remove')}
           {offline.disabled && reason(offline.reason)}
         </Menu.Item>,
       )
