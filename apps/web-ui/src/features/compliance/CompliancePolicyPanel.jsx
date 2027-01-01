@@ -130,7 +130,7 @@ export default function CompliancePolicyPanel({ user, onSaved }) {
   }
 
   const decimal = (field, label, extra = {}) => (
-    <DecimalInput label={label} value={form[field]} disabled={!editable} error={error(field)} onChange={(value) => set(field, value)} {...extra} />
+    <DecimalInput label={label} maw={320} value={form[field]} disabled={!editable} error={error(field)} onChange={(value) => set(field, value)} {...extra} />
   )
   const choice = (field, label, values, prefix, testSubj, extra = {}) => (
     <NativeSelect label={label} data={values.map((value) => ({ value, label: t(`${prefix}.${value}`) }))} value={form[field]}
