@@ -31,6 +31,15 @@ RUN chmod -R a+rX /app \
     && useradd --uid 1000 --create-home --shell /usr/sbin/nologin app \
     && mkdir -p /data/state /data/forklift \
     && chown app:app /data/state
+
+# The release (build-args of .github/workflows/release.yml), after the last RUN so that it
+# changes no other layer.
+ARG OILMILL_VERSION=sviluppo
+ARG OILMILL_COMMIT=
+ENV OILMILL_VERSION=${OILMILL_VERSION} \
+    OILMILL_COMMIT=${OILMILL_COMMIT}
+LABEL org.opencontainers.image.version=${OILMILL_VERSION} \
+      org.opencontainers.image.revision=${OILMILL_COMMIT}
 # by its uid ("app"), which Kubernetes' runAsNonRoot can check
 USER 1000
 

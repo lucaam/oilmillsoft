@@ -20,6 +20,11 @@ def env_list(name, default=""):
 
 DEBUG = env_bool("OILMILL_DEBUG", False)
 
+# The release the image was built for (apps/backend/Dockerfile, build-args of release.yml): the
+# signed-in people read it in /auth/state/, never the anonymous answers or the headers.
+OILMILL_VERSION = os.getenv("OILMILL_VERSION", "").strip() or "sviluppo"
+OILMILL_COMMIT = os.getenv("OILMILL_COMMIT", "").strip()
+
 # Never run production with a well-known key: refuse to start instead.
 SECRET_KEY = os.getenv("OILMILL_SECRET_KEY", "")
 if not SECRET_KEY or SECRET_KEY in {"unsafe-dev-key", "dev-secret-key"}:
