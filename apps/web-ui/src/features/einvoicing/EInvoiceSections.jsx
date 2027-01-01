@@ -58,7 +58,7 @@ export function ChecksCallout({ checks, einvoice = null }) {
   const warnings = checks.warnings ?? []
   if (errors.length === 0 && warnings.length === 0) {
     return (
-      <Group gap={6} c="green.8" data-test-subj="einvoice-checks-ok">
+      <Group gap={6} c="var(--app-text-success)" data-test-subj="einvoice-checks-ok">
         <IconCircleCheck size={18} aria-hidden />
         <Text size="sm">{t('einvoicing.checks.ok', { schema: checks.schema_version ?? '—' })}</Text>
       </Group>

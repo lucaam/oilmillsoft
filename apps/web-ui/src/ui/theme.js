@@ -36,8 +36,8 @@ const STATUS_BASES = {
 // borders, 4 the borders of the controls (inputs, checkboxes, radios: 3:1, WCAG 1.4.11), 5 the
 // placeholders, 6 the muted text.
 export const NEUTRAL = Object.freeze(['#f6f5f2', '#eeece8', '#e2ddd6', '#cdc7bf', '#8c847b', '#7a726a', '#655c54', '#4f4740', '#3d3630', '#2b2521'])
-// Mantine's dark scale: 0 the text, 2 the muted text, 4 the borders of the controls, 5 the
-// decorative ones, 7 the cards, 8 the page.
+// Mantine's dark scale: 0 the text, 2 the muted text and the placeholders, 4 the borders of the
+// controls, 5 the decorative ones, 6 the fields and default buttons, 7 the cards, 8 the page.
 export const DARK = Object.freeze(['#ece8e3', '#d6d0c8', '#b3aba2', '#948c83', '#7a726a', '#3a3631', '#2e2a26', '#24211e', '#1c1a18', '#141210'])
 const CHROME = '#fcfbf9'
 const DISABLED_TEXT = '#9a938b'
@@ -175,7 +175,8 @@ function sizeDefaults(touch) {
     ActionIcon: { defaultProps: { size: 'md' } },
     // CloseButton has no input-* sizes: a number keeps the X small in a 48 px target
     CloseButton: { defaultProps: touch ? { size: 48, iconSize: 22 } : {} },
-    Pagination: { defaultProps: { size: 'sm' } },
+    // the active page's number in the filled elements' label (dark text on the dark scheme's fill)
+    Pagination: { defaultProps: { size: 'sm' }, vars: () => ({ root: { '--pagination-active-color': 'var(--app-on-filled, var(--mantine-color-white))' } }) },
     DateInput: withSize,
     DatePickerInput: withSize,
     DateTimePicker: withSize,
@@ -184,7 +185,19 @@ function sizeDefaults(touch) {
   }
   if (!touch) return components
   return Object.fromEntries([...new Set([...Object.keys(components), ...Object.keys(TOUCH_COMPONENTS)])]
-    .map((name) => [name, { ...components[name], ...TOUCH_COMPONENTS[name] }]))
+    .map((name) => [name, withTouch(components[name], TOUCH_COMPONENTS[name])]))
+}
+
+// The touch variant over a component's defaults: its CSS variables added to theirs, part by part.
+function withTouch(base = {}, extra = {}) {
+  const merged = { ...base, ...extra }
+  if (base.vars && extra.vars) {
+    merged.vars = (...args) => {
+      const [own, more] = [base.vars(...args), extra.vars(...args)]
+      return Object.fromEntries([...new Set([...Object.keys(own), ...Object.keys(more)])].map((part) => [part, { ...own[part], ...more[part] }]))
+    }
+  }
+  return merged
 }
 
 export function buildTheme({ colors: given, touch = false } = {}) {
@@ -241,6 +254,10 @@ export function buildTheme({ colors: given, touch = false } = {}) {
 
 // The colours with variants of their own; gray is the neutrals'.
 const ACCENTS = Object.freeze(['brand', 'secondary', 'highlight', 'red', 'green', 'yellow', 'blue'])
+// The text of a state outside its badge or notice (a count, a line of warning, a done mark):
+// var(--app-text-warning) and the others, the words of the state's badge in either scheme.
+export const TONES = Object.freeze({ warning: 'yellow', success: 'green', danger: 'red', info: 'blue' })
+const toneText = (variables) => Object.fromEntries(Object.entries(TONES).map(([tone, name]) => [`--app-text-${tone}`, variables[`--mantine-color-${name}-light-color`]]))
 const LIGHT_TINT = 0.1 // the light background: shade 6 at 10 %
 const DARK_TINT = 0.22
 
@@ -284,7 +301,8 @@ function accentVariables(theme, scheme) {
         [`--mantine-color-${name}-outline`]: color,
       })
     } else {
-      const color = variantText(shades, [DARK[7], DARK[8]], DARK_TINT, [5, 4, 3, 2, 1, 0], '#ffffff')
+      // the cards and the page, and the default buttons and fields (a count on a chip)
+      const color = variantText(shades, [DARK[6], DARK[7], DARK[8]], DARK_TINT, [5, 4, 3, 2, 1, 0], '#ffffff')
       Object.assign(variables, {
         [`--mantine-color-${name}-light`]: rgba(shades[6], DARK_TINT),
         [`--mantine-color-${name}-light-hover`]: rgba(shades[6], DARK_TINT + 0.08),
@@ -293,7 +311,7 @@ function accentVariables(theme, scheme) {
       })
     }
   }
-  return variables
+  return { ...variables, ...toneText(variables) }
 }
 
 // A progress bar in the secondary colour (a partita milling, the TV's pages): its fill stands out at
@@ -345,6 +363,7 @@ export function surfaceVariables(theme) {
       ...neutral.light,
     },
     dark: {
+      '--mantine-color-placeholder': DARK[2],
       '--mantine-color-default-border': DARK[5],
       '--app-page': DARK[8],
       '--app-chrome': DARK[7],

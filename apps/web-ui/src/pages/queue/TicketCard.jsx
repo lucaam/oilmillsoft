@@ -238,7 +238,7 @@ export default function TicketCard({
     details = (
       <>
         {details}
-        <Text size="xs" c="yellow.8" data-test-subj="queue-card-pending-oil">{t('queue.board.pending_oil', { value })}</Text>
+        <Text size="xs" c="var(--app-text-warning)" data-test-subj="queue-card-pending-oil">{t('queue.board.pending_oil', { value })}</Text>
       </>
     )
   }

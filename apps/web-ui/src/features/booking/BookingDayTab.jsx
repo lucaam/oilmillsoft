@@ -173,7 +173,7 @@ export default function BookingDayTab({ user, overview, onOverviewChanged }) {
                 const text = t(`booking.warnings.${warning.code}`, { count: warning.count ?? 0 })
                 return (
                   <Tooltip key={warning.code} label={text}>
-                    <Box component="span" tabIndex={0} aria-label={text} c="yellow.8" style={{ display: 'inline-flex' }} data-test-subj={`bookings-day-warning-${booking.code}-${warning.code}`}>
+                    <Box component="span" tabIndex={0} aria-label={text} c="var(--app-text-warning)" style={{ display: 'inline-flex' }} data-test-subj={`bookings-day-warning-${booking.code}-${warning.code}`}>
                       <IconAlertTriangle size={18} />
                     </Box>
                   </Tooltip>

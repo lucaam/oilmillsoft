@@ -1,6 +1,6 @@
 import { createRef, useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { ActionIcon, Button, Checkbox, CloseButton, DEFAULT_THEME, MantineProvider, Pagination, PasswordInput, TextInput, Tooltip, mergeMantineTheme } from '@mantine/core'
+import { ActionIcon, Button, Checkbox, CloseButton, DEFAULT_THEME, MantineProvider, Pagination, PasswordInput, Text, TextInput, Tooltip, mergeMantineTheme } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../test/renderUi'
 import { ApiError } from '../../lib/api'
@@ -73,8 +73,9 @@ describe('theme', () => {
     expect(touch.CloseButton.vars(null, { size: 'sm' }).root['--cb-size']).toBe('calc(2.75rem * var(--mantine-scale))')
     expect(touch.CloseButton.vars(null, { size: 48 })).toEqual({})
     expect(touch.PasswordInput.vars().root['--psi-button-size']).toBe('calc(2.75rem * var(--mantine-scale))')
-    // the desktop's theme is Mantine's own
-    for (const name of ['Button', 'ActionIcon', 'Input', 'Pagination', 'SegmentedControl', 'Combobox', 'PasswordInput', 'CloseButton', 'Checkbox', 'Radio', 'Switch']) expect(desktop[name]?.vars).toBeUndefined()
+    // the desktop's sizes are Mantine's own (the pager's only variable is the active page's colour)
+    for (const name of ['Button', 'ActionIcon', 'Input', 'SegmentedControl', 'Combobox', 'PasswordInput', 'CloseButton', 'Checkbox', 'Radio', 'Switch']) expect(desktop[name]?.vars).toBeUndefined()
+    expect(Object.keys(desktop.Pagination.vars().root)).toEqual(['--pagination-active-color'])
     expect(desktop.Tabs).toBeUndefined()
   })
 
@@ -114,6 +115,11 @@ describe('theme', () => {
     expect(checkbox.style.getPropertyValue('--checkbox-size')).toBe('calc(1.5rem * var(--mantine-scale))')
     expect(checkbox.style.getPropertyValue('--label-fz')).toBe('var(--mantine-font-size-sm)')
     expect(screen.getByText('Confermo la tara manuale').style.getPropertyValue('--label-lh')).toBe('calc(1.5rem * var(--mantine-scale))')
+  })
+
+  it('passes the text of a state to the page as the scheme\'s variable', () => {
+    renderUi(<Text c="var(--app-text-warning)" data-test-subj="pending">Olio da registrare</Text>)
+    expect(screen.getByTestId('pending').style.getPropertyValue('color')).toBe('var(--app-text-warning)')
   })
 
   it('never lets a badge shrink below its text, so a crowded row cannot cut a state', () => {

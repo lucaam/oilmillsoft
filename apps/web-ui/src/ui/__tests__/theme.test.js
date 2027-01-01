@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { contrastRatio, mix } from '../color'
-import { DARK, NEUTRAL, actionColor, buildTheme, statusLookalikes, surfaceVariables } from '../theme'
+import { DARK, NEUTRAL, TONES, actionColor, buildTheme, statusLookalikes, surfaceVariables } from '../theme'
 
 // The mill's palette and four a mill could pick: pastel, very dark, washed out, loud.
 const PALETTES = {
@@ -112,6 +112,18 @@ describe('the buttons', () => {
     const filled = theme.variantColorResolver({ variant: 'filled', color: 'red', theme, gradient: theme.defaultGradient })
     expect(filled.color).toMatch(/^var\(--app-on-filled, /)
   })
+
+  it('label the active page of a list the same way, in both modes', () => {
+    for (const touch of [false, true]) {
+      const theme = buildTheme({ touch })
+      const vars = theme.components.Pagination.vars(theme, {})
+      expect(vars.root['--pagination-active-color']).toBe('var(--app-on-filled, var(--mantine-color-white))')
+      if (touch) expect(vars.root['--pagination-control-size']).toBe('calc(3rem * var(--mantine-scale))')
+    }
+    const { dark } = surfaceVariables(buildTheme())
+    const theme = buildTheme()
+    expect(contrastRatio(dark['--app-on-filled'], theme.colors.brand[theme.primaryShade.dark])).toBeGreaterThanOrEqual(4.5)
+  })
 })
 
 it('names the height of a control in each mode, for the rows that must line up with one', () => {
@@ -148,13 +160,32 @@ describe.each(Object.entries(PALETTES))('the variants of the %s palette', (_name
     }
   })
 
-  it('write them readable in dark mode too, on the cards and the page with their tint', () => {
+  it('write them readable in dark mode too, on the cards, the page and the default buttons with their tint', () => {
     for (const name of accents) {
       const text = dark[`--mantine-color-${name}-light-color`]
       const shade6 = theme.colors[name][6]
-      for (const surface of [DARK[7], DARK[8]]) {
+      // dark.6: a default button or a field (the count on a quick filter's chip)
+      for (const surface of [DARK[6], DARK[7], DARK[8]]) {
         expect(contrastRatio(text, mix(surface, shade6, 0.22)), `${name} on ${surface}`).toBeGreaterThanOrEqual(4.5)
       }
+    }
+  })
+
+  it('write the text of a state at 4.5:1 on every surface of both schemes, the dark cards, drawers and fields included', () => {
+    for (const [tone, name] of Object.entries(TONES)) {
+      expect(light[`--app-text-${tone}`], tone).toBe(light[`--mantine-color-${name}-light-color`])
+      for (const surface of ['#ffffff', NEUTRAL[0], NEUTRAL[1], light['--app-selection']]) {
+        expect(contrastRatio(light[`--app-text-${tone}`], surface), `${tone} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      }
+      for (const surface of [DARK[6], DARK[7], DARK[8], dark['--app-selection']]) {
+        expect(contrastRatio(dark[`--app-text-${tone}`], surface), `${tone} on ${surface} (dark)`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
+
+  it('write the placeholders of dark mode readable in a field and on a card', () => {
+    for (const surface of [DARK[6], DARK[7]]) {
+      expect(contrastRatio(dark['--mantine-color-placeholder'], surface)).toBeGreaterThanOrEqual(4.5)
     }
   })
 

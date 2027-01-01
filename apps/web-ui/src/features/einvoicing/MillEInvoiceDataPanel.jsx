@@ -160,7 +160,7 @@ export default function MillEInvoiceDataPanel({ user }) {
               <Text size="sm" c="dimmed">{t('einvoicing.mill.description')}</Text>
             </div>
             {missing.length > 0 && (
-              <Group gap={6} wrap="nowrap" c="yellow.9" data-test-subj="settings-einvoice-missing">
+              <Group gap={6} wrap="nowrap" c="var(--app-text-warning)" data-test-subj="settings-einvoice-missing">
                 <IconAlertTriangle size={18} aria-hidden />
                 <Text size="sm">{t('einvoicing.mill.missing', { fields: missing.map((name) => t(`einvoicing.mill.${name}`)).join(', ') })}</Text>
               </Group>
