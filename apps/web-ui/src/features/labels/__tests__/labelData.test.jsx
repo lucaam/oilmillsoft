@@ -363,7 +363,7 @@ describe('StockTab: returns and emptyings', () => {
       [/^POST \/finished-goods\/movements\/$/, [{ movement: { id: 3 }, warnings: [] }, 201]],
       ['/finished-goods/lots/', page([LOT])], ['/finished-goods/movements/', page([])], ['/storage-tanks/', page([])],
     ])
-    renderUi(<ConnectivityProvider user={office}><StockTab user={office} /></ConnectivityProvider>, { route: '/products' })
+    renderUi(<ConnectivityProvider user={admin}><StockTab user={admin} /></ConnectivityProvider>, { route: '/products' })
     fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
     const flyout = await screen.findByTestId('fg-movement-flyout')
     fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'gift' } })
@@ -457,7 +457,7 @@ describe('StockTab: returns and emptyings', () => {
 
   it('forgets the confirmations asked once the kind changes', async () => {
     const writes = await forgets((flyout) => {
-      fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'breakage' } })
+      fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'shop_transfer' } })
       fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'emptying' } })
     })
     expect(writes.map((write) => [write.body.tank_id, write.body.acknowledge])).toEqual([[5, undefined], [5, undefined], [5, ['tank_mixed_origin']]])
