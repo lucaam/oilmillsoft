@@ -16,7 +16,7 @@ from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from .device_auth import device_has_scope
 from .errors import DomainError
-from .models import UserProfile
+from .models import DeviceToken, UserProfile
 
 SUPERUSER = UserProfile.ROLE_SUPERUSER
 ADMIN = UserProfile.ROLE_ADMIN
@@ -287,36 +287,27 @@ class ManagesAccounts(RolePermission):
         return True
 
 
-def roles_or_device(*roles, message=None):
-    """``roles``, or a device token for the safe methods only (its scope is ``device_scope``'s)."""
-
-    class RolesOrDevice(BasePermission):
-        def has_permission(self, request, view):
-            from .models import DeviceToken
-
-            if isinstance(getattr(request, "auth", None), DeviceToken):
-                return request.method in SAFE_METHODS
-            return user_role(request.user) in roles
-
-    RolesOrDevice.message = message or RolePermission.message
-    RolesOrDevice.roles = tuple(roles)
-    return RolesOrDevice
-
-
-def device_scope_or_roles(scope, *roles, message=None):
-    """A device token carrying ``scope`` (``Authorization: Device``), or a session of one of ``roles``."""
+def device_scope_or_roles(scope, *roles, message=None, safe_only=False, device_message=None):
+    """A device token carrying ``scope`` (``Authorization: Device``), or a session of one of ``roles``.
+    ``safe_only``: the device only reads. ``device_message``: the refusal of a device without ``scope``
+    (default ``message``)."""
+    refusal = message or RolePermission.message
 
     class DeviceScopeOrRoles(BasePermission):
-        def has_permission(self, request, view):
-            from .models import DeviceToken
+        message = refusal
 
+        def has_permission(self, request, view):
             if isinstance(getattr(request, "auth", None), DeviceToken):
-                return device_has_scope(request, scope)
+                if not device_has_scope(request, scope):
+                    self.message = device_message or refusal
+                    return False
+                return not safe_only or request.method in SAFE_METHODS
             return user_role(request.user) in roles
 
-    DeviceScopeOrRoles.message = message or RolePermission.message
     DeviceScopeOrRoles.device_scope = scope
     DeviceScopeOrRoles.roles = tuple(roles)
+    if safe_only:
+        DeviceScopeOrRoles.device_safe_only = True
     DeviceScopeOrRoles.__name__ = f"DeviceScopeOrRoles_{scope}"
     return DeviceScopeOrRoles
 

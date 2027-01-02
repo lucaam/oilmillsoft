@@ -10,11 +10,12 @@ from django.utils import timezone
 from rest_framework import permissions, status
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..device_auth import DeviceTokenAuthentication, device_scope
+from ..device_auth import DeviceTokenAuthentication
 from ..errors import DomainError
 from ..models import (
     AppConfiguration,
@@ -34,10 +35,10 @@ from ..permissions import (
     QUEUE_OPERATORS,
     STAFF,
     SUPERUSER,
+    device_scope_or_roles,
     fields_require,
     has_role,
     public_read,
-    roles_or_device,
     roles_required,
 )
 from ..public_payloads import decimal_text, public_absolute_url
@@ -400,11 +401,9 @@ class ScaleConfigurationView(APIView):
     """The configuration of the scale reader: a superuser's; the reader itself reads it with its token."""
 
     authentication_classes = [DeviceTokenAuthentication, SessionAuthentication]
-    permission_classes = [
-        permissions.IsAuthenticated,
-        device_scope(DeviceToken.SCOPE_SCALE_CONFIG),
-        roles_or_device(SUPERUSER, message="Solo un superuser gestisce la configurazione della bilancia."),
-    ]
+    permission_classes = [device_scope_or_roles(DeviceToken.SCOPE_SCALE_CONFIG, SUPERUSER, safe_only=True,
+                                                message="Solo un superuser gestisce la configurazione della bilancia.",
+                                                device_message=PermissionDenied.default_detail)]
 
     def get(self, request):
         config = ScaleConfiguration.get_current()
