@@ -54,6 +54,11 @@ con **Nascondi navigazione** per avere più spazio.
   saltare la barra in alto e il menu e arrivare alla pagina.
 - La X che chiude una finestra o un pannello ha il nome **Chiudi**: è quello che legge un lettore
   dello schermo. Quando il pannello si chiude, la tastiera riparte dal pulsante che l'aveva aperto.
+- Quando il programma chiede di confermare un avviso prima di salvare, Invio non conferma: porta in
+  vista l'avviso. Il pulsante che conferma si attiva un istante dopo che l'avviso compare, perché
+  un doppio clic non confermi per sbaglio. Vale per esempio per i trasferimenti e le destinazioni
+  dell'olio, la consegna della molenda, gli acquisti e le vendite di sfuso, i ristorni, le
+  liquidazioni e le quote della cooperativa, i lotti e le regole HACCP.
 
 ## La guida di ogni pagina
 
