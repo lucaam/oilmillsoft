@@ -7,7 +7,8 @@ import OnlineOnly from '../../offline/OnlineOnly'
 import { ErrorAlert, Notice } from '../../ui'
 import { CheckInfo, checkDetail, checkLabel } from './SianChecks'
 import {
-  DEADLINE_REASON_CODES, REASON_MAX, REASON_MIN, failedChecks, lineName, paths, reasonState, sianErrorText, useIdempotentSend,
+  CONFIRM_DONE_OUTCOMES, DEADLINE_REASON_CODES, REASON_MAX, REASON_MIN, confirmResultText, failedChecks, lineName, paths, reasonState, sianErrorText,
+  useIdempotentSend,
 } from './sianApi'
 
 // What the review of the selected lines says (from the checks, then from a partial answer of the
@@ -45,8 +46,9 @@ export function reviewOf(lines, resultsById, username) {
 // `sian-confirm-ack-<code>`) and, for a late registration, the reason with its code
 // (`sian-confirm-deadline-code`, `sian-confirm-deadline-text`, 10-300 characters). "Conferma"
 // (`sian-confirm-submit`) sends POST /sian/operations/confirm/ {ids, acknowledge, deadline_reason?}
-// with an Idempotency-Key. A line whose answer is not `confirmed`/`awaiting_second` stays in the
-// review with what the server said; `onDone(counts)` when every line went through, or on close.
+// with an Idempotency-Key. A line whose answer is not `confirmed`, `awaiting_second` or `accepted`
+// (an entry by hand another user confirms) stays in the review with what the server said;
+// `onDone(counts)` when every line went through, or on close.
 // The checks run once for the ids of the lines it opened with (and again only with "Riprova"):
 // the parent may reload the same lines on every `sian.updated` (a check stores its results and
 // publishes it), and a new array of the same lines must never re-run the checks nor reset the
@@ -62,7 +64,7 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [serverFourEyes, setServerFourEyes] = useState(false)
-  const [totals, setTotals] = useState({ confirmed: 0, awaiting_second: 0 })
+  const [totals, setTotals] = useState({ confirmed: 0, awaiting_second: 0, accepted: 0 })
   const sender = useIdempotentSend()
   const busyRef = useRef(false)
   const username = user?.username ?? null
@@ -120,7 +122,8 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
     })
   }
 
-  const close = () => onClose?.(totals.confirmed + totals.awaiting_second > 0 ? totals : null)
+  const doneCount = CONFIRM_DONE_OUTCOMES.reduce((sum, outcome) => sum + totals[outcome], 0)
+  const close = () => onClose?.(doneCount > 0 ? totals : null)
 
   const submit = async () => {
     if (busyRef.current || !canSubmit) return
@@ -148,11 +151,10 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
         }
       }
       const rows = data?.results ?? []
-      const done = rows.filter((row) => row.outcome === 'confirmed' || row.outcome === 'awaiting_second')
-      const next = {
-        confirmed: totals.confirmed + done.filter((row) => row.outcome === 'confirmed').length,
-        awaiting_second: totals.awaiting_second + done.filter((row) => row.outcome === 'awaiting_second').length,
-      }
+      const done = rows.filter((row) => CONFIRM_DONE_OUTCOMES.includes(row.outcome))
+      const next = Object.fromEntries(CONFIRM_DONE_OUTCOMES.map((outcome) => [
+        outcome, totals[outcome] + done.filter((row) => row.outcome === outcome).length,
+      ]))
       setTotals(next)
       const doneIds = new Set(done.map((row) => row.id))
       const outcome = new Map(rows.map((row) => [row.id, row]))
@@ -185,7 +187,6 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
     }
   }
 
-  const doneCount = totals.confirmed + totals.awaiting_second
   return (
     <Modal opened onClose={close} size={720} title={t('sian.confirm.title', { count: lines.length })}
       attributes={{ content: { 'data-test-subj': 'sian-confirm-modal' } }}>
@@ -202,7 +203,7 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
           <>
             {doneCount > 0 && (
               <Notice tone="success" icon={<IconCheck size={18} />} data-test-subj="sian-confirm-result"
-                title={t('sian.confirm.partial', { confirmed: totals.confirmed, awaiting: totals.awaiting_second })} />
+                title={confirmResultText(t, totals, { partial: true })} />
             )}
             <Stack gap={4} data-test-subj="sian-confirm-summary">
               <Text size="sm">{t('sian.confirm.summary', { count: review.candidates.length })}</Text>

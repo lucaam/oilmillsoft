@@ -7,7 +7,7 @@ import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import { StatusBadge } from '../../ui'
 import SianManualModal from './SianManualModal'
-import { STATUS_TONES, kgText, paths, sianErrorText } from './sianApi'
+import { STATUS_TONES, kgText, manualDoneText, paths, sianErrorText } from './sianApi'
 
 // The SIAN side of the reconciliation: the registry's column of a partita and the actions of the items MILLING_WITHOUT_SIAN and SIAN_OIL_MISMATCH.
 // No rule ties the SIAN to the fiscal documents: these only point at the registry.
@@ -105,9 +105,9 @@ export function useSianReconActions({ user, onDone, onError }) {
       sourceKey={manual.details?.source_key ?? ''}
       editableKey={!manual.details?.source_key}
       onCancel={() => setManual(null)}
-      onDone={() => {
+      onDone={(line) => {
         setManual(null)
-        onDone?.(t('sian.manual.done'))
+        onDone?.(manualDoneText(t, line))
       }}
     />
   ) : null

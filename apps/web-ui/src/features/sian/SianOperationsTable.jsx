@@ -5,11 +5,14 @@ import useLayoutMode from '../../hooks/useLayoutMode'
 import { formatDate, formatPercent } from '../../lib/format'
 import { DataTable, StatusBadge } from '../../ui'
 import { ChecksHealth } from './SianChecks'
-import { DUE_TONES, STATUS_TONES, codeLabel, documentLabel, kgText, litersText, placeLabel, subjectLabel, tanksLabel } from './sianApi'
+import {
+  DUE_TONES, STATUS_TONES, codeLabel, documentLabel, kgText, litersText, manualPendingText, placeLabel, subjectLabel, tanksLabel,
+} from './sianApi'
 import classes from './SianOperationsTable.module.css'
 
 // The badge of a line's state, with what it means for the review (needs_review, a revision, a
-// manual entry, a cancellation by discard or because the fact is gone).
+// manual entry, one waiting for a second user with its number and day, a cancellation by discard
+// or because the fact is gone).
 export function StatusBadges({ line }) {
   const { t } = useTranslation()
   return (
@@ -26,6 +29,13 @@ export function StatusBadges({ line }) {
         </StatusBadge>
       )}
       {line.manual_entry && <StatusBadge variant="outline">{t('sian.manual_badge')}</StatusBadge>}
+      {line.manual_pending && (
+        <Tooltip label={t('sian.manual_pending.help', { user: line.confirmed_by ?? '—' })} multiline maw={280}>
+          <StatusBadge tone="warning" variant="outline" tabIndex={0} data-test-subj={`sian-manual-pending-${line.id}`}>
+            {t('sian.manual_pending.badge', { entry: manualPendingText(t, line.manual_pending) })}
+          </StatusBadge>
+        </Tooltip>
+      )}
       {line.cancel_kind && <StatusBadge variant="outline">{t(`sian.cancel_kinds.${line.cancel_kind}`)}</StatusBadge>}
     </Group>
   )

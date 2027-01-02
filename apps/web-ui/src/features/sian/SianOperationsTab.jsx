@@ -11,7 +11,7 @@ import { OpenQueueButton, QUEUE_PATH, checkDetail, checkLabel } from './SianChec
 import SianConfirmModal from './SianConfirmModal'
 import SianOperationsTable from './SianOperationsTable'
 import {
-  DUE_STATES, PAGE_SIZE, SIAN_EVENTS, STATUSES, failedChecks, lineName, operationsQuery, paths, sianErrorText, useIdempotentSend,
+  DUE_STATES, PAGE_SIZE, SIAN_EVENTS, STATUSES, confirmResultText, failedChecks, lineName, operationsQuery, paths, sianErrorText, useIdempotentSend,
 } from './sianApi'
 
 // What each tab lists: the lines to review (drafts, waiting for the second confirmation,
@@ -366,7 +366,7 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
           onDone={(counts) => {
             setConfirming(null)
             setSelectedIds(new Set())
-            notify.success(t('sian.confirm.done', { confirmed: counts.confirmed, awaiting: counts.awaiting_second }))
+            notify.success(confirmResultText(t, counts))
             load()
           }}
         />

@@ -14,9 +14,9 @@ import { adapterName, paths, sianErrorText } from './sianApi'
 // the severity of each configurable check (the fixed integrity checks read-only), the export
 // adapter, the establishment code, the operator's CUAA, the start date of the registry, the
 // default origin, the tolerance of the oil measured. It reads GET /admin-policy/sian/ (STAFF) and
-// saves with PATCH (can(user, 'sian.policy'), ADMINS; read-only otherwise) only the fields that
-// changed; onSaved() after a PATCH the server accepted (the page reloads the user, whose
-// policy_roles may have changed).
+// saves with PATCH (can(user, 'sian.policy'), ADMINS; read-only otherwise; the four eyes turned
+// off by a superuser only) only the fields that changed; onSaved() after a PATCH the server
+// accepted (the page reloads the user, whose policy_roles may have changed).
 const FIELDS = ['sian_confirm_roles', 'sian_four_eyes', 'sian_rettifica_four_eyes', 'sian_due_warning_days', 'sian_check_policies',
   'sian_export_adapter', 'sian_establishment_code', 'sian_operator_cuaa', 'sian_registry_start_date', 'sian_default_origin_code',
   'sian_measured_tolerance_percent']
@@ -67,6 +67,8 @@ export default function SianPolicyPanel({ user, onSaved }) {
   const { t } = useTranslation()
   const offline = useOnlineOnly()
   const editable = can(user, 'sian.policy')
+  // the backend's rule is the superuser role, the grant of users.manage_superusers
+  const superuser = can(user, 'users.manage_superusers')
   const [policy, setPolicy] = useState(null)
   const [form, setForm] = useState(null)
   const [loadError, setLoadError] = useState(null)
@@ -127,8 +129,15 @@ export default function SianPolicyPanel({ user, onSaved }) {
       onSaved?.()
     } catch (failure) {
       const errors = failure?.data?.errors
+      const field = failure?.data?.field
       if (failure?.code === 'invalid_policy' && errors && typeof errors === 'object') setFieldErrors(errors)
-      setSaveError(sianErrorText(failure, 'sian.policy.save_failed'))
+      if (failure?.code === 'superuser_required' && typeof field === 'string') {
+        // nothing was saved: the failure above the button, its reason under the switch
+        setFieldErrors({ [field]: sianErrorText(failure, 'sian.policy.save_failed') })
+        setSaveError(t('sian.policy.save_failed'))
+      } else {
+        setSaveError(sianErrorText(failure, 'sian.policy.save_failed'))
+      }
     } finally {
       busyRef.current = false
       setBusy(false)
@@ -137,6 +146,13 @@ export default function SianPolicyPanel({ user, onSaved }) {
 
   const disabled = !editable || busy
   const errorOf = (field) => fieldError(fieldErrors, field) ?? undefined
+  // a four-eyes switch only a superuser turns off (403 superuser_required), locked while it is on
+  const lockedOn = (field) => Boolean(policy?.[field]) && !superuser
+  const fourEyesSwitch = (field, label, testSubj) => (
+    <Switch label={label} checked={form[field]} disabled={disabled || lockedOn(field)} error={errorOf(field)}
+      description={lockedOn(field) ? t('sian.policy.four_eyes_superuser') : undefined}
+      onChange={(event) => set(field)(event.currentTarget.checked)} data-test-subj={testSubj} />
+  )
   const checks = policy?.checks ?? []
   const adapters = policy?.adapters ?? []
   const adapter = adapters.find((item) => item.code === form?.sian_export_adapter)
@@ -172,10 +188,8 @@ export default function SianPolicyPanel({ user, onSaved }) {
                 <NativeSelect label={t('sian.policy.roles')} value={form.sian_confirm_roles} disabled={disabled} error={errorOf('sian_confirm_roles')}
                   onChange={(event) => set('sian_confirm_roles')(event.currentTarget.value)}
                   data={['admins', 'staff'].map((value) => ({ value, label: t(`sian.policy.roles_${value}`) }))} data-test-subj="policy-sian-roles" />
-                <Switch label={t('sian.policy.four_eyes')} checked={form.sian_four_eyes} disabled={disabled} error={errorOf('sian_four_eyes')}
-                  onChange={(event) => set('sian_four_eyes')(event.currentTarget.checked)} data-test-subj="policy-sian-four-eyes" />
-                <Switch label={t('sian.policy.rettifica_four_eyes')} checked={form.sian_rettifica_four_eyes} disabled={disabled} error={errorOf('sian_rettifica_four_eyes')}
-                  onChange={(event) => set('sian_rettifica_four_eyes')(event.currentTarget.checked)} data-test-subj="policy-sian-rettifica-four-eyes" />
+                {fourEyesSwitch('sian_four_eyes', t('sian.policy.four_eyes'), 'policy-sian-four-eyes')}
+                {fourEyesSwitch('sian_rettifica_four_eyes', t('sian.policy.rettifica_four_eyes'), 'policy-sian-rettifica-four-eyes')}
               </>
             ))}
             {group(t('sian.policy.deadlines_title'), t('sian.policy.deadlines_help', { days: policy?.sian_reg_days ?? 6 }), (

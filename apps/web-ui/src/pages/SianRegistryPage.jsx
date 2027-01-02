@@ -16,7 +16,7 @@ import SianManualModal from '../features/sian/SianManualModal'
 import SianOperationFlyout from '../features/sian/SianOperationFlyout'
 import SianOperationsTab from '../features/sian/SianOperationsTab'
 import SianSubmissionsTab from '../features/sian/SianSubmissionsTab'
-import { loadCodes, loadPolicy, paths, sianErrorText } from '../features/sian/sianApi'
+import { loadCodes, loadPolicy, manualDoneText, paths, sianErrorText } from '../features/sian/sianApi'
 
 export const TABS = Object.freeze(['drafts', 'confirmed', 'sent', 'submissions', 'all', 'classifications', 'certifications', 'codes'])
 // the filters of "Tutte"; the partita and the customer (?ticket_id=, ?customer_id=) scope every tab
@@ -218,7 +218,7 @@ export default function SianRegistryPage({ user }) {
           onDone={(line) => {
             setRecording(false)
             refresh()
-            notify.success(t('sian.manual.done'))
+            notify.success(manualDoneText(t, line))
             if (line?.id) openOperation(line.id)
           }}
         />
