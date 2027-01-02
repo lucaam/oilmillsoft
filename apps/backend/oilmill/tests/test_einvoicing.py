@@ -51,16 +51,6 @@ def mill():
     return h.configure_mill()
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
-def admin(client):
-    return login(client, R.ROLE_ADMIN)
-
-
 def _now(monkeypatch, *args, client=None):
     """Freeze the clock (Europe/Rome); ``client``: log its user in again (a session of the real
     day would have expired on a day much later)."""

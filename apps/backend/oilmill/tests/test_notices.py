@@ -14,7 +14,6 @@ import pytest
 import requests
 from django.core import mail
 from django.core.files.base import ContentFile
-from django.db import close_old_connections, connection
 from django.test import Client
 from django.utils import timezone
 
@@ -37,6 +36,7 @@ from oilmill.tests.factories import (
     WeighingFactory,
 )
 from oilmill.tests.label_helpers import bomb_png, png_bytes
+from oilmill.tests.lock_helpers import run_concurrently
 
 pytestmark = pytest.mark.django_db
 
@@ -115,11 +115,6 @@ def sms(monkeypatch):
     monkeypatch.setattr(notices.requests, "post", post)
     monkeypatch.setattr(notices.time, "sleep", lambda seconds: None)
     return Hook
-
-
-@pytest.fixture
-def office(client):
-    return _login(client, UserProfile.ROLE_OFFICE)
 
 
 def _send(client, ticket, channels, capture, **headers):
@@ -240,29 +235,18 @@ def test_two_simultaneous_creations_of_one_template_give_a_201_and_a_409(monkeyp
         return original(template, *args, **kwargs)
 
     monkeypatch.setattr(NotificationTemplate, "save", save_together)
-    answers, errors = [], []
-
-    def create(admin, body):
-        close_old_connections()
-        try:
-            client = Client()
-            client.force_login(admin)
-            response = _post(client, "/api/v1/notification-templates/",
-                             {"event": "oil_ready", "channel": "email", "language": "en", "subject": "Oil ready", "body": body})
-            answers.append((response.status_code, response.json().get("code")))
-        except Exception as exc:  # a 500: the test client raises it
-            errors.append(exc)
-        finally:
-            connection.close()
-
     bodies = ("First", "Second")
-    threads = [threading.Thread(target=create, args=(admin, body)) for admin, body in zip(admins, bodies, strict=True)]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
 
-    assert errors == []
+    def create(index):
+        client = Client()
+        client.force_login(admins[index])
+        response = _post(client, "/api/v1/notification-templates/",
+                         {"event": "oil_ready", "channel": "email", "language": "en", "subject": "Oil ready", "body": bodies[index]})
+        return response.status_code, response.json().get("code")
+
+    answers, errors = run_concurrently(2, create)
+
+    assert errors == []  # a 500: the test client raises it
     assert sorted(answers, key=lambda answer: answer[0]) == [(201, None), (409, "template_exists")]
     assert NotificationTemplate.objects.filter(event="oil_ready", channel="email", language="en").count() == 1
     assert AuditEvent.objects.filter(event_type="notification_template.created").count() == 1

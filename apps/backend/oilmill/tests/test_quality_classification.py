@@ -31,11 +31,6 @@ def _time(monkeypatch):
     qh.seed()
 
 
-@pytest.fixture
-def office(client):
-    return sh.login(client, "office")
-
-
 def body(tank, customer, category="evo", **extra):
     return {"tank_id": tank.id, "customer_id": customer.id if customer else None, "category_to": category, "reason": REASON, **extra}
 

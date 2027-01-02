@@ -36,14 +36,6 @@ def sent(monkeypatch):
     return events
 
 
-@pytest.fixture
-def tablet(client):
-    user = UserFactory(role=UserProfile.ROLE_TABLET)
-    client.force_login(user)
-    client.user = user
-    return client
-
-
 def _post(client, url, body=None):
     return client.post(url, json.dumps(body or {}), content_type="application/json")
 

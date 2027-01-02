@@ -59,16 +59,6 @@ def _login(client, role):
     return client
 
 
-@pytest.fixture
-def tablet(client):
-    return _login(client, R.ROLE_TABLET)
-
-
-@pytest.fixture
-def office(client):
-    return _login(client, R.ROLE_OFFICE)
-
-
 def _post(client, url, body=None):
     return client.post(url, json.dumps(body or {}), content_type="application/json")
 

@@ -129,7 +129,7 @@ def django_db_setup(request, django_test_environment, django_db_blocker, django_
         with django_db_blocker.unblock():
             try:
                 teardown_databases(db_cfg, verbosity=verbosity)
-            except Exception as exc:  # noqa: BLE001 - as pytest-django: a warning, not an error of the last test
+            except Exception as exc:  # as pytest-django: a warning, not an error of the last test
                 request.node.warn(pytest.PytestWarning(f"Error when trying to teardown test databases: {exc!r}"))
 
 

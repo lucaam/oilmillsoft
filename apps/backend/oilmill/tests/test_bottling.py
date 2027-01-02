@@ -64,16 +64,6 @@ pytestmark = pytest.mark.django_db
 TM = TankMovement
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
-def admin(client):
-    return login(client, R.ROLE_ADMIN)
-
-
 def _run_body(storage, lines, **fields):
     return {"tank_id": storage.id, "bulk_kg": "137.40", "category": "evo",
             "lines": [{"format_id": fmt.id, "units": units} for fmt, units in lines], **fields}

@@ -54,11 +54,6 @@ def fixed_time(monkeypatch):
     monkeypatch.setattr(timezone, "now", lambda: NOW)
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
 def producer():
     """A customer with the fascicolo (no ADM-1 confirmation in the way)."""
     customer = CustomerFactory()

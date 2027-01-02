@@ -22,7 +22,7 @@ from oilmill.services import sso
 from oilmill.tests import sso_fake_provider as fake
 from oilmill.tests.factories import UserFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cache")]  # discovery and JWKS are cached
 User = get_user_model()
 
 LOGIN = "/api/v1/auth/oidc/login/"
@@ -60,13 +60,6 @@ def _configure(issuer=fake.ISSUER, **fields):
         setattr(config, name, value)
     config.save()
     return config
-
-
-@pytest.fixture(autouse=True)
-def _clean_cache():
-    cache.clear()  # discovery and JWKS are cached
-    yield
-    cache.clear()
 
 
 @pytest.fixture

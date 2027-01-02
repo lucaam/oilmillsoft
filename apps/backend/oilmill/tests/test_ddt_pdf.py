@@ -37,11 +37,6 @@ def plain(monkeypatch):
     mill_data()
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
 def _pdf(text: str) -> bytes:
     """``text`` as a PDF string writes it: the parentheses escaped."""
     return text.replace("(", "\\(").replace(")", "\\)").encode()

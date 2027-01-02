@@ -74,16 +74,6 @@ def seeded_registers():
 
 
 @pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
-def admin():
-    return login(Client(), R.ROLE_ADMIN)
-
-
-@pytest.fixture
 def sent(monkeypatch):
     events = []
     monkeypatch.setattr(realtime, "async_to_sync", lambda send: lambda group, message: events.append((group, message["payload"])))

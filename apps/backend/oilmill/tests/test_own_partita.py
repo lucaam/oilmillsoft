@@ -9,7 +9,6 @@ import json
 from decimal import Decimal
 
 import pytest
-from django.core.cache import cache
 
 from oilmill.models import (
     AdminPolicy,
@@ -45,22 +44,12 @@ D = Decimal
 CODE = "own_partita_not_supported"
 
 
-@pytest.fixture(autouse=True)
-def _clean_cache():
-    cache.clear()  # the throttle buckets of the public pages
-    yield
-    cache.clear()
+pytestmark = pytest.mark.usefixtures("clean_cache")  # the throttle buckets of the public pages
 
 
 @pytest.fixture
 def office(client):
     client.force_login(UserFactory(role="office"))
-    return client
-
-
-@pytest.fixture
-def admin(client):
-    client.force_login(UserFactory(role="admin"))
     return client
 
 

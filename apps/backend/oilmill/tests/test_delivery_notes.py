@@ -48,16 +48,6 @@ def legal_data():
     return mill_data()
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
-def admin(client):
-    return login(client, R.ROLE_ADMIN)
-
-
 def _body(customer, lines, **fields):
     return {"customer_id": customer.id, "lines": [
         {"kind": "packaged", "run_id": run.id, "format_id": fmt.id, "units": units} for run, fmt, units in lines

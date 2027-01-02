@@ -5,7 +5,6 @@ The logic is in ``push_notifications``: no personal data reaches a push service 
 
 from django.urls import path
 from rest_framework import status
-from rest_framework.exceptions import APIException
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -20,14 +19,6 @@ def _body(request):
 
 class PushApiView(APIView):
     permission_classes = [PushRoles]
-
-    def handle_exception(self, exc):
-        if isinstance(exc, push.PushError):
-            return Response(exc.as_dict(), status=exc.status)
-        response = super().handle_exception(exc)
-        if isinstance(exc, APIException) and isinstance(response.data, dict):
-            response.data.setdefault("code", exc.default_code)  # not_authenticated, permission_denied, throttled
-        return response
 
 
 class PushSubscriptionView(PushApiView):

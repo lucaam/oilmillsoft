@@ -56,11 +56,6 @@ NOTE = "Scheda tecnica del fornitore e parere del consulente ambientale"
 
 
 @pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
 def sent(monkeypatch):
     events = []
     monkeypatch.setattr(realtime, "async_to_sync", lambda send: lambda group, message: events.append((group, message["payload"])))
@@ -277,7 +272,6 @@ def test_a_document_smaller_than_the_sale_is_a_mismatch_and_voiding_it_reopens_t
     assert relinked.status_code == 200
     item.refresh_from_db()
     assert item.status == "resolved"
-
 
 
 def test_a_document_of_an_invoice_on_a_members_behalf_is_not_found_for_the_office(office, pit):

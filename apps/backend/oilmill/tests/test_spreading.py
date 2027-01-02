@@ -61,16 +61,6 @@ def timeline(monkeypatch):
     h.three_phase_line()  # a continuous plant: 80 m³/ha of water
 
 
-@pytest.fixture
-def office(client):
-    return h.login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
-def admin():
-    return h.login(Client(), R.ROLE_ADMIN)
-
-
 def region(name="national"):
     AdminPolicy.objects.filter(pk=1).update(spreading_region=name)
 

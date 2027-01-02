@@ -25,11 +25,6 @@ def oil_editable_until_the_delivery():
     AdminPolicyFactory(oil_edit_lock="delivery")
 
 
-@pytest.fixture
-def tablet(client):
-    return login(client, R.ROLE_TABLET)
-
-
 def _milling(olives="275.00"):
     """A partita in milling (its batch started)."""
     ticket = QueueTicketFactory(status=Q.STATUS_MILLING, olives_kg=D(olives))

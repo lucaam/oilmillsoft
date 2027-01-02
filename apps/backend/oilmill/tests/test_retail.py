@@ -46,16 +46,6 @@ pytestmark = pytest.mark.django_db
 FGM = FinishedGoodsMovement
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
-def admin():
-    return login(Client(), R.ROLE_ADMIN)
-
-
 def _refused(call, status, code, error=retail.RetailError):
     with pytest.raises(error) as refused:
         call()

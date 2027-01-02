@@ -284,8 +284,7 @@ def test_the_generation_of_an_einvoice_racing_the_pickup_of_its_partita_never_de
 
 # --- 3. the by-product sale against the void of its document ---------------------------------------
 
-# the first lock of a sale: the customer (before the fix an inline FOR UPDATE, so the articles were
-# the first point it passed, with the customer held); of the void: the customer too, then its document
+# the first lock of a sale: the customer, then the articles; of the void: the customer too, then its document
 SALE_LOCKS = ((credits, "lock_customer"), (byproducts, "lock_products"))
 VOID_LOCKS = ((credits, "lock_customer"), (credits, "_locked_document"))
 
@@ -296,9 +295,9 @@ def test_a_byproduct_sale_racing_the_void_of_its_document_never_deadlocks(monkey
     """A sale of the customer names an existing commercial document of its own, which certifies a
     payment of 27.00; an administrator voids that document meanwhile. The sale holds the customer
     and waits for the document; the void holds the payment and the document and opens the payment's
-    PAYMENT_WITHOUT_DOCUMENT, a row citing the customer (FOR KEY SHARE at its commit). Before the
-    fix the sale held the customer FOR UPDATE: a deadlock in either order. Now both take the customer
-    FOR NO KEY UPDATE first: the second one waits there, and a sale after the void is refused (409
+    PAYMENT_WITHOUT_DOCUMENT, a row citing the customer (FOR KEY SHARE at its commit). Both take the
+    customer FOR NO KEY UPDATE first, which that FOR KEY SHARE does not conflict with (FOR UPDATE would:
+    a deadlock in either order): the second one waits there, and a sale after the void is refused (409
     ``document_voided``), nothing sold."""
     _reseed()
     AdminPolicy.get_current()  # its row, before two transactions would both insert it
@@ -463,7 +462,7 @@ def test_the_document_of_a_payment_linked_later_racing_the_undo_of_the_pickup_of
 # --- 5. a document's void against the paths of its payments ---------------------------------------
 
 # the first lock of a payment's void, allocation or unallocation: its customer and the payment; of a
-# document's void: the customers of its payments now, before the fix the partite of its links
+# document's void: the customers of its payments, then the payments and the partite of its links
 HELD_PAYMENT = ((credits, "_locked_payment"),)
 DOCUMENT_VOID_LOCKS = ((credits, "lock_customer"), (credits, "_lock_partite_of"), (credits, "lock_document_payments"))
 ENTRY_ERROR = {"void_kind": "entry_error", "reason": "Numero errato"}
@@ -766,9 +765,9 @@ def test_the_rejection_of_an_einvoice_racing_an_allocation_of_its_payment_never_
 
 # --- 7. the partite a payment path refreshes against the paths that hold one of them ----------------
 
-# the first lock of the payment's paths the other side can meet: the items of the partite they refresh, which
-# cite the partita (before the fix they locked only the partite of their credits); of the undo of a delivery,
-# of an oil correction and of a delivery: the partita
+# the first lock of the payment's paths the other side can meet: the items of every partita they refresh, which
+# cite the partita, not only the partite of their credits; of the undo of a delivery, of an oil correction and of
+# a delivery: the partita
 REFRESHED_ITEMS = ((reconciliation, "_refresh_certification"),)
 DELIVERY_LOCKS = ((molenda, "_lock"),)
 CORRECTION_LOCKS = ((compliance, "_locked_batch"),)

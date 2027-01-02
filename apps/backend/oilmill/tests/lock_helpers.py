@@ -47,7 +47,7 @@ def run_concurrently(n, fn, *, timeout=TIMEOUT):
         try:
             barrier.wait(timeout=timeout)
             answers[index] = fn(index)
-        except Exception as exc:  # noqa: BLE001 - reported to the test
+        except Exception as exc:  # reported to the test
             errors.append((index, exc))
         finally:
             connection.close()
@@ -83,10 +83,12 @@ def interleave(monkeypatch, leader, follower, *, refusals=(), timeout=TIMEOUT):
         leader_locked.set()
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
+            blocked = is_blocked(state["follower_pid"])
+            # read after the lock manager: a follower past its first lock may already wait at its next one
             if follower_locked.is_set():
                 state["overlap"] = "both_locked"
                 return
-            if is_blocked(state["follower_pid"]):
+            if blocked:
                 state["overlap"] = "follower_waiting"
                 return
             time.sleep(0.005)

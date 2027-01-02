@@ -6,11 +6,11 @@ import threading
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import UserManager
-from django.db import close_old_connections, connection
 from django.test import Client
 
 from oilmill.models import AuditEvent, UserProfile
 from oilmill.tests.factories import UserFactory
+from oilmill.tests.lock_helpers import run_concurrently
 from oilmill.tests.stock_helpers import login
 
 pytestmark = pytest.mark.django_db
@@ -186,27 +186,16 @@ def test_two_simultaneous_creations_of_one_username_give_a_201_and_a_409(monkeyp
         return original(manager, *args, **kwargs)
 
     monkeypatch.setattr(UserManager, "create_user", create_user_together)
-    answers, errors = [], []
 
-    def create(admin):
-        close_old_connections()
-        try:
-            client = Client()
-            client.force_login(admin)
-            response = _json(client, "post", URL, {"username": "doppio", "password": NEW_PASSWORD, "role": "office"})
-            answers.append((response.status_code, response.json().get("code")))
-        except Exception as exc:  # a 500: the test client raises it
-            errors.append(exc)
-        finally:
-            connection.close()
+    def create(index):
+        client = Client()
+        client.force_login(admins[index])
+        response = _json(client, "post", URL, {"username": "doppio", "password": NEW_PASSWORD, "role": "office"})
+        return response.status_code, response.json().get("code")
 
-    threads = [threading.Thread(target=create, args=(admin,)) for admin in admins]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join(timeout=30)
+    answers, errors = run_concurrently(2, create)
 
-    assert errors == []
+    assert errors == []  # a 500: the test client raises it
     assert sorted(answers, key=lambda answer: answer[0]) == [(201, None), (409, "username_taken")]
     assert (User.objects.filter(username="doppio").count(), UserProfile.objects.filter(user__username="doppio").count()) == (1, 1)
     assert User.objects.get(username="doppio").profile.role == R.ROLE_OFFICE

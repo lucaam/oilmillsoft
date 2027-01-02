@@ -458,6 +458,86 @@ def test_the_throttle_scope_is_configured():
     assert "push_test" in settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
 
 
+# --- the refusals: status and whole body ----------------------------------------------------------
+
+NOT_AUTHENTICATED = {"detail": "Non sono state immesse le credenziali di autenticazione.", "code": "not_authenticated"}
+PERMISSION_DENIED = {"detail": "Permessi insufficienti per questa operazione.", "code": "permission_denied"}
+INVALID = {"detail": "Sottoscrizione push non valida.", "code": "push_subscription_invalid"}
+
+
+def _raw(client, method, url, body, content_type="application/json"):
+    return getattr(client, method)(url, body, content_type=content_type)
+
+
+@pytest.mark.parametrize(("role", "method", "url", "body", "expected"), [
+    (None, "get", URL, None, (403, NOT_AUTHENTICATED)),
+    (None, "post", URL, {}, (403, NOT_AUTHENTICATED)),
+    (None, "delete", URL, {}, (403, NOT_AUTHENTICATED)),
+    (None, "post", TEST_URL, {}, (403, NOT_AUTHENTICATED)),
+    (R.ROLE_VIEWER, "post", URL, subscription_body(), (403, PERMISSION_DENIED)),
+    (R.ROLE_VIEWER, "post", TEST_URL, None, (403, PERMISSION_DENIED)),
+    (R.ROLE_OFFICE, "post", URL, {}, (400, INVALID)),
+    (R.ROLE_OFFICE, "post", URL, [FCM], (400, INVALID)),
+    (R.ROLE_OFFICE, "post", URL, subscription_body("https://evil.example/push"),
+     (400, {"detail": "Il servizio push di questo browser non è tra quelli ammessi.", "code": "push_endpoint_not_allowed"})),
+    (R.ROLE_OFFICE, "post", TEST_URL, None,
+     (404, {"detail": "Nessun dispositivo con le notifiche attive.", "code": "push_no_subscription"})),
+    (R.ROLE_OFFICE, "post", TEST_URL, {"endpoint": 42}, (400, INVALID)),
+    (R.ROLE_OFFICE, "put", URL, {}, (405, {"detail": 'Metodo "PUT" non consentito', "code": "method_not_allowed"})),
+    (R.ROLE_OFFICE, "get", TEST_URL, None, (405, {"detail": 'Metodo "GET" non consentito', "code": "method_not_allowed"})),
+])
+def test_every_refusal_answers_its_status_and_body(client, push, role, method, url, body, expected):
+    caller = login(client, role) if role else client
+    response = send(caller, method, url, body)
+    assert (response.status_code, response.json()) == expected
+    assert not PushSubscription.objects.exists()
+    assert push.calls == []
+
+
+def test_a_malformed_or_foreign_body_answers_the_parser_s_refusal(client, push):
+    office = login(client, R.ROLE_OFFICE)
+    malformed = _raw(office, "post", URL, "{not json")
+    assert (malformed.status_code, malformed.json()) == (400, {
+        "detail": "JSON parse error - Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+        "code": "parse_error",
+    })
+    foreign = _raw(office, "post", URL, "x", content_type="text/plain")
+    assert (foreign.status_code, foreign.json()) == (415, {"detail": 'Tipo di media "text/plain"non supportato.',
+                                                           "code": "unsupported_media_type"})
+    assert not PushSubscription.objects.exists()
+
+
+def test_the_conflict_answers_its_status_and_body(client, push):
+    PushSubscriptionFactory(user=UserFactory(role=R.ROLE_TABLET), endpoint=FCM)
+    response = send(login(client, R.ROLE_TABLET), "post", URL, subscription_body(auth=NEW_AUTH))
+    assert (response.status_code, response.json()) == (
+        409, {"detail": "Questo dispositivo è già registrato da un altro utente.", "code": "push_subscription_conflict"},
+    )
+
+
+def test_the_unconfigured_test_push_answers_its_status_and_body(client, unconfigured):
+    office = login(client, R.ROLE_OFFICE)
+    PushSubscriptionFactory(user=office.user)
+    response = send(office, "post", TEST_URL)
+    assert (response.status_code, response.json()) == (
+        409, {"detail": "Le notifiche push non sono configurate su questo server.", "code": "push_not_configured"},
+    )
+
+
+def test_the_throttled_test_push_answers_its_status_body_and_wait(client, push, monkeypatch, clean_cache):
+    from oilmill.throttling import PushTestRateThrottle
+
+    monkeypatch.setattr(PushTestRateThrottle, "rate", "1/min", raising=False)
+    monkeypatch.setattr(PushTestRateThrottle, "timer", staticmethod(lambda: 1_000_000.0))  # the wait is exactly 60 s
+    office = login(client, R.ROLE_OFFICE)
+    PushSubscriptionFactory(user=office.user)
+    assert send(office, "post", TEST_URL).status_code == 200
+    response = send(office, "post", TEST_URL)
+    assert (response.status_code, response.json()) == (429, {"detail": "Troppe richieste: riprova tra 60 secondi.",
+                                                              "code": "throttled"})
+    assert response["Retry-After"] == "60"
+
+
 # --- the VAPID keys -----------------------------------------------------------------------------
 
 

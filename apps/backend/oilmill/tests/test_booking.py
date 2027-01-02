@@ -79,11 +79,7 @@ SCHEMA_0118 = importlib.import_module("oilmill.migrations.0118_whb_booking_schem
 PREFERENCES_0120 = importlib.import_module("oilmill.migrations.0120_whb_booking_requested_preferences")
 
 
-@pytest.fixture(autouse=True)
-def _clean_cache():
-    cache.clear()  # the throttle buckets of the public pages
-    yield
-    cache.clear()
+pytestmark = pytest.mark.usefixtures("clean_cache")  # the throttle buckets of the public pages
 
 
 @pytest.fixture

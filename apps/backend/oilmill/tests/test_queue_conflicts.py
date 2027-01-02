@@ -22,12 +22,6 @@ pytestmark = pytest.mark.django_db
 Q = QueueTicket
 
 
-@pytest.fixture
-def tablet(client):
-    client.force_login(UserFactory(role=UserProfile.ROLE_TABLET))
-    return client
-
-
 def _capacity(value):
     config = AppConfiguration.get_current()
     config.milling_capacity = value

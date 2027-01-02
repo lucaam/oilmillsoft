@@ -47,12 +47,6 @@ def _free_slot():
     cache.clear()
 
 
-@pytest.fixture
-def office(client):
-    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
-    return client
-
-
 def test_the_suggestions_come_from_nominatim_by_default(office, nominatim):
     response = office.get(URL, {"q": "via roma 12 monopoli"})
     assert response.status_code == 200
@@ -81,7 +75,6 @@ def test_anonymous_callers_are_refused_before_the_switch(client, nominatim, sett
     settings.ADDRESS_LOOKUP_ENABLED = enabled
     assert client.get(URL, {"q": "via roma 12 monopoli"}).status_code in (401, 403)
     assert nominatim == []
-
 
 
 @pytest.mark.parametrize("role", [UserProfile.ROLE_VIEWER, UserProfile.ROLE_TABLET, UserProfile.ROLE_FORKLIFT])

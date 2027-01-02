@@ -51,16 +51,6 @@ pytestmark = pytest.mark.django_db
 FGM = FinishedGoodsMovement
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
-def admin():
-    return login(Client(), R.ROLE_ADMIN)
-
-
 def _move(run, fmt, kind, units, **options):
     movement, _warnings = finished_goods.record({"run_id": run.id, "format_id": fmt.id, "kind": kind, "units": units, **options},
                                                 actor=office_user())

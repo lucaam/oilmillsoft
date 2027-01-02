@@ -54,16 +54,6 @@ def timeline(monkeypatch):
     h.setup(monkeypatch)
 
 
-@pytest.fixture
-def office(client):
-    return h.login(client, R.ROLE_OFFICE)
-
-
-@pytest.fixture
-def admin():
-    return h.login(Client(), R.ROLE_ADMIN)
-
-
 def load(container, m3, when):
     return VWM.objects.create(container=container, kind=VWM.KIND_OPENING_BALANCE, direction=VWM.DIRECTION_IN, m3=D(m3),
                               occurred_at=when, campaign=Campaign.for_date(when.date()), reason="Giacenza iniziale")

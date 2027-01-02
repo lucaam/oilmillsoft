@@ -9,14 +9,7 @@ from oilmill.models import AuditEvent, PublicLink, QueueTicket, UserProfile
 from oilmill.services import receipts
 from oilmill.tests.factories import CustomerFactory, QueueTicketFactory, UserFactory, WeighingFactory
 
-pytestmark = pytest.mark.django_db
-
-
-@pytest.fixture(autouse=True)
-def _clean_cache():
-    cache.clear()
-    yield
-    cache.clear()
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("clean_cache")]
 
 
 def _ticket_with_weighing(status=QueueTicket.STATUS_QUEUED, birth_year=1980):

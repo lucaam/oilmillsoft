@@ -67,12 +67,6 @@ def _partita(milled_on, olives, oil, *, customer=None, weighings=(), hour=12, ca
     return ticket
 
 
-@pytest.fixture
-def office(client):
-    client.force_login(UserFactory(role=UserProfile.ROLE_OFFICE))
-    return client
-
-
 # --- perimeter and time zone --------------------------------------------------------------------
 
 

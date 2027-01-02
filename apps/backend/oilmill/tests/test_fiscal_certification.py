@@ -70,11 +70,6 @@ PAYMENT_WITHOUT_DOCUMENT = reconciliation.PAYMENT_WITHOUT_DOCUMENT
 MILLING_NOT_CERTIFIED = reconciliation.MILLING_NOT_CERTIFIED
 
 
-@pytest.fixture
-def office(client):
-    return login(client, R.ROLE_OFFICE)
-
-
 def _admin():
     return login(Client(), R.ROLE_ADMIN)
 

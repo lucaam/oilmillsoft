@@ -3,7 +3,6 @@ preferences (0146), the SSO identities (0057), the brand colours (0134), the aud
 (0137-0138), the switch of the web push (0157)."""
 
 import pytest
-from django.core.cache import cache
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
@@ -12,13 +11,6 @@ from oilmill.tests import sso_fake_provider as fake
 from oilmill.tests.factories import UserFactory
 from oilmill.tests.migrations.helpers import leaf_migration, migrate, table_columns
 from oilmill.tests.test_brand_colors import FIELDS
-
-
-@pytest.fixture
-def clean_cache():
-    cache.clear()  # discovery and JWKS are cached
-    yield
-    cache.clear()
 
 
 @pytest.mark.usefixtures("clean_cache")
