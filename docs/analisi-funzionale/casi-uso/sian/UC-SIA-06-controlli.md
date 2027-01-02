@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 6
-aggiornato: 2026-12-30
-codice: 30246f49
+versione: 7
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-SIA-06 · Controlli delle registrazioni SIAN prima della conferma e dell'invio
@@ -41,7 +41,7 @@ Controlli fissi (non si configurano):
 | R5 | «Quantità maggiori di zero», salvo un annullamento, che porta le quantità dell'originale. | Blocco |
 | R6 | «Lotto e DDT collegati»: TL con il suo lotto non stornato; T9 con il lotto e un DDT emesso. | Blocco |
 | R7 | «Da rivedere dopo una modifica»: la riga è cambiata dopo una conferma. | Avviso |
-| R8 | All'invio, «Sorgente invariata»: il fatto è ancora come al momento della conferma, altrimenti va confermata di nuovo. | Blocco |
+| R8 | All'invio, «Sorgente invariata»: il fatto è ancora come al momento della conferma, e così i dati che il file riporta del soggetto (CUAA, codice soggetto SIAN) e i codici delle botti; altrimenti va confermata di nuovo e il file non nasce («Alcune righe non superano i controlli dell'esportazione.»). | Blocco · cambiata il 02/01/2027 |
 | R9 | All'invio, «Riga originale acquisita»: una rettifica o un annullamento parte solo dopo che la riga che corregge è «Acquisita» con il numero SIAN. | Blocco |
 
 Controlli configurabili (Regole amministrative › Registro SIAN › «Controlli»), con il valore iniziale:
@@ -73,11 +73,13 @@ Come si applicano:
 | ID | Regola | Tipo |
 |---|---|---|
 | R29 | Un controllo impostato come blocco non si può accettare: la riga si conferma solo dopo aver sistemato il dato. | Blocco |
-| R30 | Se «Termine di registrazione» è impostato come blocco, una registrazione tardiva non si può più confermare, nemmeno con il motivo. | Blocco · configurabile |
+| R30 | Se «Termine di registrazione» è impostato come blocco, una registrazione tardiva non si può più confermare, nemmeno con il motivo. Non vale per una registrazione fatta a mano: lì la scadenza è sempre un avviso con il motivo del ritardo ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md) R32). | Blocco · configurabile · cambiata il 02/01/2027 |
 | R31 | Al momento del file la giacenza si ricontrolla solo se «Giacenza del registro non negativa» è un blocco. | Calcolo · configurabile |
 | R32 | Modificano i controlli solo amministratori e titolare; l'ufficio li legge. Ogni modifica resta nel registro attività. | Permesso |
 | R33 | Al momento del file si ripete anche «Correzioni dell'olio della partita»: se è un blocco, come all'inizio, nessuna riga della partita va nel file finché una correzione del suo olio aspetta la seconda conferma ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md) R35). | Blocco · configurabile |
 | R34 | Prima ancora dei controlli: la vendita di olio sfuso a un privato o a un cliente senza partita IVA, anche come destinatario di una triangolazione, è rifiutata alla registrazione con «È un consumatore finale: l'olio sfuso non gli si vende.», e non nasce nessuna riga S1, S2 o S3 ([UC-PRP-04](../conto-proprio/UC-PRP-04-vendere-olio-sfuso.md)). | Blocco |
+| R35 | «Categoria coerente» non passa per una vendita, un omaggio o un'uscita al punto vendita di olio «in attesa di classificazione»: «L'olio in attesa di classificazione non si vende, non si regala e non va al punto vendita.». | Blocco · obbligo di legge · cambiata il 02/01/2027 |
+| R36 | La classificazione di un lotto confezionato, in litri (la riga O0 o T10 del lotto, [UC-SIA-03](UC-SIA-03-classificare-olio.md) R29), porta l'avviso «Classificazione del lotto da verificare»: «La classificazione di un lotto confezionato, in litri, è ancora da verificare con l'ICQRF: accettala solo se sei sicuro della registrazione.». | Avviso · cambiata il 02/01/2027 |
 
 ## Esempio
 Botte B2, cliente n. 123: la T0B di 500,00 kg del 3/11/2026 è ancora in bozza; il 5/11 il cliente ritira 200,00 kg (T6).
@@ -116,6 +118,7 @@ Botte B2, cliente n. 123: la T0B di 500,00 kg del 3/11/2026 è ancora in bozza; 
 - Politica: `AdminPolicy.sian_check_policies` (JSON `{codice: block|warn}`, `db_default={}`), validata in `review._policy_errors` (400 `invalid_policy`, i fissi rifiutati). Pannello `apps/web-ui/src/features/sian/SianPolicyPanel.jsx`; spiegazioni `sian.check_help.*`, `sian.check_details.*`.
 - Test: `apps/backend/oilmill/tests/test_sian_checks.py`, `test_sian_confirm.py`, `test_sian_export.py`, `test_sian_qualifications.py`.
 - Specifiche: `docs/specs/amministrazione-parere-ondata-f.md` §2 «Controlli prima della conferma» (prevale), `docs/specs/parere-ondata-h.md` §1.4 (conto proprio).
+- Da 111e9e94 (#167): la conferma tiene `subject_digest` (sha256 di CUAA, codice soggetto SIAN e codici delle botti, mai il codice fiscale; `register.subject_digest`) nella fotografia, e «Sorgente invariata» all'esportazione la confronta (R8; 409 `export_check_failed`); `pending_sold` in «Categoria coerente» per i `SOLD_CODES` (R35); `lot_form_unverified` (avviso, R36; `checks.lot_change_form`).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

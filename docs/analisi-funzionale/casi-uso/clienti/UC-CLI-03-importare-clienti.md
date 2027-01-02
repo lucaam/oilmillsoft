@@ -7,7 +7,7 @@ revisori: [Titolare, Ufficio]
 stato: da revisionare
 versione: 8
 aggiornato: 2027-01-01
-codice: 30246f49
+codice: 8299aad4
 ---
 
 # UC-CLI-03 · Importare i clienti dal gestionale precedente

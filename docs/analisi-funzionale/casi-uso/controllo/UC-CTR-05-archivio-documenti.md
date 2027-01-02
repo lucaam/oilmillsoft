@@ -5,9 +5,9 @@ area: Controllo e regole
 attori: [Amministrazione, Ufficio, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 6
-aggiornato: 2026-12-31
-codice: 30246f49
+versione: 7
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-CTR-05 · Archivio dei documenti
@@ -98,7 +98,7 @@ Tutti questi file finiscono in un **archivio protetto** unico: accetta solo alcu
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Servizio: `apps/backend/oilmill/services/archive.py` (`store`, `download`, `sniff`, `clean_filename`, `content_type_for`; `CONTENT_TYPES` con 9 estensioni, `_SIGNATURES`, `_SNIFF_ORDER`, `MAX_NAME=200`); limite `archive.max_bytes()` da `settings.PROTECTED_FILE_MAX_BYTES` (`OILMILL_PROTECTED_FILE_MAX_BYTES`, default 10 MiB in `config/settings.py:112`; da cd9bd8f7 senza il default ripetuto in `archive.py`). Errori 400 `file_empty`, `file_too_large`, `invalid_kind`, `invalid_file`, `file_type_not_allowed` (con `allowed`), `file_content_mismatch`.
+- Servizio: `apps/backend/oilmill/services/archive.py` (`store`, `download`, `sniff`, `clean_filename`, `content_type_for`; `CONTENT_TYPES` con 9 estensioni, `_SIGNATURES`, `_SNIFF_ORDER`, `MAX_NAME=200`); limite `archive.max_bytes()` da `settings.PROTECTED_FILE_MAX_BYTES` (`OILMILL_PROTECTED_FILE_MAX_BYTES`, default 10 MiB in `config/settings.py:117`; da cd9bd8f7 senza il default ripetuto in `archive.py`). Errori 400 `file_empty`, `file_too_large`, `invalid_kind`, `invalid_file`, `file_type_not_allowed` (con `allowed`), `file_content_mismatch`.
 - Modello: `ProtectedFile` (`content` binario nel database, mai sotto `MEDIA_ROOT`; `KIND_CHOICES`: `quality_certificate`, `einvoice_xml`, `sdi_receipt`, `technical_report`, `fir`, `inventory_report`, `haccp_attachment`, `compliance_document`, `contract`, `member_document`, `purchase_document`, `label_asset`, `other`; `sha256`, `size_bytes`; `PROTECT` dalle righe che lo citano).
 - Download: `views/archive.py` (`file_response`: `Content-Disposition: attachment`, `Cache-Control: no-store`, `Pragma: no-cache`, `X-Content-Type-Options: nosniff`; `ProtectedFileView` STAFF). Sottoclassi: `views/quality.AnalysisCertificateView`, `views/einvoicing.EInvoiceXmlView`, `TransmissionXmlView`, `ReceiptFileView`, `views/spreading.NoticeReportView`, `views/pomace.MovementFirView`, `InventoryReportView`, `WaterFirView`, `views/haccp.EntryAttachmentView`, `DocumentFileView`, `TrainingFileView` (`haccp.training`, ADMINS), `views/purchases.ContractFileView`, `DocumentFileView`, `views/cooperative.MemberDocumentView` (`cooperative.members`, ADMINS), `views/labels.ArticleLogoView`.
 - Chiamate a `archive.store`: `services/quality.py`, `services/einvoicing/issue.py`, `services/pomace.store_file`, `services/haccp.py`, `services/purchases.py`, `services/cooperative.py`, `services/labels.py` (`LOGO_EXTENSIONS`; da 9a74fd41 `attach_organic_logo` chiama prima `services/images.check_size`, che legge solo l'intestazione dell'immagine e risponde 400 `image_too_large` `{field, max_side}` oltre `MAX_SIDE = 4096`, R18; la pagina mostra il testo del server). Da a12780c5 `store` non riceve più `content_type`, che ignorava: il tipo è sempre quello dell'estensione (R8).
@@ -113,4 +113,4 @@ Tutti questi file finiscono in un **archivio protetto** unico: accetta solo alcu
 |---|---|---|---|
 | X1 | R6 | Il servizio accetta le 9 estensioni in ogni punto (`archive.store` non riceve i tipi ammessi del chiamante); solo i loghi hanno un controllo proprio. I filtri `accept` della UI sono più stretti ma si aggirano. | Passare a `store` l'elenco dei tipi ammessi per ogni tipo di documento. |
 | X2 | R10, D3 | Le politiche `*_retention_years` si impostano ma nessun codice le usa: il testo «Anni di conservazione» fa pensare a una cancellazione che non avviene. **In parte risolta in 92c0335 il 29/12/2026**: i rapporti di prova hanno il loro rapporto di conservazione, solo conteggi, come l'HACCP; l'impostazione resta (R10). Resta che nessuna pagina mostra il conteggio della qualità, e che l'etichetta «Anni di conservazione» della qualità non dice che è un minimo. **In parte risolta anche in c2e337a il 29/12/2026**: le regole della qualità mostrano agli amministratori «Documenti oltre la conservazione», con «Il gestionale non cancella nulla in automatico.» (R10); resta che il campo «Anni di conservazione» e il suo aiuto «Dalla fine della campagna.» non dicono che è un minimo. | Chiarire nei testi che sono un minimo, o realizzare una proposta di scarto, secondo D3. |
-| X3 | R14 | Gli eventi `archive.stored` e `archive.downloaded` cadono con la pulizia del registro dopo 30 giorni (UC-CTR-03 X1): chi ha scaricato un documento con dati personali non si sa più. **Risolta in ce8cc93 il 29/12/2026**: i due eventi non sono tecnici (`audit_retention.py:15-28`), quindi sono da conservare e la pulizia notturna non li tocca (R17). | Vedi UC-CTR-03 X1. |
+| X3 | R14 | Gli eventi `archive.stored` e `archive.downloaded` cadono con la pulizia del registro dopo 30 giorni (UC-CTR-03 X1): chi ha scaricato un documento con dati personali non si sa più. **Risolta in ce8cc93 il 29/12/2026**: i due eventi non sono tecnici (`audit_retention.py:15-28`; oggi `:19-31`), quindi sono da conservare e la pulizia notturna non li tocca (R17). | Vedi UC-CTR-03 X1. |

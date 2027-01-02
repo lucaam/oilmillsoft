@@ -5,9 +5,9 @@ area: Accesso, ruoli e funzionamento senza rete
 attori: [Titolare, Amministrazione, Ufficio, Mulettista, Molitura]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 7
-aggiornato: 2027-01-01
-codice: 30246f49
+versione: 8
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-ACC-01 · Accedere al gestionale
@@ -16,6 +16,8 @@ codice: 30246f49
 Ogni persona entra nel gestionale con il proprio nome utente e la propria password. Il sistema limita i tentativi sbagliati, per impedire a qualcuno di indovinare le password. Una volta entrati si resta dentro su quel dispositivo per 30 giorni dall'ultimo uso, finché non si preme «Esci».
 
 Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **spento** finché il Titolare non decide di usarlo.
+
+Nel menu dell'utente si legge la versione del gestionale in uso. Dopo un aggiornamento il gestionale mostra a ogni persona, una volta, le novità delle versioni che non ha ancora visto.
 
 ## Chi lo fa e quando
 - **Tutte le persone con un account**: ufficio, amministrazione, titolare, operatore del tablet della molitura, mulettista.
@@ -49,6 +51,7 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 | V11 | Accesso SSO acceso e accesso con password spento | Si vede solo «Accedi con SSO». Il collegamento «Accedi con credenziali locali» resta per i superuser (R26). |
 | V12 | Pagina di amministrazione tecnica | I superuser possono entrare anche nella pagina tecnica usata dall'installatore: valgono gli stessi limiti di tentativi e la stessa regola dell'accesso SSO (R31). |
 | V13 | Si vuole il gestionale come app sul dispositivo | Con il collegamento sicuro (HTTPS) il menu dell'utente offre «Installa app»; nelle viste a schermo intero («Vista tablet», «Vista pubblica») lo offre il «Menu». Su iPhone e iPad si apre invece «Installa OilMill», con i due passi «Tocca Condividi nella barra di Safari.» e «Scegli Aggiungi alla schermata Home.». Dopo, il gestionale si apre dall'icona, con lo stesso accesso (R32). |
+| V14 | Il gestionale è stato aggiornato a una versione con novità | In alto, nelle pagine con il menu, compare per esempio «Novità della versione 0.8.0» con «Vedi» e «Chiudi»; «Novità» nel menu dell'utente le riapre quando si vuole (R36-R39). |
 
 ## Regole
 | ID | Regola | Tipo |
@@ -87,6 +90,11 @@ Si può anche entrare con un account aziendale esterno (accesso «SSO»): è **s
 | R32 | «Installa app» compare nel menu dell'utente e nel «Menu» delle viste a schermo intero, così anche il mulettista, che lavora nella «Vista tablet», può installare il gestionale. Compare solo dove il browser può installarlo (collegamento sicuro, app non ancora installata). L'app installata usa lo stesso accesso, la stessa sessione e le stesse regole della pagina nel browser. | Automatico · cambiata il 29/12/2026 |
 | R33 | In «Issuer del provider (URL)» il superuser scrive l'indirizzo del fornitore dell'account aziendale: un indirizzo semplice, con solo l'indirizzo del sito e il percorso, senza parametri, frammento, credenziali o spazi. Altrimenti il salvataggio è rifiutato: «Indica l'issuer del provider: un URL http(s) senza parametri, frammento o spazi.». Il gestionale legge la configurazione del fornitore solo a quell'indirizzo: se il fornitore la manda altrove, «Accedi con SSO» dice «L'SSO non è configurato: chiedi all'amministratore.»; se non risponde, «Il provider SSO non risponde: riprova tra poco.»; se risponde con qualcosa che non è la sua configurazione, «Il provider SSO non ha completato l'accesso: riprova.». | Blocco · cambiata il 30/12/2026 |
 | R34 | In «Configurazione», finché le impostazioni SSO non si leggono la scheda non mostra il modulo, e se la lettura non riesce mostra l'errore con «Riprova»: un salvataggio non spegne mai l'SSO per errore. | Blocco · cambiata il 01/01/2027 |
+| R35 | In fondo al menu dell'utente c'è la versione del gestionale, per esempio «Versione 0.8.1 (c45d1fd)»: quella del server quando la pagina l'ha già letta, altrimenti quella della pagina (per esempio all'avvio senza rete). È solo da leggere. | Automatico |
+| R36 | Dopo un aggiornamento, in cima alle pagine con il menu compare «Novità della versione …» con «Vedi» e «Chiudi», finché la persona non chiude le novità delle versioni uscite dopo l'ultima che ha visto, fino a quella in uso. Il titolo nomina la più recente di queste versioni. Chi non ha ancora visto nessuna novità (una persona nuova, o tutti al primo aggiornamento con questa funzione) vede quelle delle ultime versioni che ne hanno, anche se la versione in uso non ne ha. | Automatico · scelta provvisoria |
+| R37 | «Vedi» apre la finestra «Novità»: al massimo le 5 versioni più recenti, ognuna con «Versione …», «Pubblicata il …» e l'elenco delle novità, e in fondo «Tutte le novità», che apre la pagina del manuale. «Chiudi», sull'avviso o nella finestra, segna come viste le novità fino alla versione in uso, per quella persona su tutti i suoi dispositivi: l'avviso non torna, neanche ricaricando. Se il server non riesce a registrarlo, l'avviso sparisce lo stesso e ricompare quando la pagina si ricarica. | Automatico · scelta provvisoria |
+| R38 | «Novità», nel menu dell'utente accanto alla versione, riapre in ogni momento le novità delle ultime 5 versioni, viste o no. Se non ci sono novità, la voce non c'è. | Automatico · scelta provvisoria |
+| R39 | L'avviso delle novità non compare nella «Vista pubblica» e nelle viste a schermo intero: con «Schermo intero automatico sulle viste tablet e pubblica» acceso (all'inizio per molitura, mulettista e sola lettura) la «Vista tablet» non lo mostra, e il mulettista lo vede nelle altre sue pagine, per esempio «Pesate». Non compare neanche in una copia del gestionale senza un numero di versione, come quelle di prova. | Automatico · scelta provvisoria |
 
 ## Esempio
 Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 minuti.
@@ -101,6 +109,7 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 ## Che cosa resta registrato
 - Nel «Registro attività»: «Utente creato» per il primo utente, «Accesso SSO» (con il ruolo assegnato e quello di prima), «Account collegato all'SSO», «Accesso SSO rifiutato» con il motivo, «Collegamento SSO rimosso» (fatto dalla pagina tecnica).
 - Gli accessi con password non compaiono da nessuna parte nel gestionale (R30).
+- Per ogni persona, l'ultima versione di cui ha chiuso le novità (R37). Non va nel «Registro attività».
 
 ## Impostazioni che cambiano il comportamento
 | Impostazione (dove si trova) | Valore iniziale | Effetto |
@@ -120,7 +129,7 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 
 ## Casi d'uso collegati
 - [UC-ACC-02 · Gestire utenti e ruoli](UC-ACC-02-utenti-ruoli.md): chi crea gli account, cambia le password e decide i ruoli.
-- [UC-ACC-03 · Lavorare senza rete](UC-ACC-03-lavorare-senza-rete.md): avvio senza rete e uscita con operazioni non inviate.
+- [UC-ACC-03 · Lavorare senza rete](UC-ACC-03-lavorare-senza-rete.md): avvio senza rete, uscita con operazioni non inviate e «Nuova versione disponibile», che porta l'aggiornamento di cui qui si leggono le novità.
 - [UC-ACC-04 · Impostare i dati del frantoio](UC-ACC-04-dati-frantoio.md): il primo avvio e la pagina «Configurazione».
 - [UC-CTR-03 · Il registro attività](../controllo/UC-CTR-03-registro-attivita.md): dove si leggono gli accessi registrati.
 
@@ -133,6 +142,8 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 | D4 | Volete vedere nel registro attività chi è entrato, quando e da quale dispositivo, e i tentativi sbagliati? | Titolare | Oggi restano registrati solo gli accessi SSO (R30). |
 | D5 | Il frantoio usa account aziendali esterni (per esempio di posta) con cui vorrebbe entrare anche nel gestionale? | Titolare | L'accesso SSO è pronto ma spento (R20); se non serve resta spento. |
 | D6 | I tablet della molitura usano un account per ogni tablet, uno condiviso, o uno per persona? | Titolare, Molitura | Con un account condiviso il registro attività non dice quale persona ha fatto un'operazione, e «Esci» su un tablet non fa uscire gli altri (R12). |
+| D7 | Il mulettista vede l'avviso delle novità solo nelle pagine con il menu, per esempio «Pesate», e non nella «Vista tablet» a schermo intero dove lavora (R39). Va bene, o deve vederlo anche lì? | Titolare, Mulettista | È una scelta provvisoria (scelta 90 del piano di ripresa): la conferma il titolare. |
+| D8 | Il programma ora fa così (R36-R38): le novità delle versioni compaiono in un avviso nell'app, non in una notifica, con al massimo le 5 versioni non ancora viste; «Chiudi» lo toglie per sempre e «Novità» nel menu le riapre. Va bene? | Titolare | È una scelta provvisoria (scelta 89 del piano di ripresa): la conferma il titolare. Per chi non ha ancora visto nessuna versione vedi X9. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -148,7 +159,8 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 - Test: `apps/backend/oilmill/tests/test_login_protection.py`, `test_first_run.py`, `test_sso.py`, `test_sso_kill_switch.py`, `test_permissions.py` (disattivazione con sessione aperta); E2E `tests/e2e/first-run.spec.js`, `first-run-real.spec.js`, `sso-login.spec.js`, `sso-link.spec.js`, `roles-and-shell.spec.js`.
 - Stato precedente: `docs/audit/2026-11-stato-progetto.md` §2 («sessioni scorrevoli di 30 giorni»), §5 (S5-S7, S14, corretti).
 - Da a7c7fd67 (#108) la scheda SSO di `AdminPage` non mostra il modulo mentre la lettura è in corso o dopo che è fallita (R34; `admin-load-error` con «Riprova»).
-- Da f5646c6e (#127) `GET /api/v1/auth/state/`, solo da autenticati, ha `app: {version, commit}` (le immagini ricevono `OILMILL_VERSION` e `OILMILL_COMMIT`); non c'è nella risposta anonima, in `/healthz` né negli header. La riga con la versione nel menu utente non c'è ancora (`common.app_version`).
+- Da f5646c6e (#127) `GET /api/v1/auth/state/`, solo da autenticati, ha `app: {version, commit}` (le immagini ricevono `OILMILL_VERSION` e `OILMILL_COMMIT`), dal commit 4e5526b9 (#163) anche `seen_version`; non c'è nella risposta anonima, in `/healthz` né negli header. Dal commit 92519530 (#135) la riga della versione (R35) è l'ultima del menu utente: `AppVersion` in `components/AppShell.jsx` (`shell-app-version`, chiavi `common.app_version` e `common.app_version_no_commit`), con l'`app` del server da `hooks/useCurrentUser.js` (solo da una risposta autenticata, mai nello snapshot della sessione offline), altrimenti `appVersion` del bundle (`lib/appVersion.js`). Lo stesso `app` fa cercare l'aggiornamento (`pwa/register.offerUpdateFor`, vedi [UC-ACC-03](UC-ACC-03-lavorare-senza-rete.md) R29).
+- Novità (R36-R39; 4e5526b9 #163, a13b072b #174, d673e8a2 #180; specifica `docs/specs/novita-versioni.md`): `UserProfile.seen_version` (`CharField(32)`, `db_default=""`, migrazione `0160_user_seen_version`); `POST /api/v1/auth/seen-version/` `{version}` (`views/auth.auth_seen_version`, `roles_required(*ALL_ROLES)`: 204 anche per una versione uguale o più vecchia, che non riporta indietro quella salvata; 400 `invalid_version` «Versione non valida: usa il formato X.Y.Z.»; 403 `not_authenticated` da anonimo) → `services/profiles.record_seen_version` (in `transaction.atomic` con `lock_profile`, `select_for_update` sul profilo; nessun `AuditEvent`, come le altre preferenze). UI `features/novita/`: `news.js` (`readNews` legge `/novita.json` una volta per caricamento con `report: false`, e un 404 vuol dire nessuna novità; `unseenNews` dà le versioni con `seen_version` < v ≤ `app.version`, al massimo `NEWS_MAX_VERSIONS` = 5, e con `seen_version` vuota o non valida, dal commit d673e8a2, le ultime fino ad `app.version` anche quando questa non ne ha; `latestNews` per «Novità» del menu; `releaseVersion` rifiuta le versioni che non sono `X.Y.Z`, come quelle di sviluppo e del dry run); `useNovita.js` (`dismiss`: `markVersionSeen` e il POST con `app.version`; un POST fallito lascia la versione del server, quindi il banner torna alla sessione dopo); `NovitaBanner.jsx` (`novita-banner`, `novita-banner-open`, `novita-banner-dismiss`, `novita-dialog`, `novita-dialog-all` verso `manualUrl('novita/')`), voce `shell-novita` in `AppShell.jsx`; chiavi `novita.*`. Il banner sta sotto `SyncBanner` e `UpdateBanner` di `AppShell.jsx`, mai sulle pagine di `PAGES_WITHOUT_NEWS` (`public_queue`); `components/FullscreenLayout.jsx` non lo monta (R39). `/novita.json` lo scrive la release (`scripts/release/version.py novita`, commit 3afcf05b, #161) e nginx lo serve con `Cache-Control: no-cache` (`apps/web-ui/nginx/default.conf`). Test `apps/backend/oilmill/tests/test_auth_seen_version.py`, `test_app_version.py`, `features/novita/__tests__/novita.test.jsx`; E2E `tests/e2e/novita.spec.js`, `shell.spec.js`.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
@@ -161,3 +173,5 @@ Limiti iniziali: 10 errori per dispositivo, 50 errori in tutto, finestra di 15 m
 | X6 | R10 | La sessione scorrevole di 30 giorni era già segnalata come «PARZIALE» nell'audit di novembre e non è cambiata. | Decidere con D1 un tempo massimo o un'uscita per inattività (per esempio per ruolo). |
 | X7 | — | Il commento di `docker-compose.prod.yml` sul servizio `beat` cita una «SSO group sync» che in `tasks.py` non esiste. **Risolta in 79206f22 il 29/12/2026**: il commento elenca i compiti che `beat` lancia davvero, senza la sincronizzazione dei gruppi SSO. | Correggere il commento. |
 | X8 | R25 | Scollegare un account dall'SSO (per esempio quando una persona cambia email aziendale) si può fare solo dal pannello tecnico: `SSOIdentityAdmin.delete_model` in `apps/backend/oilmill/admin.py`, con audit `sso.unlinked`. Nessuna pagina del gestionale lo offre, come lo sblocco dopo troppi tentativi (X2). | Un'azione «Scollega SSO» nella pagina «Utenti» per gli ADMINS, con lo stesso audit. |
+| X9 | R36 | Trovata nell'aggiornamento del 02/01/2027. La specifica `docs/specs/novita-versioni.md` (§5 e criterio 7) dice che chi non ha ancora visto nessuna novità vede solo quelle della versione in uso. Dal commit d673e8a2 (#180) il codice mostra le ultime versioni con novità, fino a 5, anche quando la versione in uso non ne ha (`features/novita/news.js`, `unseenNews`). Il messaggio del commit rimanda l'aggiornamento della specifica alla #179, che al commit 8299aad4 non è in `main`. La specifica cita anche la migrazione `0165`; nel codice è la `0160_user_seen_version`. | Allineare la specifica al codice (la #179). |
+| X10 | R39, D7 | Trovata nell'aggiornamento del 02/01/2027. La specifica (§5) vuole le novità «per tutti i ruoli, compresi tablet e mulettista»; il codice non le mostra nelle viste a schermo intero (`components/FullscreenLayout.jsx` non monta `NovitaBanner`), e la «Vista tablet» da cui lavora il mulettista lo è di default (`auto_close_fullscreen_views`). Il commit a13b072b (#174) lo dichiara una scelta provvisoria per il titolare. | Decidere con D7; se serve, un avviso compatto anche nel «Menu» di `FullscreenLayout.jsx`. |

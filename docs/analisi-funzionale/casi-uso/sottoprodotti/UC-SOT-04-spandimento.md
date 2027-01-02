@@ -7,7 +7,7 @@ revisori: [Titolare, Amministrazione]
 stato: da revisionare
 versione: 7
 aggiornato: 2026-12-31
-codice: 30246f49
+codice: 8299aad4
 ---
 
 # UC-SOT-04 · Pianificare e comunicare lo spandimento

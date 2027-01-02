@@ -5,9 +5,9 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Amministrazione, Titolare, Molitura]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 5
-aggiornato: 2026-12-30
-codice: 30246f49
+versione: 6
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-OLI-04 · Controllare l'autoconsumo e il fascicolo
@@ -57,7 +57,7 @@ Per legge un produttore senza **fascicolo aziendale** può far molire olive solo
 | R12 | Un cliente senza profilo nella campagna, con fascicolo «Presente» o «Verificato» nella campagna precedente, risulta «Da riconfermare» e conta come fascicolo valido. Vale per una sola campagna. | Calcolo · decisa dall'integratore il 30/12/2026 |
 | R13 | «Da riconfermare» lo assegna solo il sistema: l'ufficio lo conferma con «Presente» o «Verificato», oppure indica «Assente». | Blocco |
 | R14 | Il controllo che ferma qualcosa è uno solo, all'avvio della molitura (dalla coda alla molitura): pesate, coda e profilo mostrano solo segnali. Fa eccezione la molenda (R19). | Automatico |
-| R15 | All'avvio con «Fascicolo richiesto»: «Avvisa e lascia partire»; «Chiedi un motivo, che va nell'audit» (iniziale); «Blocca»: «Molitura bloccata», «Le regole del frantoio non consentono la molitura senza fascicolo: l'ufficio deve aggiornare il profilo del cliente.» | Conferma · configurabile |
+| R15 | All'avvio con «Fascicolo richiesto»: «Avvisa e lascia partire»; «Chiedi un motivo, che resta nel Registro attività» (iniziale); «Blocca»: «Molitura bloccata», «Le regole del frantoio non consentono la molitura senza fascicolo: l'ufficio deve aggiornare il profilo del cliente.» | Conferma · configurabile · cambiata il 02/01/2027 |
 | R16 | Il motivo si sceglie tra «Fascicolo in costituzione presso il CAA» (con la data della richiesta, non futura né più vecchia di un anno), «Fascicolo verificato sul SIAN», «Altro motivo» (da 10 a 200 caratteri). | Conferma |
 | R17 | Se manca la soglia di legge: un produttore con fascicolo parte; per gli altri vale la stessa regola di R15, con il messaggio sulla soglia non configurata. | Conferma · configurabile |
 | R18 | Un avvio confermato con un motivo resta nel «Registro attività» come deroga e l'ufficio riceve la notifica «Deroga sul fascicolo». | Registro |
@@ -90,7 +90,7 @@ Soglia 350 kg, preavviso 0,80, resa di ripiego 20 %, cliente senza fascicolo, de
 |---|---|---|
 | «Tetto del frantoio» (Regole amministrative › Conformità) | vuoto: 350 kg di legge | R7 |
 | «Preavviso» (Regole amministrative › Conformità) | 0,80 | R10 |
-| «Oltre la soglia, all'avvio della molitura» (Regole amministrative › Conformità) | «Chiedi un motivo, che va nell'audit» | R15, R17, R19 |
+| «Oltre la soglia, all'avvio della molitura» (Regole amministrative › Conformità) | «Chiedi un motivo, che resta nel Registro attività» | R15, R17, R19 |
 | «Modalità», «Resa manuale», «Resa di ripiego» (Regole amministrative › Conformità) | «Dallo storico», vuoto, 20 % | R4, R5 |
 | «Pesate di fine campagna precedente» (Regole amministrative › Conformità) | 30 giorni | R3 |
 | «Resa della campagna» (Regole amministrative › Conformità) | vuota | R4 |
@@ -118,7 +118,7 @@ Soglia 350 kg, preavviso 0,80, resa di ripiego 20 %, cliente senza fascicolo, de
 - Profilo: `clean_profile`, `update_profile` (`_carried_fascicolo`; «Da riconfermare» rifiutato se scritto dall'ufficio); regole: `clean_policy`, `update_policy` (`cap_above_legal`); `update_campaign_yield` (ADMINS).
 - Viste: `views/compliance.py` (`compliance/self-use/`, `export.csv`, `customers/{id}/compliance/` STAFF; `admin-policy/compliance/` GET STAFF, PATCH ADMINS; `compliance/campaigns/{id}/` ADMINS).
 - Soglie: `FASCICOLO_SELF_USE_MAX` 350 kg dal 25/08/2016, `MONTHLY_REG_MAX` 700 kg (migrazione `0061_e0_seed_thresholds.py`).
-- UI: `pages/SelfUsePage.jsx` (da d9c98631 le intestazioni della tabella sono brevi, `compliance.selfuse.columns.loaded` «Caricato qui», `destination` «Destinazione», `fascicolo` «Fascicolo»; «Molito altrove», «Residuo», «Destinazione» e, da a6df55d4, «Fascicolo» sono colonne nascoste all'inizio, `defaultHidden`; il profilo e le altre viste tengono `compliance.loaded_here`, `compliance.fields.destination` e `fascicolo`), `features/compliance/CustomerCompliancePanel.jsx`, `CompliancePolicyPanel.jsx`, `ComplianceBadges.jsx`, `useMillingStartGuard.jsx`, `StructuredReasonFields.jsx`; testi `compliance.*` in `locales/it/compliance.json`.
+- UI: `pages/SelfUsePage.jsx` (da d9c98631 le intestazioni della tabella sono brevi, `compliance.selfuse.columns.loaded` «Caricato qui», `destination` «Destinazione», `fascicolo` «Fascicolo»; «Molito altrove», «Residuo», «Destinazione» e, da a6df55d4, «Fascicolo» sono colonne nascoste all'inizio, `defaultHidden`; il profilo e le altre viste tengono `compliance.loaded_here`, `compliance.fields.destination` e `fascicolo`), `features/compliance/CustomerCompliancePanel.jsx`, `CompliancePolicyPanel.jsx`, `ComplianceBadges.jsx`, `useMillingStartGuard.jsx`, `StructuredReasonFields.jsx`; testi `compliance.*` in `locales/it/compliance.json` (da 64ac288f la scelta `confirm` di «Oltre la soglia, all'avvio della molitura», `compliance.policy.modes.confirm`, dice «Chiedi un motivo, che resta nel Registro attività»; prima «… che va nell'audit»).
 - Test: `apps/backend/oilmill/tests/test_compliance.py`, `test_compliance_guards.py`, `test_self_use_api.py`; E2E `tests/e2e/compliance.spec.js`.
 - Specifiche: `docs/specs/fase-2-pagamenti-e-limiti.md` R1, R3; `docs/specs/amministrazione-sian.md` §1.2; `docs/specs/amministrazione-sian-pacchetti.md` §3 (ADM-1); revisione A1-A12 in `docs/specs/amministrazione-revisione-ondata-e.md`. La soglia mensile (500 o 700 kg) è una domanda all'ICQRF in `docs/piano-ripresa.md` §7.
 

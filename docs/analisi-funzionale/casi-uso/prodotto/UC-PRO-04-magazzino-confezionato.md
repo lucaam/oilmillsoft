@@ -5,9 +5,9 @@ area: Confezionamento, etichette e vendita
 attori: [Ufficio, Amministrazione, Banco]
 revisori: [Ufficio, Banco]
 stato: da revisionare
-versione: 11
-aggiornato: 2027-01-01
-codice: 30246f49
+versione: 12
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-PRO-04 · Gestire il magazzino del confezionato
@@ -90,7 +90,7 @@ Da lì escono come vendita con DDT, vendita al banco, omaggio, invio al punto ve
 | R33 | Lo storno di uno svuotamento toglie l'olio dalla botte; se l'olio non c'è più è rifiutato. | Blocco |
 | R34 | Un lotto del frantoio si storna solo senza altri movimenti oltre alla produzione e senza DDT emessi. | Blocco |
 | R35 | Il banco vede i lotti con la TMC più vicina per primi. | Calcolo |
-| R36 | Ufficio e amministratori vedono il magazzino, creano i lotti e registrano movimenti e vendite con DDT. Tablet, mulettista e sola lettura no. | Permesso |
+| R36 | Ufficio e amministratori vedono il magazzino, creano i lotti e registrano movimenti e vendite con DDT; «Rottura» e «Omaggio» li registra chi può rettificare (all'inizio gli amministratori), come le perdite degli altri magazzini, e per l'ufficio il modulo parte da «Punto vendita aziendale». Tablet, mulettista e sola lettura no. | Permesso · configurabile · scelta provvisoria · cambiata il 02/01/2027 |
 | R37 | Stornare i movimenti è solo degli amministratori, all'inizio. | Permesso · configurabile |
 | R38 | Rimettere in vendita i resi è solo degli amministratori, all'inizio. | Permesso · configurabile |
 | R39 | Quando l'olio «in attesa» della botte viene classificato, anche i lotti del frantoio confezionati da quella botte prendono la nuova categoria ([UC-PRO-01](UC-PRO-01-confezionamento.md) R21): da lì escono come gli altri lotti, salvo il lampante (R40). Lo storno della classificazione li riporta «in attesa». | Automatico · cambiata il 29/12/2026 |
@@ -98,6 +98,7 @@ Da lì escono come vendita con DDT, vendita al banco, omaggio, invio al punto ve
 | R41 | Un invio al punto vendita aziendale registrato prima del blocco (R18, R40) resta valido anche se il lotto è «in attesa» o lampante: si storna, oppure le sue confezioni rientrano come reso. | Registro |
 | R42 | Lo svuotamento di un lotto lampante in una botte che contiene olio di un'altra categoria chiede una conferma: «La botte contiene olio di un'altra categoria: conferma lo svuotamento del lampante.». Confermato, il sistema avvisa: «La botte ha ora olio di più categorie: omogeneizzala con un'operazione O1 (cambio di categoria).». In una botte vuota o con solo lampante non chiede nulla. | Conferma · decisa dall'integratore il 31/12/2026 · cambiata il 01/01/2027 |
 | R43 | Quando lo svuotamento di un lotto chiede una conferma, gli avvisi compaiono in vista sotto «Avvisi da confermare» e l'unico pulsante diventa «Conferma lo svuotamento»: resta disattivato per un istante e finché il modulo non è valido, e Invio riporta agli avvisi senza inviare nulla. | Conferma · cambiata il 01/01/2027 |
+| R44 | Quando la classificazione della botte riclassifica un lotto del frantoio «in attesa», il lotto riceve una sua riga O0, in litri, con l'avviso «Classificazione del lotto da verificare»; la sua L resta «in attesa» ([UC-SIA-03](../sian/UC-SIA-03-classificare-olio.md) R29). | Automatico · cambiata il 02/01/2027 |
 
 ## Esempio
 Lotto L26-0012: 20 bottiglie da 0,75 L dalla botte P1, con 13,74 kg di olio sfuso. Litri 15,00; densità 13,74 ÷ 15,00 = 0,9160.
@@ -151,6 +152,7 @@ Un altro reso di 6 bottiglie è rifiutato: ne sono uscite verso altri 7, già re
 | D10 | La TMC proposta a 18 mesi va bene per il vostro olio confezionato? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 26 del piano di ripresa): il titolare può cambiarla. È una prassi, non un obbligo di legge (R3). |
 | D11 | Confezionate olio non ancora classificato? Basta una conferma, o va impedito? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 10 del piano di ripresa): il titolare può cambiarla. Oggi basta «Conferma e registra» (R6); il lotto non si vende finché l'olio della botte non è classificato (R18, R39), e solo allora ha l'etichetta completa ([UC-PRO-03](UC-PRO-03-etichette.md)). |
 | D12 | Vi capita di svuotare in una botte con olio extra vergine o vergine le confezioni di un lotto diventato lampante? Il sistema deve chiedere una conferma e ricordare che la categoria della botte va rivista? | Titolare | Decisa dall'integratore il 31/12/2026: sì, lo svuotamento di un lotto lampante in una botte con olio di un'altra categoria chiede una conferma, con l'avviso di omogeneizzare la botte; il titolare può cambiarla. Corretto in 231fe52c (R42). |
+| D13 | Il programma ora fa così (R36): rotture e omaggi del prodotto confezionato li registra chi può rettificare, all'inizio l'amministrazione, mentre l'ufficio registra punto vendita, svuotamento e reso. Va bene? | Titolare | È una scelta provvisoria (scelta 91 del piano di ripresa): la conferma il titolare. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -164,6 +166,7 @@ Un altro reso di 6 bottiglie è rifiutato: ne sono uscite verso altri 7, già re
 - Specifiche: `docs/specs/confezionato-lampante-e-attesa.md` §2 (uscite di un lotto lampante o «in attesa», §2.2 blocco e non avviso); `docs/specs/parere-ondata-h.md` §4.2 punto 8; `docs/specs/revisione-dominio-ondata-h.md` (A-1, M-2, M-5). Domande esterne: codice SIAN della rottura (F-ICQRF-3), rimessa in vendita dei resi (Q-H-ICQRF-7), S1-S3 (Q-H-ICQRF-11), X in botte biologica o DOP (Q-H-ICQRF-13). Scelte provvisorie 7, 10, 22, 26 in `docs/piano-ripresa.md` §4.
 - Da 86a19553 (#110) il modulo dei movimenti mostra tutti gli avvisi di un 409 (`stock.warnings.<code>` o il testo del server) e rimanda l'unione dei codici chiesti; un cambio di botte, di tipo o di categoria li azzera. La conferma dell'olio misto dice che la botte perde lo stato bio o DOP/IGP, come `stock.py`. Da 231fe52c (#112) lo svuotamento del lampante (R42).
 - Da c26e6ba8 (#128) la riga del lotto offre «Registra movimento» e «Storico» (`labels.stock.move`, `history`); dopo il 409 l'avviso viene portato in vista e prende il focus, e il pulsante di conferma resta disattivato per 600 ms e finché il modulo non è valido (R43; `labels.stock.to_confirm`, `mix_confirm`). Lo storico e i formati offrono «Riprova».
+- Da 3215ee6c (#168) `finished_goods.ADJUSTMENT_KINDS = (gift, breakage)`: `MovementsView.get_permissions` aggiunge `policy_roles("stock_adjustment_roles")` su quelle scritture (403 fuori dalla politica), e `MovementFlyout` non le offre senza `can(user, 'stock.adjust')` (R36). Da 4c8d4c74 (#165) nessun avviso che il server chiede di confermare si conferma senza averlo visto, in ogni modulo.
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

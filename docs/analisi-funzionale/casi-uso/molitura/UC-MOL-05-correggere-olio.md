@@ -5,9 +5,9 @@ area: Coda e molitura
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 5
-aggiornato: 2026-12-31
-codice: 30246f49
+versione: 6
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-MOL-05 · Correggere l'olio dopo la molitura
@@ -121,6 +121,7 @@ Due correzioni piccole non aggirano la seconda conferma (C). Gli addebiti della 
 - Viste: `apps/backend/oilmill/views/compliance.py` (`POST /api/v1/milling-batches/{id}/oil-corrections/`, `GET /api/v1/oil-corrections/`, `…/{id}/approve/`, `…/reject/` con `policy_roles("oil_correction_roles")`; `…/cancel/` STAFF, poi richiedente o ADMINS nel servizio).
 - Modello: `OilCorrection` in `models.py` (stati `pending`, `applied`, `rejected`, `cancelled`; `baseline_kg`, `cumulative_deviation_percent`, `crosses_fascicolo_threshold`); `AdminPolicy` sezione `compliance`: `oil_correction_roles` `admins`, `oil_correction_four_eyes_percent` 2.00 (null = mai), `oil_edit_lock` `completion`.
 - Effetti: `stock.on_oil_corrected` (movimento `correction`, 409 `stock_negative`), `sian_hooks.on_oil_corrected` (bozza o rettifica), `reconciliation.refresh`, `staff_alerts` (`oil_correction.requested`, `oil_correction.threshold_crossed`, `oil_correction.decided`); controllo SIAN `pending_correction` in `services/sian/checks.py` (da c3ab18ec nomina la correzione in attesa, `correction_id`); consegna bloccata con `correction_pending` in `services/molenda.py`; destinazione con `destination_lock`.
+- Concorrenza con i pagamenti (0c0e8f95): una correzione su una partita mentre l'ufficio assegna o toglie un'assegnazione di un pagamento che paga già quella partita, o mentre la consegna di un'altra partita prende l'acconto di quel pagamento, non va più in deadlock: `credits.allocate`, `unallocate` e `_allocate_advances` bloccano anche le partite che il pagamento paga già (`_payment_partite`, nome da 3c85007b; gli acconti con SKIP LOCKED). Test della sezione 7 di `tests/test_lock_order_payments.py` (per esempio `test_an_allocation_of_a_payment_racing_the_oil_correction_of_a_partita_it_already_pays_never_deadlocks`). Da 43116200 un deadlock o un errore di serializzazione che il database annulla risponde 503 `database_conflict` («Un'altra operazione ha appena cambiato gli stessi dati: riprova.», `offline.codes.database_conflict`) con `Retry-After: 1` (`oilmill/errors.py`, `RETRY_SQLSTATES`), non più 500.
 - UI: `apps/web-ui/src/features/compliance/OilCorrectionAction.jsx`, `OilCorrectionFlyout.jsx`, `pendingCorrections.js`; apertura da `QueuePage.submitOil` su `oil_locked`; capability `oil.correct` = `{ policy: 'oil_correction_roles' }`.
 - Test: `apps/backend/oilmill/tests/test_oil_corrections.py`, `test_compliance.py`, `test_compliance_guards.py`; E2E `tests/e2e/compliance.spec.js`, `staff-notifications.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian.md` §4.1, `docs/specs/amministrazione-sian-pacchetti.md` §3 (ADM-1, ADM1-P14), `docs/specs/amministrazione-revisione-ondata-e.md` A2, A3, A4. Le tolleranze di misura sono una domanda per l'ICQRF (`docs/piano-ripresa.md` §7).

@@ -5,9 +5,9 @@ area: Controllo e regole
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 8
-aggiornato: 2027-01-01
-codice: 30246f49
+versione: 9
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-CTR-01 · La dashboard
@@ -131,4 +131,4 @@ La partita 15 da 2.000 kg e la 16 da 200 kg hanno la stessa durata stimata (R15)
 | X6 | R9, D5 | Nessun evento all'ufficio per un dispositivo che non si fa sentire. | Un evento del gruppo `staff` (per esempio `device.stale`), secondo D5. |
 | X7 | R14, R25 | Da d3b10a1 le stime usano i tempi misurati appena ce ne sono 3, ma `dashboard.prediction_desc` (`locales/it/dashboard.json:30`, mostrato da `pages/Dashboard.jsx:235`) dice ancora «Stime calcolate dai tempi attesi delle Impostazioni.» e la pagina non legge `kpis.estimates_source`. **Risolta in 29be4b7b il 29/12/2026**: il testo segue `estimates_source`, con un terzo caso misto (R25). | Scegliere il testo da `estimates_source`, per esempio «Stime dalle ultime operazioni misurate.» oppure quello di oggi. |
 | X8 | R24, D1 | `pages/Dashboard.jsx:45` chiama `/dashboard/summary/?period=` senza `campaign` e ignora `campaign`, `previous_campaign`, `customers_total` e `oil_kg_*` (1ac2ddc): la pagina non dice che i numeri sono della campagna in corso, a luglio mostra zeri senza spiegazione e «Olio prodotto» resta in litri. Le righe in molitura delle previsioni (5ae6bcc) non hanno lo stato (R26). **Risolta in 29be4b7b e bc33fccd il 29/12/2026**: la campagna si nomina e si sceglie (anche nell'indirizzo), la campagna in corso vuota propone la precedente, l'olio è in kg con i litri e la divisione per conto, e le partite in molitura dicono «In molitura dalle …» (R6, R24, R26, R27); da confermare con D1. | Mostrare l'etichetta della campagna con la scelta della campagna e il rimando alla precedente quando quella in corso è vuota; olio in kg; stato nella tabella delle previsioni. Da decidere con D1. |
-| X9 | R14 | Da ee895ff3 `_estimate` usa il tempo configurato anche quando è 0 (`configured if configured is not None else default`, `services/insights.py:56`), mentre prima lo 0 tornava a 15, 25 o 50. I campi non sono nulli (`models.py:1182-1184`) e non c'è una migrazione dei dati: un'installazione che aveva salvato 0 prima del minimo di 1 minuto ha previsioni a 0 minuti finché qualcuno non salva un valore. Senza dati in produzione riguarda solo installazioni di prova. **Risolta in 3d1f73f3 il 30/12/2026**: `_estimate` tratta come assente un tempo `<= 0` e la migrazione dei dati 0152 riporta gli 0 salvati a 15, 25 e 50 minuti (R14): le due proposte insieme. | Una migrazione dei dati che riporti gli 0 ai valori iniziali, o lo 0 trattato come assente in `_estimate`. |
+| X9 | R14 | Da ee895ff3 `_estimate` usa il tempo configurato anche quando è 0 (`configured if configured is not None else default`, `services/insights.py:56`), mentre prima lo 0 tornava a 15, 25 o 50. I campi non sono nulli (`models.py:1179-1181`) e non c'è una migrazione dei dati: un'installazione che aveva salvato 0 prima del minimo di 1 minuto ha previsioni a 0 minuti finché qualcuno non salva un valore. Senza dati in produzione riguarda solo installazioni di prova. **Risolta in 3d1f73f3 il 30/12/2026**: `_estimate` tratta come assente un tempo `<= 0` e la migrazione dei dati 0152 riporta gli 0 salvati a 15, 25 e 50 minuti (R14): le due proposte insieme. | Una migrazione dei dati che riporti gli 0 ai valori iniziali, o lo 0 trattato come assente in `_estimate`. |
