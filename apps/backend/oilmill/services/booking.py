@@ -198,6 +198,10 @@ def _parse_time(text):
     return time(int(match.group(1)), int(match.group(2)))
 
 
+DAY_NAMES = {"mon": "Lunedì", "tue": "Martedì", "wed": "Mercoledì", "thu": "Giovedì", "fri": "Venerdì", "sat": "Sabato",
+             "sun": "Domenica"}
+
+
 def parse_weekly_hours(value, slot_minutes) -> dict:
     """The weekly hours checked: known days, ``HH:MM`` ranges in order, not overlapping, each at least a slot long;
     ``ValueError`` otherwise."""
@@ -208,24 +212,24 @@ def parse_weekly_hours(value, slot_minutes) -> dict:
         if day not in BookingCalendar.WEEKDAYS:
             raise ValueError(f"Giorno sconosciuto: {day}.")
         if not isinstance(ranges, list):
-            raise ValueError(f"{day}: serve un elenco di fasce orarie.")
+            raise ValueError(f"{DAY_NAMES[day]}: serve un elenco di orari di apertura.")
         parsed = []
         for item in ranges:
             if not isinstance(item, (list, tuple)) or len(item) != 2:
-                raise ValueError(f"{day}: ogni fascia è [inizio, fine].")
+                raise ValueError(f"{DAY_NAMES[day]}: ogni orario di apertura è [inizio, fine].")
             try:
                 start, end = _parse_time(item[0]), _parse_time(item[1])
             except ValueError:
-                raise ValueError(f"{day}: orari nel formato HH:MM.") from None
+                raise ValueError(f"{DAY_NAMES[day]}: orari nel formato HH:MM.") from None
             minutes = (end.hour * 60 + end.minute) - (start.hour * 60 + start.minute)
             if minutes < slot_minutes:
-                raise ValueError(f"{day}: la fascia {item[0]}-{item[1]} è più corta della durata della fascia oraria "
+                raise ValueError(f"{DAY_NAMES[day]}: l'apertura {item[0]}-{item[1]} è più corta di una fascia oraria "
                                  f"({slot_minutes} minuti).")
             parsed.append((start, end))
         parsed.sort()
         for (_s1, e1), (s2, _e2) in zip(parsed, parsed[1:], strict=False):
             if s2 < e1:
-                raise ValueError(f"{day}: le fasce orarie si sovrappongono.")
+                raise ValueError(f"{DAY_NAMES[day]}: gli orari di apertura si sovrappongono.")
         if parsed:
             result[day] = [[f"{s:%H:%M}", f"{e:%H:%M}"] for s, e in parsed]
     return {day: result[day] for day in BookingCalendar.WEEKDAYS if day in result}
