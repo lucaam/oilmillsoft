@@ -1,8 +1,8 @@
-import { Suspense, useState } from 'react'
+import { Suspense, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router-dom'
 import {
-  ActionIcon, Anchor, AppShell as Shell, Avatar, Box, Button, Center, Divider, Group, Indicator, Loader, NativeSelect, Popover,
+  ActionIcon, Anchor, AppShell as Shell, Avatar, Box, Button, Center, Divider, Flex, Group, Indicator, Loader, NativeSelect, Popover,
   ScrollArea, Stack, Switch, Text,
 } from '@mantine/core'
 import { IconBell, IconHelpCircle, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLogout, IconMenu2, IconX } from '@tabler/icons-react'
@@ -25,6 +25,9 @@ import classes from './AppShell.module.css'
 
 // The milling tablet needs the whole width for the queue board: its sidebar starts closed.
 const SIDEBAR_CLOSED_IN_TOUCH_ROLES = ['tablet']
+// The public TV board, which the shell holds for the staff who keep the full-screen views in it:
+// never the news banner over it.
+const PAGES_WITHOUT_NEWS = ['public_queue']
 
 const chrome = { background: 'var(--app-chrome)', borderColor: 'var(--app-chrome-border)' }
 const MAIN_ID = 'app-main'
@@ -55,8 +58,8 @@ function AppVersion({ app }) {
   )
 }
 
-// onOpenNews: the dialog of the latest news, null when there are none
-function UserMenu({ user, app, colorMode, toggleColorMode, onLanguageChange, onLogout, onOpenNews }) {
+// onOpenNews: the dialog of the latest news, null when there are none; buttonRef: the menu's button
+function UserMenu({ user, app, colorMode, toggleColorMode, onLanguageChange, onLogout, onOpenNews, buttonRef }) {
   const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   const [touchMode, setTouchMode] = useTouchModePreference()
@@ -65,7 +68,7 @@ function UserMenu({ user, app, colorMode, toggleColorMode, onLanguageChange, onL
     <>
     <Popover opened={open} onChange={setOpen} position="bottom-end" width={280} shadow="md">
       <Popover.Target>
-        <ActionIcon variant="subtle" radius="xl" aria-label={t('shell.user_menu')} data-test-subj="shell-user-menu" onClick={() => setOpen((value) => !value)}>
+        <ActionIcon ref={buttonRef} variant="subtle" radius="xl" aria-label={t('shell.user_menu')} data-test-subj="shell-user-menu" onClick={() => setOpen((value) => !value)}>
           <Avatar name={userName || 'U'} color="brand" size={30} />
         </ActionIcon>
       </Popover.Target>
@@ -108,13 +111,15 @@ function UserMenu({ user, app, colorMode, toggleColorMode, onLanguageChange, onL
                 component="button"
                 type="button"
                 size="xs"
+                display="inline-flex"
+                mih="var(--app-touch-target)"
                 data-test-subj="shell-novita"
                 onClick={() => {
                   setOpen(false)
                   onOpenNews()
                 }}
               >
-                {t('novita.menu')}
+                <Flex component="span" align="center">{t('novita.menu')}</Flex>
               </Anchor>
             )}
           </Group>
@@ -148,6 +153,7 @@ export default function AppShell({
   const sidebarOpen = sidebarChoice ?? !(touch && SIDEBAR_CLOSED_IN_TOUCH_ROLES.includes(user?.role))
   const showNav = compact ? navOpen : sidebarOpen
   const novita = useNovita(app)
+  const userMenuButton = useRef(null)
 
   return (
     <Shell
@@ -200,6 +206,7 @@ export default function AppShell({
               onLanguageChange={onLanguageChange}
               onLogout={handleLogout}
               onOpenNews={novita.latest.length > 0 ? novita.openLatest : null}
+              buttonRef={userMenuButton}
             />
           </Group>
         </Group>
@@ -214,7 +221,7 @@ export default function AppShell({
       <Shell.Main id={MAIN_ID} tabIndex={-1} className={classes.main} style={{ background: 'var(--app-page)', '--app-header-height': `${HEADER_HEIGHT}px` }}>
         <SyncBanner />
         <UpdateBanner />
-        <NovitaBanner novita={novita} />
+        <NovitaBanner novita={novita} showBanner={!PAGES_WITHOUT_NEWS.includes(currentPage)} returnFocusTo={userMenuButton} />
         <PushPrompt user={user} />
         {error && <Box px={{ base: 'md', md: 'xl' }} pt="md"><ErrorAlert error={error} /></Box>}
         <Suspense fallback={<Center py="xl"><Loader /></Center>}>

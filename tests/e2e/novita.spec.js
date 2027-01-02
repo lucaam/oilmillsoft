@@ -146,11 +146,17 @@ test.describe('Novità della versione sul tablet @tablet', () => {
       await expect(dialog.getByTestId('novita-version-0.6.1')).toBeVisible()
       await expect(dialog.locator('[data-test-subj^="novita-version-"]')).toHaveCount(1)
       await expectTouchTarget(dialog.getByTestId('novita-dialog-close'), 'Chiudi in the dialog')
+      await expectTouchTarget(dialog.getByTestId('novita-dialog-all'), 'Tutte le novità')
 
       const recorded = page.waitForResponse(isSeenVersionPost)
       await dialog.getByTestId('novita-dialog-x').tap()
       expect((await recorded).request().postDataJSON()).toEqual({ version: RELEASE })
       await expect(banner).toHaveCount(0)
+      // the opener is gone: the focus goes to the user menu
+      await expect(page.getByTestId('shell-user-menu')).toBeFocused()
+
+      await page.getByTestId('shell-user-menu').tap()
+      await expectTouchTarget(page.getByTestId('shell-novita'), 'Novità in the user menu')
     })
   })
 })

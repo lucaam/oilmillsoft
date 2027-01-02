@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import UiProvider from '../../../ui/UiProvider'
 import useCurrentUser from '../../../hooks/useCurrentUser'
 import AppShell from '../../../components/AppShell'
 import FullscreenLayout from '../../../components/FullscreenLayout'
 import { resetInstallForTests } from '../../../pwa/install'
+import { getNetworkState } from '../../../offline/network'
+import { routeForPath } from '../../../routes'
 import { resetNewsForTests } from '../news'
 
 vi.mock('../../../notifications/NotificationProvider', () => ({
@@ -30,8 +32,9 @@ const NEWS = {
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
 
 // The server at the boundary of fetch: /auth/state/ of `user` with `app`; /novita.json, a 404 when
-// `news` is null (outside a release image) and an HTML page when it is a text (a dev server's
-// fallback); POST /auth/seen-version/ answering `seenStatus`.
+// `news` is null (outside a release image), an HTML page when it is a text (a dev server's
+// fallback), the answer of `news` when it is a function; POST /auth/seen-version/ answering
+// `seenStatus`.
 function serve({ user = OFFICE, app, news = NEWS, seenStatus = 204 }) {
   const server = { app: { commit: 'c45d1fd', ...app }, posted: [], newsReads: 0 }
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
@@ -42,6 +45,7 @@ function serve({ user = OFFICE, app, news = NEWS, seenStatus = 204 }) {
     if (pathname === '/novita.json') {
       server.newsReads += 1
       if (news === null) return new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/html' } })
+      if (typeof news === 'function') return news()
       return typeof news === 'string' ? new Response(news, { status: 200, headers: { 'Content-Type': 'text/html' } }) : json(news)
     }
     if (pathname === '/api/v1/auth/seen-version/' && init.method === 'POST') {
@@ -56,15 +60,16 @@ function serve({ user = OFFICE, app, news = NEWS, seenStatus = 204 }) {
   return server
 }
 
-// The signed-in app as main.jsx mounts it: the shell for the staff pages, the full-screen layout
-// for the forklift's key pad.
+// The signed-in app as main.jsx mounts it: the shell for the staff pages (the TV board too), the
+// full-screen layout for the forklift's key pad.
 function SignedIn() {
   const { user, app } = useCurrentUser()
+  const location = useLocation()
   if (!user) return null
   const shell = (
     <AppShell
       branding={{ mill_name: 'Frantoio', mill_logo_url: '' }}
-      currentPage="dashboard"
+      currentPage={routeForPath(location.pathname)?.id}
       user={user}
       app={app}
       error=""
@@ -81,6 +86,7 @@ function SignedIn() {
       <Route element={shell}>
         <Route path="/dashboard" element={<p>pagina</p>} />
         <Route path="/weighings" element={<p>pesate</p>} />
+        <Route path="/public_queue" element={<p>tabellone</p>} />
       </Route>
       <Route element={<FullscreenLayout branding={{ mill_name: 'Frantoio', mill_logo_url: '' }} landingPath="/tablet_customers" user={user} onLogout={vi.fn()} />}>
         <Route path="/tablet_customers" element={<p>vista tablet</p>} />
@@ -89,9 +95,10 @@ function SignedIn() {
   )
 }
 
-function openApp(path = '/dashboard') {
+// transitions: the dialog leaves as in a browser, still on the page while it fades out
+function openApp(path = '/dashboard', { transitions = false } = {}) {
   return render(
-    <UiProvider env="test">
+    <UiProvider env={transitions ? undefined : 'test'}>
       <MemoryRouter initialEntries={[path]}>
         <SignedIn />
       </MemoryRouter>
@@ -277,5 +284,142 @@ describe('the news of the versions', () => {
     await act(async () => {})
     expect(screen.queryByTestId('novita-banner')).toBeNull()
     expect(server.newsReads).toBe(0)
+  })
+
+  it('is never over the TV board the shell holds, while the menu keeps the news', async () => {
+    const server = serve({ app: { version: '0.6.1', seen_version: '0.6.0' } })
+    openApp('/public_queue')
+    expect(await screen.findByText('tabellone')).toBeInTheDocument()
+    fireEvent.click(await newsReadFromMenu())
+    expect(versionsIn(screen.getByTestId('novita-dialog'))).toEqual(['novita-version-0.6.1', 'novita-version-0.6.0', 'novita-version-0.5.4'])
+    expect(screen.queryByTestId('novita-banner')).toBeNull()
+    expect(server.newsReads).toBe(1)
+  })
+
+  it('lists at most the five newest unseen versions from the banner', async () => {
+    const versions = ['0.7.0', '0.6.3', '0.6.2', '0.6.1', '0.6.0', '0.5.2', '0.5.1'].map((version) => ({ version, date: '2027-01-02', items: [`Novità ${version}.`] }))
+    serve({ app: { version: '0.7.0', seen_version: '0.5.0' }, news: { versions } })
+    openApp()
+    expect(await banner()).toHaveTextContent('Novità della versione 0.7.0')
+    fireEvent.click(screen.getByTestId('novita-banner-open'))
+    expect(versionsIn(screen.getByTestId('novita-dialog'))).toEqual(['0.7.0', '0.6.3', '0.6.2', '0.6.1', '0.6.0'].map((version) => `novita-version-${version}`))
+  })
+
+  it('keeps the first of a version given twice, and shows no date that is not a day', async () => {
+    serve({
+      app: { version: '0.6.1', seen_version: '0.5.0' },
+      news: {
+        versions: [
+          { version: '0.6.1', date: 'ieri', items: ['La prima.'] },
+          { version: '0.6.1', date: '2027-01-02', items: ['La seconda.'] },
+          { version: '0.6.0', date: '2026-12-30T10:00:00', items: ['Con un orario.'] },
+          { version: '0.5.4', date: '2026-12-20', items: ['Con la data.'] },
+        ],
+      },
+    })
+    openApp()
+    fireEvent.click(within(await banner()).getByTestId('novita-banner-open'))
+    const dialog = screen.getByTestId('novita-dialog')
+    expect(versionsIn(dialog)).toEqual(['novita-version-0.6.1', 'novita-version-0.6.0', 'novita-version-0.5.4'])
+    expect(within(dialog).getByTestId('novita-version-0.6.1')).toHaveTextContent('La prima.')
+    expect(within(dialog).queryByText('La seconda.')).toBeNull()
+    for (const version of ['0.6.1', '0.6.0']) expect(within(dialog).getByTestId(`novita-version-${version}`)).not.toHaveTextContent('Pubblicata')
+    expect(within(dialog).getByTestId('novita-version-0.5.4')).toHaveTextContent('Pubblicata il 20 dicembre 2026')
+  })
+
+  it('reads the file once per page load, however many times the shell comes back', async () => {
+    const server = serve({ user: FORKLIFT, app: { version: '0.6.1', seen_version: '0.6.0' } })
+    openApp('/tablet_customers')
+    fireEvent.click(await screen.findByTestId('fullscreen-nav-menu'))
+    fireEvent.click(screen.getByTestId('fullscreen-nav-weighings'))
+    expect(await banner()).toBeInTheDocument()
+    fireEvent.click(within(screen.getByTestId('app-sidebar')).getByTestId('shell-nav-item-tablet_customers'))
+    expect(await screen.findByText('vista tablet')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('fullscreen-nav-menu'))
+    fireEvent.click(screen.getByTestId('fullscreen-nav-weighings'))
+    expect(await banner()).toBeInTheDocument()
+    expect(server.newsReads).toBe(1)
+  })
+
+  it.each([
+    ['a proxy page 503', () => new Response('<h1>503</h1>', { status: 503, headers: { 'Content-Type': 'text/html' } })],
+    ['a network error', () => { throw new TypeError('Failed to fetch') }],
+  ])('leaves the state of the network alone when the file fails with %s', async (_case, news) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const server = serve({ app: { version: '0.6.1', seen_version: '' }, news })
+    openApp()
+    await waitFor(() => expect(server.newsReads).toBe(1))
+    await act(async () => {})
+    expect(getNetworkState()).toMatchObject({ reachable: true, failureReason: null })
+    expect(screen.queryByTestId('novita-banner')).toBeNull()
+  })
+
+  it('is a region named by its title, inside a polite live region that is there before it', async () => {
+    let answer
+    const server = serve({ app: { version: '0.6.1', seen_version: '0.6.0' }, news: () => new Promise((resolve) => { answer = resolve }) })
+    openApp()
+    await waitFor(() => expect(server.newsReads).toBe(1))
+    const live = screen.getByTestId('novita-live')
+    expect(live).toHaveAttribute('aria-live', 'polite')
+    expect(live).toBeEmptyDOMElement()
+    answer(json(NEWS))
+    const shown = await banner()
+    expect(screen.getByRole('region', { name: 'Novità della versione 0.6.1' })).toBe(shown)
+    expect(shown.parentElement.closest('[aria-live="polite"]')).toBe(live)
+  })
+
+  it('gives the links of the menu and of the dialog the touch target', async () => {
+    serve({ app: { version: '0.6.1', seen_version: '0.6.1' } })
+    openApp()
+    const item = await newsReadFromMenu()
+    fireEvent.click(item)
+    const all = within(screen.getByTestId('novita-dialog')).getByTestId('novita-dialog-all')
+    for (const link of [item, all]) {
+      expect(link.style.minHeight).toBe('var(--app-touch-target)')
+      expect(link.style.display).toBe('inline-flex')
+    }
+  })
+
+  describe('gives the focus back to the user menu when the opener is gone', () => {
+    const menuButton = () => screen.getByTestId('shell-user-menu')
+
+    it('after the dialog of the banner', async () => {
+      serve({ app: { version: '0.6.1', seen_version: '0.6.0' } })
+      openApp()
+      fireEvent.click(within(await banner()).getByTestId('novita-banner-open'))
+      fireEvent.click(within(screen.getByTestId('novita-dialog')).getByTestId('novita-dialog-x'))
+      expect(screen.queryByTestId('novita-banner')).toBeNull()
+      await waitFor(() => expect(menuButton()).toHaveFocus())
+    })
+
+    it('after the exit of the dialog, when the focus was still in it', async () => {
+      serve({ app: { version: '0.6.1', seen_version: '0.6.0' } })
+      openApp('/dashboard', { transitions: true })
+      fireEvent.click(within(await banner()).getByTestId('novita-banner-open'))
+      const close = await screen.findByTestId('novita-dialog-x')
+      close.focus()
+      fireEvent.click(close)
+      await waitFor(() => expect(menuButton()).toHaveFocus())
+      expect(screen.queryByTestId('novita-dialog')).toBeNull()
+    })
+
+    it('after the dialog of the menu', async () => {
+      serve({ app: { version: '0.6.1', seen_version: '0.6.1' } })
+      openApp()
+      fireEvent.click(await newsReadFromMenu())
+      expect(screen.queryByTestId('shell-novita')).toBeNull() // the menu closed
+      fireEvent.click(within(screen.getByTestId('novita-dialog')).getByTestId('novita-dialog-close'))
+      await waitFor(() => expect(menuButton()).toHaveFocus())
+    })
+
+    it('after «Chiudi» on the banner', async () => {
+      serve({ app: { version: '0.6.1', seen_version: '0.6.0' } })
+      openApp()
+      const dismiss = within(await banner()).getByTestId('novita-banner-dismiss')
+      dismiss.focus()
+      fireEvent.click(dismiss)
+      expect(screen.queryByTestId('novita-banner')).toBeNull()
+      expect(menuButton()).toHaveFocus()
+    })
   })
 })

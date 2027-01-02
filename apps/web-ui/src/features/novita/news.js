@@ -5,6 +5,7 @@ export const NEWS_MAX_VERSIONS = 5
 
 const NONE = Object.freeze([])
 const RELEASE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
+const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 // [major, minor, patch] of a release "X.Y.Z" without leading zeros, as the server accepts it; null
 // for anything else: a development or dry-run build ("sviluppo", "0.0.1-dryrun") has no news.
@@ -20,14 +21,21 @@ function compareReleases(a, b) {
 const isLine = (item) => typeof item === 'string' && item.trim() !== ''
 
 // The releases of /novita.json with something to say, newest first: { version, date, items, release }.
+// A version given twice is the first one; a date that is not YYYY-MM-DD is none.
 export function parseNews(data) {
   const entries = Array.isArray(data?.versions) ? data.versions : []
+  const seen = new Set()
   return entries
     .map((entry) => ({ entry, release: releaseVersion(entry?.version) }))
     .filter(({ entry, release }) => release && Array.isArray(entry.items) && entry.items.some(isLine))
+    .filter(({ entry }) => {
+      if (seen.has(entry.version)) return false
+      seen.add(entry.version)
+      return true
+    })
     .map(({ entry, release }) => ({
       version: entry.version,
-      date: typeof entry.date === 'string' ? entry.date : '',
+      date: typeof entry.date === 'string' && DAY.test(entry.date) ? entry.date : '',
       items: entry.items.filter(isLine),
       release,
     }))
