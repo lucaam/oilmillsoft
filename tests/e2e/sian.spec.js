@@ -148,43 +148,49 @@ test.describe.serial('Registro SIAN', () => {
   })
 
   test('ADM4-2b: with four eyes the first confirmation waits for a second user; the same user is refused, another one confirms', async ({ page }) => {
-    await loginAs(page, 'admin')
-    const adm4 = sianApi(page)
-    await adm4.withPolicy({ sian_four_eyes: true }, async () => {
-      const { ticket, line } = await adm4.milledT0A({ oilKg: '45.00' })
-      const url = registry({ tab: 'drafts', ticket_id: ticket.id })
-      await page.goto(url)
-      await page.locator(`[data-test-subj="checkboxSelectRow-${line.id}"]`).check()
-      await page.locator('[data-test-subj="sian-confirm"]').click()
-      await expect(page.locator('[data-test-subj="sian-confirm-modal"] [data-test-subj="sian-confirm-summary"]')).toContainText(/quattro occhi|four eyes/)
-      const first = await acknowledgeAndConfirm(page)
-      expect(first.results[0].outcome).toBe('awaiting_second')
-      await expect(page.locator(`[data-test-subj="sian-status-${line.id}"]`)).toHaveText(STATUS.awaiting)
+    // the superuser turns the four eyes on and off again: an administrator cannot turn them off
+    const superuser = await superuserRequest()
+    try {
+      await loginAs(page, 'admin')
+      const adm4 = sianApi(page)
+      await sianApi(superuser).withPolicy({ sian_four_eyes: true }, async () => {
+        const { ticket, line } = await adm4.milledT0A({ oilKg: '45.00' })
+        const url = registry({ tab: 'drafts', ticket_id: ticket.id })
+        await page.goto(url)
+        await page.locator(`[data-test-subj="checkboxSelectRow-${line.id}"]`).check()
+        await page.locator('[data-test-subj="sian-confirm"]').click()
+        await expect(page.locator('[data-test-subj="sian-confirm-modal"] [data-test-subj="sian-confirm-summary"]')).toContainText(/quattro occhi|four eyes/)
+        const first = await acknowledgeAndConfirm(page)
+        expect(first.results[0].outcome).toBe('awaiting_second')
+        await expect(page.locator(`[data-test-subj="sian-status-${line.id}"]`)).toHaveText(STATUS.awaiting)
 
-      // the same user again: the second confirmation is someone else's
-      await page.locator(`[data-test-subj="checkboxSelectRow-${line.id}"]`).check()
-      await page.locator('[data-test-subj="sian-confirm"]').click()
-      const modal = page.locator('[data-test-subj="sian-confirm-modal"]')
-      await expect(modal.locator('[data-test-subj="sian-confirm-four-eyes"]')).toContainText(/un altro utente|another user/)
-      await expect(modal.locator('[data-test-subj="sian-confirm-submit"]')).toBeDisabled()
-      await modal.locator('[data-test-subj="sian-confirm-cancel"]').click()
-      // and the API refuses it too
-      const refused = await adm4.client.post('/sian/operations/confirm/', { ids: [line.id], acknowledge: ['code_unverified', 'establishment_code', 'document_required'] })
-      expect(refused.status()).toBe(409)
-      expect((await refused.json()).code).toBe('four_eyes_same_user')
+        // the same user again: the second confirmation is someone else's
+        await page.locator(`[data-test-subj="checkboxSelectRow-${line.id}"]`).check()
+        await page.locator('[data-test-subj="sian-confirm"]').click()
+        const modal = page.locator('[data-test-subj="sian-confirm-modal"]')
+        await expect(modal.locator('[data-test-subj="sian-confirm-four-eyes"]')).toContainText(/un altro utente|another user/)
+        await expect(modal.locator('[data-test-subj="sian-confirm-submit"]')).toBeDisabled()
+        await modal.locator('[data-test-subj="sian-confirm-cancel"]').click()
+        // and the API refuses it too
+        const refused = await adm4.client.post('/sian/operations/confirm/', { ids: [line.id], acknowledge: ['code_unverified', 'establishment_code', 'document_required'] })
+        expect(refused.status()).toBe(409)
+        expect((await refused.json()).code).toBe('four_eyes_same_user')
 
-      // the superuser gives the second confirmation
-      await login(page)
-      await page.goto(url)
-      await page.locator(`[data-test-subj="sian-op-row-${line.id}"] [data-test-subj="sian-op-open"]`).click()
-      await expect(page.locator('[data-test-subj="sian-op-awaiting"]')).toContainText('e2e.admin')
-      await page.locator('[data-test-subj="sian-op-confirm"]').click()
-      const second = await acknowledgeAndConfirm(page)
-      expect(second.results[0].outcome).toBe('confirmed')
-      await expect(page.locator('[data-test-subj="sian-op-flyout"] [data-test-subj="sian-op-notice"]')).toBeVisible()
-      const stored = await adm4.line(line.id)
-      expect(stored).toMatchObject({ status: 'confirmed', confirmed_by: 'e2e.admin', second_confirmed_by: 'admin' })
-    })
+        // the superuser gives the second confirmation
+        await login(page)
+        await page.goto(url)
+        await page.locator(`[data-test-subj="sian-op-row-${line.id}"] [data-test-subj="sian-op-open"]`).click()
+        await expect(page.locator('[data-test-subj="sian-op-awaiting"]')).toContainText('e2e.admin')
+        await page.locator('[data-test-subj="sian-op-confirm"]').click()
+        const second = await acknowledgeAndConfirm(page)
+        expect(second.results[0].outcome).toBe('confirmed')
+        await expect(page.locator('[data-test-subj="sian-op-flyout"] [data-test-subj="sian-op-notice"]')).toBeVisible()
+        const stored = await adm4.line(line.id)
+        expect(stored).toMatchObject({ status: 'confirmed', confirmed_by: 'e2e.admin', second_confirmed_by: 'admin' })
+      })
+    } finally {
+      await superuser.dispose()
+    }
   })
 
   test('ADM4-2c: with four eyes an entry by hand waits for another user with its number and day; its author is refused, the superuser accepts it', async ({ page }) => {
@@ -196,26 +202,30 @@ test.describe.serial('Registro SIAN', () => {
         const adm4 = sianApi(page)
         const { ticket, line } = await adm4.milledT0A({ oilKg: '46.00' })
         const number = `2026/4E${String(Date.now()).slice(-6)}`
+        // the portal's date, another day of the fact's (from the weighing of the day before to the milling)
+        const { date_bounds: bounds } = await adm4.line(line.id)
+        const day = bounds.find((item) => item !== line.operation_date)
+        expect(day, `a day of ${JSON.stringify(bounds)} other than the fact's ${line.operation_date}`).toBeTruthy()
         await page.goto(registry({ tab: 'drafts', ticket_id: ticket.id, operation: line.id }))
         const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
         await flyout.locator('[data-test-subj="sian-op-manual"]').click()
         const modal = page.locator('[data-test-subj="sian-manual-modal"]')
         await expect(modal.locator('[data-test-subj="sian-manual-four-eyes"]')).toContainText(/altro utente|another user/)
-        await fillManual(modal, { number })
+        await fillManual(modal, { number, day })
         const posted = manualPosted(page)
         await modal.locator('[data-test-subj="sian-manual-save"]').click()
         const recorded = await posted
         expect(recorded.status()).toBe(201)
         expect(await recorded.json()).toMatchObject({
           id: line.id, status: 'awaiting_second', manual_entry: false, sian_operation_number: '', confirmed_by: 'e2e.admin', second_confirmed_by: null,
-          manual_pending: { sian_operation_number: number, operation_date: millDay() },
+          operation_date: line.operation_date, manual_pending: { sian_operation_number: number, operation_date: day },
         })
         await expect(modal).toHaveCount(0)
         // waiting, never said registered
         await expect(flyout.locator('[data-test-subj="sian-op-notice"]')).toContainText(/Registrazione a mano in attesa|Entry by hand waiting/)
         await expect(flyout.locator('[data-test-subj="sian-op-awaiting"]')).toContainText(number)
         await expect(flyout.locator('[data-test-subj="sian-op-manual-pending"]')).toContainText(number)
-        await expect(flyout.locator('[data-test-subj="sian-op-manual-pending"]')).toContainText(dayInText(millDay()))
+        await expect(flyout.locator('[data-test-subj="sian-op-manual-pending"]')).toContainText(dayInText(day))
         await expect(flyout.locator('[data-test-subj="sian-op-sian-number"]')).toHaveText('—')
         await flyout.locator('[data-test-subj="sian-op-close"]').click()
         const row = page.locator(`[data-test-subj="sian-op-row-${line.id}"]`)
@@ -247,7 +257,8 @@ test.describe.serial('Registro SIAN', () => {
         await expect(flyout.locator('[data-test-subj="sian-op-sian-number"]')).toHaveText(number)
         await expect(flyout.locator('[data-test-subj="sian-op-manual-pending"]')).toHaveCount(0)
         const stored = await adm4.line(line.id)
-        expect(stored).toMatchObject({ status: 'accepted', manual_entry: true, sian_operation_number: number, operation_date: millDay(),
+        await expect(flyout.locator('[data-test-subj="sian-op-operation-date"]')).toHaveText(dayPattern(day))
+        expect(stored).toMatchObject({ status: 'accepted', manual_entry: true, sian_operation_number: number, operation_date: day,
           confirmed_by: 'e2e.admin', second_confirmed_by: 'admin', manual_pending: null })
       })
     } finally {
@@ -300,6 +311,72 @@ test.describe.serial('Registro SIAN', () => {
     await expect(flyout.locator(`[data-test-subj="sian-status-${line.id}"]`)).toHaveText(STATUS.accepted)
     await expect(flyout.locator('[data-test-subj="sian-op-sian-number"]')).toHaveText(number)
     expect((await adm4.line(line.id)).history.map((event) => event.event_type)).toContain('sian.manual_recorded')
+  })
+
+  test('ADM4-2e: with the deadline a block and four eyes, a late entry by hand waits for the superuser, who accepts it with the deadline as a warning', async ({ page }) => {
+    const superuser = await superuserRequest()
+    try {
+      const rules = sianApi(superuser)
+      const { sian_check_policies: checksBefore } = await rules.policy()
+      // the operation is on the portal already: its deadline asks the reason of the delay, it never refuses the entry
+      await rules.withPolicy({ sian_four_eyes: true, sian_check_policies: { ...checksBefore, deadline: 'block' } }, async () => {
+        await loginAs(page, 'admin')
+        const adm4 = sianApi(page)
+        const number = `2026/LB${String(Date.now()).slice(-6)}`
+        const delay = 'Portale SIAN non raggiungibile per tre giorni'
+        await page.goto(registry({ tab: 'drafts' }))
+        await page.locator('[data-test-subj="sian-manual-open"]').click()
+        const modal = page.locator('[data-test-subj="sian-manual-modal"]')
+        await expect(modal.locator('[data-test-subj="sian-manual-four-eyes"]')).toBeVisible()
+        await modal.locator('[data-test-subj="sian-manual-code"]').selectOption('Z')
+        await modal.locator('[data-test-subj="sian-manual-kg"]').fill('7,5')
+        await modal.locator('[data-test-subj="sian-manual-notes"]').fill('Rettifica inventariale concordata durante il collaudo')
+        await fillManual(modal, { number, day: millDay(-30) })
+        const asked = manualPosted(page)
+        await modal.locator('[data-test-subj="sian-manual-save"]').click()
+        const question = await asked
+        expect(question.status()).toBe(409)
+        expect(await question.json()).toMatchObject({ code: 'confirmation_required', warnings: [{ code: 'deadline', severity: 'warn' }] })
+        const confirmation = modal.locator('[data-test-subj="sian-manual-confirmation"]')
+        await confirmation.locator('[data-test-subj="sian-manual-ack-deadline"]').check()
+        await confirmation.locator('[data-test-subj="sian-manual-deadline-code"]').selectOption('other')
+        await confirmation.locator('[data-test-subj="sian-manual-deadline-text"]').fill(delay)
+        const posted = manualPosted(page)
+        await modal.locator('[data-test-subj="sian-manual-save"]').click()
+        const recorded = await posted
+        expect(recorded.status()).toBe(201)
+        const line = await recorded.json()
+        expect(line).toMatchObject({ status: 'awaiting_second', manual_entry: false, confirmed_by: 'e2e.admin',
+          manual_pending: { sian_operation_number: number, operation_date: millDay(-30) } })
+        await expect(page.locator('[data-test-subj="toast"]').filter({ hasText: /Registrazione a mano in attesa|Entry by hand waiting/ })).toBeVisible()
+
+        // the superuser's review: the deadline a warning to acknowledge with its reason, never a block
+        await login(page)
+        await page.goto(registry({ tab: 'drafts', operation: line.id }))
+        const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
+        await expect(flyout.locator('[data-test-subj="sian-op-awaiting"]')).toContainText('e2e.admin')
+        await flyout.locator('[data-test-subj="sian-op-confirm"]').click()
+        const confirmModal = page.locator('[data-test-subj="sian-confirm-modal"]')
+        await expect(confirmModal.locator('[data-test-subj="sian-confirm-summary"]')).toBeVisible()
+        await expect(confirmModal.locator('[data-test-subj="sian-confirm-blocked"]')).toHaveCount(0)
+        await expect(confirmModal.locator('[data-test-subj="sian-confirm-ack-deadline"]')).toBeVisible()
+        const boxes = confirmModal.locator('[data-test-subj="sian-confirm-warnings"] input[type="checkbox"]')
+        for (let index = 0; index < await boxes.count(); index += 1) await boxes.nth(index).check()
+        await confirmModal.locator('[data-test-subj="sian-confirm-deadline-code"]').selectOption('other')
+        await confirmModal.locator('[data-test-subj="sian-confirm-deadline-text"]').fill(delay)
+        const confirmed = page.waitForResponse((response) => response.url().endsWith('/api/v1/sian/operations/confirm/') && response.request().method() === 'POST')
+        await confirmModal.locator('[data-test-subj="sian-confirm-submit"]').click()
+        const answer = await (await confirmed).json()
+        expect(answer.results).toEqual([expect.objectContaining({ id: line.id, outcome: 'accepted', status: 'accepted' })])
+        await expect(confirmModal).toHaveCount(0)
+        await expect(flyout.locator(`[data-test-subj="sian-status-${line.id}"]`)).toHaveText(STATUS.accepted)
+        await expect(flyout.locator('[data-test-subj="sian-op-sian-number"]')).toHaveText(number)
+        expect(await adm4.line(line.id)).toMatchObject({ status: 'accepted', manual_entry: true, sian_operation_number: number,
+          operation_date: millDay(-30), confirmed_by: 'e2e.admin', second_confirmed_by: 'admin' })
+      })
+    } finally {
+      await superuser.dispose()
+    }
   })
 
   test('ADM4-3: the admin generates the file, downloads the ZIP, marks it uploaded and imports the outcome line by line', async ({ page }) => {
