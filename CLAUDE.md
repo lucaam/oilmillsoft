@@ -89,7 +89,7 @@ Indice completo di agenti e skill, con i flussi di lavoro: [.claude/README.md](.
 | `refactor-backend` | Refactoring e pulizie del backend a comportamento invariato (contratto API congelato, test di caratterizzazione) |
 | `cacciatore-slop-backend` | Misurare e trovare slop, duplicati e codice morto nel backend, in sola lettura |
 | `frontend-mantine` | Funzioni nuove nella web-ui: pagine e componenti React con Mantine e il design system di `src/ui/`, i18n, client API |
-| `refactor-frontend` | Refactoring della web-ui a comportamento invariato (duplicati, slop, aggiornamenti di libreria; dove resta EUI, la migrazione a Mantine) senza rompere i `data-test-subj` |
+| `refactor-frontend` | Refactoring della web-ui a comportamento invariato (duplicati, slop, componenti troppo grandi, aggiornamenti di libreria) senza rompere i `data-test-subj` |
 | `cacciatore-slop-frontend` | Misurare e trovare slop, duplicati e codice morto nella web-ui, in sola lettura |
 | `revisore-ux` | Revisione UX e accessibilità delle pagine su desktop, tablet e telefono, con catture dallo stack E2E |
 | `e2e-playwright` | Scrivere e correggere test E2E ed eseguirli sullo stack isolato |

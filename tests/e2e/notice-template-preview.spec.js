@@ -13,7 +13,7 @@ test.describe('Anteprima dei modelli di notifica', () => {
     await loginAs(page, 'admin')
   })
 
-  test("ANT-1: l'anteprima di un'email dall'elenco è l'HTML che riceve il cliente, con il frantoio e il pulsante dell'area cliente", async ({ page }) => {
+  test("ANT-1: l'anteprima di un'email dall'elenco è l'HTML che riceve il cliente, con il frantoio e il pulsante della partita d'esempio", async ({ page }) => {
     const { mill_name: millName } = await api(page).getJson('/app-settings/')
     await page.goto('/notification_templates')
     const answered = page.waitForResponse((response) => response.request().method() === 'POST' && PREVIEW.test(response.url()))
@@ -32,7 +32,11 @@ test.describe('Anteprima dei modelli di notifica', () => {
     const email = frame.contentFrame()
     // the logo's alternative text is the mill's name, and so is the heading without a logo
     await expect(email.getByRole('heading', { level: 1, name: millName })).toBeVisible()
-    await expect(email.getByRole('link', { name: "Apri l'area cliente" })).toBeVisible()
+    // on the sample values the button leads nowhere: shown, never a link, and said to be a sample
+    await expect(email.getByText('Vedi la tua partita', { exact: true })).toBeVisible()
+    await expect(email.getByRole('link', { name: 'Vedi la tua partita' })).toHaveCount(0)
+    await expect(email.getByText(/Con il PIN a 6 cifre della ricevuta vedi anche olio, addebiti e ricevuta/)).toBeVisible()
+    await expect(email.getByText(/Esempio: nel messaggio vero il pulsante apre la pagina della partita del cliente/)).toBeVisible()
     await expect(drawer.getByTestId('notice-preview-bubble')).toHaveCount(0)
   })
 

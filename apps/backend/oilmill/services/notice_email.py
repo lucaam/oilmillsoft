@@ -44,7 +44,13 @@ FOOTER_CONTRAST = 4.5
 URL = re.compile(r"https?://[^\s<>\"']*[^\s<>\"'.,;:!?)\]}]")
 BLANK_LINE = re.compile(r"\n[ \t]*\n")
 FALLBACK_LANGUAGE = "it"  # the labels of a language they do not have (as notices.FALLBACK_LANGUAGE)
-BUTTON_LABELS = {"it": "Apri l'area cliente", "en": "Open your area"}
+# the link opens the partita's public page (its state, weights and wait); the receipt's PIN opens the rest
+BUTTON_LABELS = {"it": "Vedi la tua partita", "en": "See your batch"}
+PIN_HINTS = {"it": "Con il PIN a 6 cifre della ricevuta vedi anche olio, addebiti e ricevuta.",
+             "en": "With the 6-digit PIN on your receipt you also see the oil, the charges and the receipt."}
+# the preview on sample values: its link opens no partita, so it is shown and never followed
+SAMPLE_NOTES = {"it": "Esempio: nel messaggio vero il pulsante apre la pagina della partita del cliente.",
+                "en": "Sample: in the real message the button opens the customer's batch page."}
 VAT_LABELS = {"it": "P. IVA", "en": "VAT no."}
 
 
@@ -160,10 +166,13 @@ def _parts(line) -> list:
     return parts
 
 
-def blocks(text, *, language=FALLBACK_LANGUAGE, portal_url="") -> list:
+def blocks(text, *, language=FALLBACK_LANGUAGE, portal_url="", sample=False) -> list:
     """The body as paragraphs (``{"lines"}`` of text and links, blank lines between them) and the portal's button
-    (``{"button", "label"}``): in place of a line that is only its link, else after the text when a sentence cites it."""
-    button = {"button": portal_url, "label": BUTTON_LABELS.get(language, BUTTON_LABELS[FALLBACK_LANGUAGE])}
+    (``{"button", "label", "hint", "sample"}``): in place of a line that is only its link, else after the text when a
+    sentence cites it. ``sample``: the link is a sample one, shown as text and never as a link."""
+    button = {"button": portal_url, "label": BUTTON_LABELS.get(language, BUTTON_LABELS[FALLBACK_LANGUAGE]),
+              "hint": PIN_HINTS.get(language, PIN_HINTS[FALLBACK_LANGUAGE]),
+              "sample": SAMPLE_NOTES.get(language, SAMPLE_NOTES[FALLBACK_LANGUAGE]) if sample else ""}
     result, placed, cited = [], False, False
     paragraphs = (item.strip() for item in BLANK_LINE.split((text or "").replace("\r\n", "\n").replace("\r", "\n")))
     for paragraph in filter(None, paragraphs):
@@ -178,6 +187,8 @@ def blocks(text, *, language=FALLBACK_LANGUAGE, portal_url="") -> list:
                 continue
             parts = _parts(line)
             cited = cited or (bool(portal_url) and {"url": portal_url} in parts)
+            if sample:
+                parts = [{"text": portal_url} if part == {"url": portal_url} else part for part in parts]
             lines.append(parts)
         if lines:
             result.append({"lines": lines})
@@ -194,8 +205,9 @@ def footer(config, language) -> list:
     return [line for line in (config.legal_name or config.mill_name, address, vat) if line]
 
 
-def layout(config, subject, body, *, language, portal_url="", logo=None, inline=True) -> str:
-    """The HTML of an email; the logo by its Content-ID when ``inline``, else as a data: URI."""
+def layout(config, subject, body, *, language, portal_url="", logo=None, inline=True, sample=False) -> str:
+    """The HTML of an email; the logo by its Content-ID when ``inline``, else as a data: URI; ``sample``: the
+    portal's link is a sample one (see ``blocks``)."""
     language = language if language in BUTTON_LABELS else FALLBACK_LANGUAGE
     shown = None
     if logo is not None:
@@ -206,7 +218,7 @@ def layout(config, subject, body, *, language, portal_url="", logo=None, inline=
         "subject": subject,
         "mill_name": config.mill_name,
         "logo": shown,
-        "blocks": blocks(body, language=language, portal_url=portal_url),
+        "blocks": blocks(body, language=language, portal_url=portal_url, sample=sample),
         "footer": footer(config, language),
         "colors": palette(config),
     })
@@ -232,7 +244,8 @@ def message(config, subject, body, *, language, portal_url="", **email) -> Email
     return result
 
 
-def preview(subject, body, *, language, portal_url="", config=None) -> str:
-    """The layout of an email as a browser shows it, the logo as a data: URI."""
+def preview(subject, body, *, language, portal_url="", config=None, sample=False) -> str:
+    """The layout of an email as a browser shows it, the logo as a data: URI; ``sample``: on sample values."""
     config = config or AppConfiguration.get_current()
-    return layout(config, subject, body, language=language, portal_url=portal_url, logo=mill_logo(config), inline=False)
+    return layout(config, subject, body, language=language, portal_url=portal_url, logo=mill_logo(config), inline=False,
+                  sample=sample)

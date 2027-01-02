@@ -70,7 +70,7 @@ Condizioni di stop (fermati e scrivimi invece di procedere):
   | Pacchetto | Agente |
   |---|---|
   | backend | `backend-django`, o `refactor-backend` per i refactoring |
-  | frontend | `frontend-mantine`, o `refactor-frontend` per i refactoring (e, dove resta EUI, la migrazione a Mantine) |
+  | frontend | `frontend-mantine`, o `refactor-frontend` per i refactoring a comportamento invariato |
   | E2E | `e2e-playwright` |
   | manuale | `redattore-manuale` |
 

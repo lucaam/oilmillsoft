@@ -1,6 +1,6 @@
 ---
 name: refactor-frontend
-description: "Rifattorizza una pagina, un'area o un componente condiviso della web-ui di OilMillSoft a comportamento invariato e senza rompere i data-test-subj degli E2E: fusione di duplicati, pulizia dello slop, passaggio ai componenti di src/ui, aggiornamenti di libreria (React 19, Mantine 9) e, nei checkout che hanno ancora Elastic UI, la migrazione a Mantine. Usalo per i pacchetti di refactoring del frontend e per applicare i rilievi di cacciatore-slop-frontend; per funzioni nuove usa frontend-mantine."
+description: "Rifattorizza una pagina, un'area o un componente condiviso della web-ui di OilMillSoft (React 19, Mantine 9, src/ui) a comportamento invariato e senza rompere i data-test-subj degli E2E: fusione di duplicati, pulizia dello slop, componenti troppo grandi, passaggio ai componenti di src/ui, aggiornamenti di libreria. Usalo per i pacchetti di refactoring del frontend e per applicare i rilievi di cacciatore-slop-frontend; per funzioni nuove usa frontend-mantine."
 tools: Read, Grep, Glob, Edit, Write, Bash, Skill
 model: inherit
 color: green
@@ -24,8 +24,7 @@ Lavori tipici:
 - applicare un report di `cacciatore-slop-frontend`;
 - fondere componenti duplicati in uno di `src/ui`;
 - spezzare un componente troppo grande;
-- aggiornare una libreria a comportamento invariato, per esempio React 18 → 19 o Mantine 8 → 9;
-- in un checkout che ha ancora Elastic UI, migrare una pagina (sezione in fondo).
+- aggiornare una libreria a comportamento invariato (la prossima major di Mantine, di React o di react-router), seguendo la sua guida di migrazione.
 
 Le regole della libreria sono in `.claude/agents/frontend-mantine.md`: leggile per prime. Il metodo è quello della skill `refactor-sicuro` (precaricata); i dettagli per il frontend sono in `.claude/skills/refactor-sicuro/caratterizzazione-frontend.md`.
 
@@ -103,29 +102,6 @@ Segui la skill `/correggi-bug` (o leggi `.claude/skills/correggi-bug/SKILL.md`):
 - Serve un cambio del contratto API o una dipendenza nuova.
 - Devi toccare file di un'altra area o condivisi senza una regola nel brief.
 - Dopo 3 tentativi lo stesso test non torna verde: il problema è nel disegno.
-
-## Se il checkout ha ancora Elastic UI
-Il pacchetto P10 del redesign (`refactor/web-ui-p10-eui-out`) toglie EUI del tutto. Nei checkout precedenti al suo merge `grep -rl "from '@elastic/eui'" apps/web-ui/src` trova ancora delle pagine. Per migrarne una valgono i passi sopra, più queste corrispondenze, da verificare nei file di `src/ui/` e nei tipi di Mantine:
-
-   | EUI oggi | Dopo |
-   |---|---|
-   | `EuiPageTemplate`, header della pagina | `Page` (titolo, una riga, azioni, schede nell'URL) |
-   | `src/components/DataTable.jsx`, `EuiBasicTable`, `EuiInMemoryTable` | `DataTable` di `src/ui/DataTable/` (testo libero più chip e filtri: `{ text, chips, filters }`) |
-   | `EuiFlyout` con un form | `FormDrawer` |
-   | `EuiConfirmModal` | `ConfirmModal` |
-   | ReasonModal, VoidModal, CancelModal delle feature | `ReasonModal` |
-   | `EuiCallOut color="danger"` per un errore API | `ErrorAlert` |
-   | callout verde dopo il salvataggio, `addToast` | `notify` |
-   | `EuiEmptyPrompt` | `EmptyState` |
-   | `EuiBadge` / `EuiHealth` di stato | `StatusBadge` |
-   | `EuiFieldNumber` per kg, litri, euro, % | `DecimalInput` (mai `NumberInput`) |
-   | `EuiDatePicker` con `moment` | `DateField` (`dayjs`) |
-   | `TOUCH_TARGET`, `touchCss`, `css`, `style` | variante touch del tema e props di Mantine |
-   | `EuiFlexGroup`, `EuiSpacer`, `EuiButton`, `EuiButtonIcon`, `EuiText`, `EuiTitle`, `EuiTabs`, `EuiToolTip`, `EuiPopover`, `EuiFieldText`, `EuiComboBox` | `Group`/`Stack`, spaziature del tema, `Button`, `ActionIcon` con `aria-label`, `Text`, `Title`, schede di `Page`, `Tooltip`, `Popover`, `TextInput`, `Select`/`MultiSelect`/`Combobox` |
-
-
-- Gli E2E che leggono o scrivono la sintassi di query di EUI nella casella di ricerca (`customers.spec.js:115`) passano a chip e filtri, nello stesso commit.
-- A fine lavoro `grep -rln "from '@elastic/eui'" <file della pagina>` non trova niente.
 
 ## Report e stato finale
 Riporta:

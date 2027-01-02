@@ -2,6 +2,7 @@ import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-li
 import { renderUi } from '../../../test/renderUi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import undoStore from '../../../lib/undoStore'
+import { addDays, millToday } from '../../../lib/format'
 import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../../test/undo'
 import ComplianceBadges from '../ComplianceBadges'
 import CompliancePolicyPanel from '../CompliancePolicyPanel'
@@ -500,13 +501,15 @@ describe('the thresholds still to set', () => {
     expect(within(flyout).getByTestId('thresholds-new-source-title')).toBeRequired()
     expect(within(flyout).getByTestId('thresholds-new-source-url')).toBeRequired()
     fireEvent.change(within(flyout).getByTestId('thresholds-new-value'), { target: { value: '6,4' } })
-    fireEvent.change(within(flyout).getByTestId('thresholds-new-valid-from'), { target: { value: '2027-01-01' } })
+    // a start in the future: one in the past would also ask for a reason
+    const startsOn = addDays(millToday(), 30)
+    fireEvent.change(within(flyout).getByTestId('thresholds-new-valid-from'), { target: { value: startsOn } })
     fireEvent.change(within(flyout).getByTestId('thresholds-new-source-title'), { target: { value: 'DM 12/5/1992' } })
     fireEvent.change(within(flyout).getByTestId('thresholds-new-source-url'), { target: { value: 'https://www.gazzettaufficiale.it/' } })
     fireEvent.click(within(flyout).getByTestId('thresholds-save'))
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(calls.find((call) => call.method === 'POST').body).toEqual({
-      code: 'AGRI_COMPENSATION_OLIVES', value: '6.4', valid_from: '2027-01-01', source_title: 'DM 12/5/1992',
+      code: 'AGRI_COMPENSATION_OLIVES', value: '6.4', valid_from: startsOn, source_title: 'DM 12/5/1992',
       source_url: 'https://www.gazzettaufficiale.it/', notes: '',
     })
   })
