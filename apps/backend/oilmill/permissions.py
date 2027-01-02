@@ -303,20 +303,29 @@ def roles_or_device(*roles, message=None):
     return RolesOrDevice
 
 
-def device_scope_or_roles(scope, *roles, message=None):
-    """A device token carrying ``scope`` (``Authorization: Device``), or a session of one of ``roles``."""
+def device_scope_or_roles(scope, *roles, message=None, safe_only=False, device_message=None):
+    """A device token carrying ``scope`` (``Authorization: Device``), or a session of one of ``roles``.
+    ``safe_only``: the device only reads. ``device_message``: the refusal of a device without ``scope``
+    (default ``message``)."""
+    refusal = message or RolePermission.message
 
     class DeviceScopeOrRoles(BasePermission):
+        message = refusal
+
         def has_permission(self, request, view):
             from .models import DeviceToken
 
             if isinstance(getattr(request, "auth", None), DeviceToken):
-                return device_has_scope(request, scope)
+                if not device_has_scope(request, scope):
+                    self.message = device_message or refusal
+                    return False
+                return not safe_only or request.method in SAFE_METHODS
             return user_role(request.user) in roles
 
-    DeviceScopeOrRoles.message = message or RolePermission.message
     DeviceScopeOrRoles.device_scope = scope
     DeviceScopeOrRoles.roles = tuple(roles)
+    if safe_only:
+        DeviceScopeOrRoles.device_safe_only = True
     DeviceScopeOrRoles.__name__ = f"DeviceScopeOrRoles_{scope}"
     return DeviceScopeOrRoles
 
