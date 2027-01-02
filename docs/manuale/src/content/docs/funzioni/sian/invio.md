@@ -311,6 +311,8 @@ riga aperta o inviata e non annullata: quelli si registrano dalla loro riga.
 
 <!-- screenshot: sian-fatti-senza-riga | /sian_registry?tab=facts | admin | La scheda Fatti senza riga con i fatti della campagna in corso -->
 
+![La scheda Fatti senza riga con i fatti della campagna in corso](../../../../assets/screenshot/sian-fatti-senza-riga.png)
+
 ### Cercare un fatto
 
 1. Apri la scheda **Fatti senza riga**. L'elenco mostra i fatti della campagna in corso, in ordine di

@@ -815,7 +815,28 @@
         "press": "Tab"
       },
       {
-        "press": "Enter"
+        "press": "Tab"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "digita": "Nord"
+      },
+      {
+        "attendi": "data-table-search-clear"
+      },
+      {
+        "click": "tanks-detail-open"
       },
       {
         "attendi": "tanks-detail-T001"
