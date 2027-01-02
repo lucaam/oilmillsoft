@@ -5,12 +5,13 @@ import undoStore from '../../lib/undoStore'
 import { earlierUndoIsBack, heldAnswer, registerEarlierUndo } from '../../test/undo'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
 import { objectStore } from '../../offline/db'
-import { resetNetworkForTests } from '../../offline/network'
+
 import { bindReadCacheUser, loadSnapshot } from '../../offline/readCache'
 import { outboxEditorFor } from '../../offline/operations'
 import { DATA_CHANGED_EVENT } from '../../lib/api'
 import { typeInto } from '../../test/type'
 import { TOUCH_MODE_STORAGE_KEY } from '../../hooks/useLayoutMode'
+import { setBrowserOnline } from '../../test/network'
 
 // The focus target of a notification, as the provider keeps it: set by a test, cleared by the page.
 const { addToast, focus } = vi.hoisted(() => {
@@ -616,7 +617,7 @@ describe('offline', () => {
   it('an edit waits on the device with the changed field only, shown in the row; deleting is disabled', async () => {
     renderUi(<ConnectivityProvider user={OFFICE}><CustomersPage user={OFFICE} /></ConnectivityProvider>)
     await screen.findByTestId('customer-row-C0007')
-    act(() => resetNetworkForTests({ browserOnline: false }))
+    act(() => setBrowserOnline(false))
 
     const panel = await openEdit()
     expect(within(panel).getByTestId('customer-form-offline')).toBeInTheDocument()
@@ -706,7 +707,7 @@ describe('a new customer offline', () => {
     })
     // offline once the form has read the next number (an answer would say the network is back)
     await within(panel).findByText(/il prossimo è C0009/)
-    act(() => resetNetworkForTests({ browserOnline: false }))
+    act(() => setBrowserOnline(false))
     expect(await within(panel).findByTestId('customer-form-offline')).toBeInTheDocument()
     type(field(panel, 'last_name'), 'Rete')
     type(field(panel, 'first_name'), 'Offline')
@@ -770,7 +771,7 @@ describe('deleting', () => {
     fireEvent.click(within(row).getByTestId('data-table-row-menu'))
     await waitFor(() => expect(screen.queryByTestId('customer-delete')).toBeNull())
 
-    act(() => resetNetworkForTests({ browserOnline: false }))
+    act(() => setBrowserOnline(false))
     fireEvent.click(within(row).getByTestId('data-table-row-menu'))
     const item = await screen.findByTestId('customer-delete')
     expect(item).toBeDisabled()

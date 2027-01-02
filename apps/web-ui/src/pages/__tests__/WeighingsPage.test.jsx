@@ -7,7 +7,7 @@ import { TOUCH_MODE_STORAGE_KEY } from '../../hooks/useLayoutMode'
 import { DATA_CHANGED_EVENT } from '../../lib/api'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
-import { resetNetworkForTests } from '../../offline/network'
+
 import { bindReadCacheUser, saveSnapshot } from '../../offline/readCache'
 
 // The focus target of a notification, as the provider keeps it: set by a test, cleared by the page.
@@ -51,6 +51,7 @@ vi.mock('../../features/compliance/useCustomerDocumentActions', () => ({
 }))
 
 import WeighingsPage from '../WeighingsPage'
+import { setBrowserOnline } from '../../test/network'
 
 const OFFICE = { id: 2, username: 'e2e.office', role: 'office' }
 const FORKLIFT = { id: 4, username: 'e2e.forklift', role: 'forklift' }
@@ -909,7 +910,7 @@ describe('WeighingsPage', () => {
     const flyout = await screen.findByTestId('manual-weighing-flyout')
     await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
     await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
-    act(() => resetNetworkForTests({ browserOnline: false }))
+    act(() => setBrowserOnline(false))
     fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
     fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-mode-manual'))
     fireEvent.change(within(flyout).getByTestId('manual-weighing-tare'), { target: { value: '20' } })

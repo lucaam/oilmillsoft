@@ -3,9 +3,10 @@ import i18n from '../../i18n'
 import { ApiError, NetworkError, OfflineError, describeError } from '../../lib/api'
 import { objectStore } from '../db'
 import { UUID_V4 } from '../ids'
-import { isBrowserOffline, resetNetworkForTests } from '../network'
+import { isBrowserOffline } from '../network'
 import { OPERATIONS, applyMine, autoResolve, createSubmit, mergeFields } from '../operations'
 import { createOutbox } from '../outbox'
+import { setBrowserOnline } from '../../test/network'
 
 const office = { id: 1, role: 'office' }
 const tablet = { id: 2, role: 'tablet' }
@@ -69,7 +70,7 @@ describe('submit online', () => {
 
 describe('submit offline', () => {
   it('waits on the device and goes out with the same key when the network is back', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const { outbox, submit, calls } = harness()
     const result = await submit('queue.enqueue_weighings', { customerId: 3, customerNumber: 'C0003', weighingIds: [11, 12], group: { is_organic: true, extra: 'x' } }, { user: tablet })
     expect(result).toMatchObject({ queued: true })
@@ -78,19 +79,19 @@ describe('submit offline', () => {
     expect(item).toMatchObject({ id: result.opId, userId: 2, state: 'pending', request: { body: { customer_id: 3, weighing_ids: [11, 12], is_organic: true } }, label: { params: { customer: 'C0003' } } })
     expect(item.request.body).not.toHaveProperty('extra')
 
-    resetNetworkForTests({ browserOnline: true })
+    setBrowserOnline(true)
     outbox.bindUser(tablet.id) // the ConnectivityProvider binds the signed-in user
     await outbox.flush()
     expect(calls.map((call) => call.idempotencyKey)).toEqual([result.opId])
   })
 
   it('puts the liters into a completion still waiting: one request (I6)', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const { outbox, submit, calls } = harness(() => ok({ status: 'completed', ticket_id: 7, event_id: 3 }))
     const complete = await submit('queue.set_status', { ticketId: 7, status: 'completed', expectStatus: 'milling', oilLiters: '50.0', queueNumber: 12 }, { user: tablet })
     const liters = await submit('batch.record_oil', { ticketId: 7, batchId: 4, version: 2, oilLiters: '52.4', queueNumber: 12 }, { user: tablet })
     expect(liters).toMatchObject({ queued: true, opId: complete.opId, coalesced: true })
-    resetNetworkForTests({ browserOnline: true })
+    setBrowserOnline(true)
     outbox.bindUser(tablet.id)
     await outbox.flush()
     expect(calls).toHaveLength(1)
@@ -98,7 +99,7 @@ describe('submit offline', () => {
   })
 
   it('coalesces two offline edits of a customer into one PATCH with both fields', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const { submit } = harness()
     const first = await submit('customer.update', { customerId: 4, version: 3, customerNumber: 'C0004', changes: { phone: '333' }, base: { phone: '111' } }, { user: office })
     const second = await submit('customer.update', { customerId: 4, version: 3, customerNumber: 'C0004', changes: { email: 'a@b.it' }, base: { email: '' } }, { user: office })
@@ -146,7 +147,7 @@ describe('personal data (§3.8)', () => {
     const { submit, outbox } = harness(() => { throw new NetworkError('network') })
     await expect(submit('customer.update', { customerId: 4, changes: { phone: '1' } }, { user: tablet })).rejects.toBeInstanceOf(NetworkError)
     expect(await outbox.all()).toEqual([])
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     await expect(submit('customer.create', { fields: { first_name: 'A' } }, { user: tablet })).rejects.toBeInstanceOf(OfflineError)
     // the forklift's quick creation keeps only first and last name, and may wait
     const quick = await submit('weighing.assign_customer', { weighingId: 9, createCustomer: { first_name: 'Ugo', last_name: 'Neri', tax_code: 'X', phone: '1' } }, { user: forklift })
@@ -162,7 +163,7 @@ describe('personal data (§3.8)', () => {
   })
 
   it('labels carry numbers and codes, never names', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const { submit } = harness()
     await submit('customer.create', { fields: { customer_number: 'C0099', first_name: 'Mario', last_name: 'Rossi' } }, { user: office })
     await submit('weighing.assign_customer', { weighingId: 9, customerId: 4, customerNumber: 'C0004' }, { user: forklift })
@@ -177,7 +178,7 @@ describe('catalog', () => {
   })
 
   it('validates a weighing created offline through its creation (dependency and refs)', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const { submit } = harness()
     const created = await submit('weighing.create_manual', { fields: { customer_id: 3, gross_kg: '400' }, customerNumber: 'C0003' }, { user: forklift })
     const validated = await submit('weighing.validate', { weighingOpId: created.opId }, { user: forklift })
@@ -282,33 +283,33 @@ describe('conflicts', () => {
 
 describe('preconditions in a row (MEDIO 4)', () => {
   it('names the version the earlier operation will leave: assign then validate do not share an If-Match', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const { outbox, submit, calls } = harness((request) => (request.path.endsWith('/assign-customer/') ? ok({ id: 9, version: 4 }) : ok({ id: 9, version: 5 })))
     const assign = await submit('weighing.assign_customer', { weighingId: 9, version: 3, customerId: 4, customerNumber: 'C0004' }, { user: forklift })
     const validate = await submit('weighing.validate', { weighingId: 9, version: 3 }, { user: forklift })
     const item = (await stored()).find((entry) => entry.id === validate.opId)
     expect(item.request.ifMatch).toBe(`{ref:${assign.opId}.version|3}`)
 
-    resetNetworkForTests({ browserOnline: true })
+    setBrowserOnline(true)
     outbox.bindUser(forklift.id)
     await outbox.flush()
     expect(calls.map((call) => [call.path, call.ifMatch])).toEqual([['/weighings/9/assign-customer/', 3], ['/weighings/9/validate/', '4']])
   })
 
   it('falls back to the page\'s version when the earlier operation is discarded', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const { outbox, submit, calls } = harness(() => ok({ id: 9, version: 4 }))
     const assign = await submit('weighing.assign_customer', { weighingId: 9, version: 3, customerId: 4 }, { user: forklift })
     await submit('weighing.validate', { weighingId: 9, version: 3 }, { user: forklift })
     await outbox.discard(assign.opId)
-    resetNetworkForTests({ browserOnline: true })
+    setBrowserOnline(true)
     outbox.bindUser(forklift.id)
     await outbox.flush()
     expect(calls.map((call) => call.ifMatch)).toEqual(['3'])
   })
 
   it('chains after a creation too: create, assign and validate a weighing made offline', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const { submit } = harness()
     const created = await submit('weighing.create_manual', { fields: { customer_id: 3, gross_kg: '400' } }, { user: office })
     const assign = await submit('weighing.assign_customer', { weighingOpId: created.opId, customerId: 4 }, { user: office })
@@ -323,7 +324,7 @@ describe('operations made in the same millisecond (two quick taps)', () => {
   it('keep the order they were made in, and each If-Match names the one just before', async () => {
     vi.useFakeTimers({ now: Date.parse('2026-11-12T10:00:00+01:00'), toFake: ['Date'] }) // the clock never moves
     try {
-      resetNetworkForTests({ browserOnline: false })
+      setBrowserOnline(false)
       const { outbox, submit, calls } = harness((request, call) => ok({ id: 9, version: 3 + call }))
       const made = []
       for (const params of [
@@ -344,7 +345,7 @@ describe('operations made in the same millisecond (two quick taps)', () => {
       expect(items.map((item) => item.id)).toEqual(made)
       expect(items.map((item) => item.request.ifMatch)).toEqual([3, ...made.slice(0, -1).map((id) => `{ref:${id}.version|3}`)])
 
-      resetNetworkForTests({ browserOnline: true })
+      setBrowserOnline(true)
       outbox.bindUser(forklift.id)
       await outbox.flush()
       expect(calls.map((call) => call.body.customer_id ?? 'validate')).toEqual([4, 5, 6, 'validate', 7, 8])

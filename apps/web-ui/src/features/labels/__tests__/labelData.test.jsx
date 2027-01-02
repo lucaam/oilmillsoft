@@ -6,12 +6,13 @@ import { ApiError } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
 import { clickArmed, expectNoSubmit } from '../../../test/confirm'
 import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
-import { resetNetworkForTests } from '../../../offline/network'
+
 import ArticlesTab from '../ArticlesTab'
 import LabelsPolicyPanel from '../LabelsPolicyPanel'
 import PrintsTab, { LabelPreview } from '../PrintsTab'
 import StockTab from '../StockTab'
 import { labelsErrorText, labelsWarningText } from '../labelsModel'
+import { setBrowserOnline } from '../../../test/network'
 
 // The EU organic logo of an article, the maximum values at the TMC of a lot, the height of the
 // quantity's figures in the policy, the return of a wholesale customer with its DDT and the
@@ -368,13 +369,13 @@ describe('StockTab: returns and emptyings', () => {
     const flyout = await screen.findByTestId('fg-movement-flyout')
     fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'gift' } })
     fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '2' } })
-    act(() => resetNetworkForTests({ browserOnline: false }))
+    act(() => setBrowserOnline(false))
     await waitFor(() => expect(within(flyout).getByTestId('fg-movement-save')).toBeDisabled())
     fireEvent.submit(within(flyout).getByTestId('fg-movement-units').closest('form'))
     await settled()
     expect(within(flyout).queryByTestId('fg-movement-error')).toBeNull()
     expect(writes).toEqual([])
-    act(() => resetNetworkForTests({ browserOnline: true }))
+    act(() => setBrowserOnline(true))
     await waitFor(() => expect(within(flyout).getByTestId('fg-movement-save')).toBeEnabled())
     fireEvent.submit(within(flyout).getByTestId('fg-movement-units').closest('form'))
     await waitFor(() => expect(writes).toHaveLength(1))
@@ -396,12 +397,12 @@ describe('StockTab: returns and emptyings', () => {
     fireEvent.change(within(flyout).getByTestId('mill-lot-kg'), { target: { value: '82,44' } })
     fireEvent.change(await within(flyout).findByTestId('mill-lot-units-BOT075'), { target: { value: '120' } })
     await waitFor(() => expect(within(flyout).getByTestId('mill-lot-save')).toBeEnabled())
-    act(() => resetNetworkForTests({ browserOnline: false }))
+    act(() => setBrowserOnline(false))
     await waitFor(() => expect(within(flyout).getByTestId('mill-lot-save')).toBeDisabled())
     fireEvent.submit(within(flyout).getByTestId('mill-lot-kg').closest('form'))
     await settled()
     expect(within(flyout).queryByTestId('mill-lot-error')).toBeNull()
-    act(() => resetNetworkForTests({ browserOnline: true }))
+    act(() => setBrowserOnline(true))
     await waitFor(() => expect(within(flyout).getByTestId('mill-lot-save')).toBeEnabled())
     // back online the lot is recorded once: the Enter given offline sent nothing
     fireEvent.submit(within(flyout).getByTestId('mill-lot-kg').closest('form'))
