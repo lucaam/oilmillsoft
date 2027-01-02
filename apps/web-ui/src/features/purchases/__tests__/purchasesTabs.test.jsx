@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
+import { clickArmed, expectNoSubmit } from '../../../test/confirm'
 
 vi.mock('../../../ui/CustomerPicker', () => ({
   default: ({ onChange, error, 'data-test-subj': subj }) => (
@@ -567,9 +568,36 @@ describe('the trade rules of a bulk sale', () => {
     fireEvent.click(within(flyout).getByTestId('bulk-sale-save'))
     expect(await within(flyout).findByTestId('bulk-sale-confirm-bulk_buyer_not_oil_operator')).toHaveTextContent("L'acquirente non risulta un operatore dell'olio")
     fireEvent.change(within(flyout).getByTestId('bulk-sale-confirm-reason'), { target: { value: 'Rivenditore con deposito proprio' } })
-    fireEvent.click(within(flyout).getByTestId('bulk-sale-save'))
+    await clickArmed(within(flyout).getByTestId('bulk-sale-save'))
     await waitFor(() => expect(writes).toHaveLength(2))
     expect(writes[1].body).toMatchObject({ acknowledge: ['bulk_buyer_not_oil_operator'], reason: 'Rivenditore con deposito proprio' })
+  })
+
+  it('asked again after a confirmation, sends the new warning only from the armed button, never from Enter or a double-click', async () => {
+    const answers = [
+      [{ code: 'confirmation_required', detail: 'x', warnings: [{ code: 'bulk_buyer_not_oil_operator', severity: 'warning', confirm: true, customer_id: 7 }] }, 409],
+      [{ code: 'confirmation_required', detail: 'x', warnings: [{ code: 'bulk_buyer_not_oil_operator', severity: 'warning', confirm: true, customer_id: 7 },
+        { code: 'category_unclassified_sale', severity: 'warning', confirm: true }] }, 409],
+    ]
+    const { writes } = server(routes(() => answers.shift() ?? [{ ...SALE, result_warnings: [] }, 201]))
+    wrap(<BulkSalesTab user={office} />)
+    const flyout = await fill()
+    fireEvent.click(within(flyout).getByTestId('bulk-sale-save'))
+    fireEvent.change(await within(flyout).findByTestId('bulk-sale-confirm-reason'), { target: { value: 'Rivenditore con deposito proprio' } })
+    const save = within(flyout).getByTestId('bulk-sale-save')
+    await clickArmed(save)
+    // the reason typed for the first question is still valid: only the guard keeps the second one from going
+    await within(flyout).findByTestId('bulk-sale-confirm-category_unclassified_sale')
+    const notice = within(flyout).getByRole('group', { name: 'Avvisi da confermare' })
+    expect(notice).toHaveFocus()
+    expectNoSubmit(save)
+    fireEvent.click(save) // the second half of a double-click on «Conferma e registra»
+    fireEvent.submit(within(flyout).getByTestId('bulk-sale-notes').closest('form')) // an Enter in a field
+    await waitFor(() => expect(save).toBeEnabled(), { timeout: 2000 })
+    expect(writes).toHaveLength(2)
+    fireEvent.click(save)
+    await waitFor(() => expect(writes).toHaveLength(3))
+    expect(writes.map((write) => write.body.acknowledge)).toEqual([undefined, ['bulk_buyer_not_oil_operator'], ['bulk_buyer_not_oil_operator', 'category_unclassified_sale']])
   })
 
   it('suggests an external invoice for a buyer abroad, recorded among the fiscal documents', async () => {

@@ -277,7 +277,6 @@
       "document_date": "Data del DDT",
       "document_needs_customer": "Indica il cliente che ha emesso il DDT.",
       "mix_confirm": "Conferma lo svuotamento",
-      "to_confirm": "Avvisi da confermare",
       "confirmations": {
         "tank_mixed_origin": "La botte contiene olio di provenienza diversa (BIO, DOP/IGP): confermando, la botte perde il biologico o la DOP/IGP."
       },

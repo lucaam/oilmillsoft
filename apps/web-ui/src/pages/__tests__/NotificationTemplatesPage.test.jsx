@@ -96,6 +96,22 @@ describe('NotificationTemplatesPage', () => {
     expect(calls.find((call) => call.method === 'POST').body).toEqual({ subject: '', body: 'Olio pronto: {oil_kg} kg', ticket_id: 41 })
   })
 
+  it('says when the partite could not be read, keeps the sample values, and reads them again from the retry', async () => {
+    answers['GET /queue-tickets/?status=completed&page_size=50'] = () => json({ detail: 'Servizio non disponibile.' }, 503)
+    renderPage()
+    fireEvent.click(await screen.findByTestId('notice-template-edit-oil_ready-sms-it'))
+    const flyout = await screen.findByTestId('notice-template-flyout')
+    const failure = await within(flyout).findByTestId('notice-preview-tickets-error')
+    expect(failure).toHaveTextContent('Servizio non disponibile.')
+    // the preview still runs, on the sample values only
+    expect(within(within(flyout).getByTestId('notice-preview-ticket')).getAllByRole('option')).toHaveLength(1)
+    expect(within(flyout).getByTestId('notice-preview-run')).toBeEnabled()
+    answers['GET /queue-tickets/?status=completed&page_size=50'] = () => json({ count: 1, next: null, results: [{ id: 41, queue_number: 7, customer: { customer_number: 'C0007' } }] })
+    fireEvent.click(within(failure).getByTestId('notice-preview-tickets-error-retry'))
+    await waitFor(() => expect(within(within(flyout).getByTestId('notice-preview-ticket')).getAllByRole('option')).toHaveLength(2))
+    expect(within(flyout).queryByTestId('notice-preview-tickets-error')).toBeNull()
+  })
+
   it("retries the editor's failed preview on the same draft", async () => {
     answers['POST /notification-templates/2/preview/'] = () => json({ detail: 'Servizio non disponibile.' }, 503)
     renderPage()

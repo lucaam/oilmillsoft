@@ -318,3 +318,81 @@ def test_renovate_updates_every_pinned_sha256_with_its_version():
         # one manager per dependency: the version alone would leave the old sha256 behind
         for match in pattern.finditer(text):
             assert not any(other.search(match.group(0)) for other in others), match.group(0)
+
+
+# --- The news of the versions ("## Novità": novita.json of the web image, the manual page) -----
+
+DOCS = load("docs-deploy.yml")
+
+
+def test_the_web_image_gets_the_news_of_its_release():
+    version = RELEASE["jobs"]["version"]
+    names = [s["name"] for s in version["steps"]]
+    news = step(version, "The news of the versions")
+    # from the full checkout (every commit and tag), up to the released commit, with its version
+    assert step(version, "Checkout (every commit and tag)")["with"]["fetch-depth"] == 0
+    assert news["env"] == {"VERSION": "${{ steps.plan.outputs.version }}", "SHA": "${{ steps.plan.outputs.sha }}"}
+    assert 'version.py novita --ref "$SHA" --version "$VERSION"' in news["run"]
+    assert names.index("Plan the release") < names.index(news["name"]) < names.index("Keep the news for the web image")
+    kept = step(version, "Keep the news for the web image")
+    assert kept["with"]["name"] == "novita"
+
+    image = RELEASE["jobs"]["image"]
+    names = [s["name"] for s in image["steps"]]
+    download = step(image, "Download the news of the versions")
+    into = step(image, "The news of the versions into the web build")
+    checked = step(image, "The web image has the news of its release")
+    assert download["with"]["name"] == "novita"
+    assert all(s["if"] == "matrix.component == 'web'" for s in (download, into, checked))
+    assert "apps/web-ui/public/novita.json" in into["run"]
+    assert "docs/manuale/src/content/docs/novita.md" in into["run"]
+    assert (
+        names.index("Checkout the released commit")
+        < names.index(download["name"])
+        < names.index(into["name"])
+        < names.index("Build (${{ matrix.component }}, ${{ matrix.platform }})")
+    )
+    assert names.index("Smoke test the pushed image") < names.index(checked["name"])
+    assert 'cmp - "$RUNNER_TEMP/novita/novita.json"' in checked["run"]
+    # generated, never versioned
+    assert "apps/web-ui/public/novita.json" in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+
+def test_the_manual_follows_every_new_release_with_the_least_permissions():
+    docs = RELEASE["jobs"]["docs"]
+
+    assert docs["uses"] == "./.github/workflows/docs-deploy.yml"
+    assert docs["needs"] == ["version", "publish"]
+    assert "needs.publish.result == 'success'" in docs["if"]
+    assert "needs.version.outputs.new == 'true'" in docs["if"]
+    # the union of the permissions of the two jobs of docs-deploy.yml, nothing else
+    assert docs["permissions"] == {"contents": "read", "pages": "write", "id-token": "write"}
+    called = {}
+    for job in DOCS["jobs"].values():
+        called.update(job["permissions"])
+    assert called == docs["permissions"]
+    assert "workflow_call" in DOCS[True]
+
+
+def test_the_docs_site_writes_the_news_page_from_every_tag_before_the_build():
+    build = DOCS["jobs"]["build"]
+    names = [s["name"] for s in build["steps"]]
+    checkout = step(build, "Checkout")
+    news = step(build, "The news of the versions (manual page)")
+
+    assert checkout["with"]["fetch-depth"] == 0
+    assert "version.py novita --format md" in " ".join(news["run"].split())
+    assert "--output docs/manuale/src/content/docs/novita.md" in news["run"]
+    assert names.index(news["name"]) < names.index("Build the documentation and the manual")
+    # the placeholder the deploy writes over
+    assert (ROOT / "docs/manuale/src/content/docs/novita.md").is_file()
+
+
+def test_nginx_serves_the_news_with_no_cache_and_never_the_app_page():
+    conf = (ROOT / "apps/web-ui/nginx/default.conf").read_text(encoding="utf-8")
+    block = re.search(r"location = /novita\.json \{(?P<body>[^}]*)\}", conf)
+
+    assert block, "default.conf has no location = /novita.json"
+    assert "try_files $uri =404;" in block["body"]
+    assert 'add_header Cache-Control "no-cache" always;' in block["body"]
+    assert "include /etc/nginx/oilmill/security-headers.conf;" in block["body"]

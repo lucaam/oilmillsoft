@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderUi } from '../../../test/renderUi'
+import { expectNoSubmit } from '../../../test/confirm'
 
 
 import i18n from '../../../i18n'
@@ -283,7 +284,15 @@ describe('the settlements tab', () => {
     expect(await screen.findByTestId('cooperative-advance-confirm-warning-advance_exceeds_estimate')).toHaveTextContent('superano 2240,00 €, il limite sul valore stimato di 2800,00 €')
     expect(screen.getByTestId('cooperative-advance-save')).toBeDisabled()
     fireEvent.change(screen.getByTestId('cooperative-advance-confirm-reason'), { target: { value: 'Deliberato dal consiglio' } })
-    fireEvent.click(screen.getByTestId('cooperative-advance-save'))
+    const save = screen.getByTestId('cooperative-advance-save')
+    // right after the question neither a click nor Enter confirms it, the reason typed or not
+    expect(screen.getByRole('group', { name: 'Avvisi da confermare' })).toHaveFocus()
+    expectNoSubmit(save)
+    fireEvent.click(save)
+    fireEvent.submit(screen.getByTestId('cooperative-advance-amount').closest('form'))
+    await waitFor(() => expect(save).toBeEnabled(), { timeout: 2000 })
+    expect(writes).toHaveLength(1)
+    fireEvent.click(save)
     await waitFor(() => expect(writes).toHaveLength(2))
     expect(writes[0].body).toEqual({ member_id: 9, campaign_id: 4, plan_id: 2, basis: 'flat', amount: '300' })
     expect(writes[1].body).toEqual({ member_id: 9, campaign_id: 4, plan_id: 2, basis: 'flat', amount: '300',
@@ -301,6 +310,30 @@ describe('the settlements tab', () => {
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0].body).toMatchObject({ method: 'bank_transfer', amount: '2000.00' })
     await findToast('Pagamento registrato: bozza di fattura n. 77 per conto del socio.', 'green')
+  })
+
+  it('approves a plan the server asks to confirm with the reason, only from the armed button', async () => {
+    let calls = 0
+    const { writes } = server(routes([[/^POST \/cooperative\/plans\/2\/approve\/$/, () => {
+      calls += 1
+      return calls === 1
+        ? [{ code: 'confirmation_required', detail: 'Conferma', warnings: [{ code: 'advance_exceeds_estimate', confirm: true, estimate: '2800.00',
+          limit: '2240.00', advances: '2000.00', amount: '300.00' }] }, 409]
+        : [{ ...PLAN, status: 'approved' }, 200]
+    }]]))
+    wrap(<SettlementsTab user={admin} campaign={CAMPAIGN} overview={OVERVIEW} />)
+    await screen.findByTestId('cooperative-plan-member-1')
+    const approve = screen.getByTestId('cooperative-plan-approve')
+    fireEvent.click(approve)
+    await screen.findByTestId('cooperative-plan-confirm-warning-advance_exceeds_estimate')
+    expect(screen.getByRole('group', { name: 'Avvisi da confermare' })).toHaveFocus()
+    fireEvent.change(screen.getByTestId('cooperative-plan-confirm-reason'), { target: { value: 'Deliberato dal consiglio' } })
+    fireEvent.click(approve) // right after the question: not yet
+    await waitFor(() => expect(approve).toBeEnabled(), { timeout: 2000 })
+    expect(writes).toHaveLength(1)
+    fireEvent.click(approve)
+    await waitFor(() => expect(writes).toHaveLength(2))
+    expect(writes.map((write) => write.body)).toEqual([{}, { acknowledge: ['advance_exceeds_estimate'], reason: 'Deliberato dal consiglio' }])
   })
 
   it('approves the plan and shows the members with their balance', async () => {

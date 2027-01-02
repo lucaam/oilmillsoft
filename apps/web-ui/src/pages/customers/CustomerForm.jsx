@@ -9,7 +9,7 @@ import { getCountryOptions } from '../../lib/countries'
 import { useConnectivity } from '../../offline/ConnectivityProvider'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { getOutbox } from '../../offline/runtime'
-import { DateField, ErrorAlert, FormDrawer, Notice } from '../../ui'
+import { DateField, ErrorAlert, FormDrawer, Notice, focusFirstInvalid } from '../../ui'
 import ConsentPanel from '../../features/notifications/ConsentPanel'
 import CreditBadge from '../../features/credits/CreditBadge'
 import CustomerAccountPanel, { customerAccountTab } from '../../features/credits/CustomerAccountPanel'
@@ -37,8 +37,6 @@ import { loadOverview } from '../../features/cooperative/cooperativeApi'
 
 const FORM_ID = 'customer-form'
 const FORM_TAB = 'form'
-// a group's error ("at least one of") is fixed in its first field
-const GROUP_FIELD = Object.freeze({ _fiscal: 'tax_code', _phone: 'phone' })
 const fieldId = (field) => `${FORM_ID}-${field}`
 // the server already filtered the suggestions: the select must not filter them again
 const KEEP_ALL = ({ options }) => options
@@ -252,12 +250,6 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
     setAddressSuggestions([])
   }
 
-  // the focus on the first field in error, in the order of the form, once its error is on screen
-  const focusFirstError = (keys) => {
-    const ids = new Set(keys.map((key) => fieldId(GROUP_FIELD[key] ?? key)))
-    Array.from(formRef.current?.elements ?? []).find((element) => ids.has(element.id) && !element.disabled)?.focus()
-  }
-
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (savingRef.current || saveBlocked) return
@@ -269,7 +261,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
         setIssues(Object.entries(errors).map(([key, message]) => ({ key, label: label(key), text: message })))
         setFormError(t('customers.validation.fix_errors'))
       })
-      focusFirstError(Object.keys(errors))
+      focusFirstInvalid(formRef.current)
       return
     }
     const payload = buildPayload(form)
@@ -300,7 +292,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
           setIssues([{ key: field, label: label(field), text }])
           setFormError(t('customers.validation.server_fields'))
         })
-        focusFirstError([field])
+        focusFirstInvalid(formRef.current)
       } else if (error instanceof ApiError && error.status === 400 && error.data && typeof error.data === 'object') {
         const parsed = parseServerError(error.data, label)
         flushSync(() => {
@@ -308,7 +300,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
           setIssues(parsed.issues)
           setFormError(parsed.message || (parsed.issues.length ? t('customers.validation.server_fields') : t('customers.validation.server_generic')))
         })
-        focusFirstError(Object.keys(parsed.fields))
+        focusFirstInvalid(formRef.current)
       } else {
         setFormError(describeError(error, t('customers.validation.server_generic')))
       }
@@ -439,7 +431,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
             </Stack>
           </Fieldset>
 
-          <Fieldset legend={t('customers.form.tax_section')}>
+          <Fieldset legend={t('customers.form.tax_section')} aria-invalid={Boolean(groupError('_fiscal')) || undefined}>
             <Stack gap="sm">
               {groupError('_fiscal') && <Text size="sm" c="red">{groupError('_fiscal')}</Text>}
               {text('tax_code', {
@@ -459,7 +451,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
             </Stack>
           </Fieldset>
 
-          <Fieldset legend={t('customers.form.contact_section')}>
+          <Fieldset legend={t('customers.form.contact_section')} aria-invalid={Boolean(groupError('_phone')) || undefined}>
             <Stack gap="sm">
               {groupError('_phone') && <Text size="sm" c="red">{groupError('_phone')}</Text>}
               {text('phone', {
@@ -530,6 +522,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
                       if (commune) applyCommune(commune)
                       else if (!code) setForm((previous) => ({ ...previous, city: '', province: '', comune_code: '' }))
                     }}
+                    error={err('city')}
                     data-test-subj={subj('city')}
                   />
                   <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
@@ -549,7 +542,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
               ) : (
                 <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
                   <TextInput label={t('customers.form.city_foreign')} value={form.city} onChange={(event) => set('city', event.currentTarget.value)}
-                    data-test-subj={subj('city')} />
+                    error={err('city')} data-test-subj={subj('city')} />
                   {text('province', {
                     label: t('customers.form.region_foreign'),
                     description: t('customers.form.region_foreign_hint'),
@@ -586,7 +579,7 @@ export default function CustomerForm({ user, mode, original, liveCustomer, initi
               <Switch id={fieldId('is_member')} label={t('customers.form.is_member')} checked={form.is_member} onChange={(event) => set('is_member', event.currentTarget.checked)}
                 disabled={memberBook || !online}
                 description={memberBook ? t('customers.form.is_member_book') : !online ? t('customers.form.is_member_offline') : undefined}
-                error={err('is_member')} data-test-subj={subj('is_member')} />
+                error={err('is_member')} aria-invalid={Boolean(err('is_member')) || undefined} data-test-subj={subj('is_member')} />
               {staffFlagShown('is_olive_trader') && (
                 <Switch label={t('customers.form.is_olive_trader')} description={t('customers.form.is_olive_trader_help')} checked={form.is_olive_trader}
                   onChange={(event) => set('is_olive_trader', event.currentTarget.checked)} data-test-subj={subj('is_olive_trader')} />

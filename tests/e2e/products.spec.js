@@ -1,14 +1,15 @@
 const { test, expect } = require('@playwright/test')
-const { apiAs, loginAs } = require('./authHelper')
+const { apiAs, loginAs, logout, postAsCurrentUser, withSetting } = require('./authHelper')
 const { bottlingApi } = require('./helpers/bottling')
 
 // The finished product and its labels (docs/specs/parere-ondata-h.md §4): the office creates an
 // article; the label of a classified lot of the mill shows its statements (the category and origin
 // texts, the harvest campaign before the TMC, the lot) and the unverified texts their warning; a
-// lot of the mill produces its stock and a movement out lowers it. The data come through the API:
-// the mill's own oil (an opening balance of the mill, policy stock_adjustment_roles: an
-// administrator's session), the texts (none is seeded: entered unverified), a template; the mill's
-// legal data (the food business operator) are set for the label test and restored after it.
+// lot of the mill produces its stock and a movement out lowers it; a gift and a breakage follow the
+// policy stock_adjustment_roles. The data come through the API: the mill's own oil (an opening
+// balance of the mill, policy stock_adjustment_roles: an administrator's session), the texts (none is
+// seeded: entered unverified), a template; the mill's legal data (the food business operator) and the
+// policy stock_adjustment_roles are set for a test and restored after it.
 
 test.describe.configure({ timeout: 120_000 })
 
@@ -26,6 +27,17 @@ async function withAdmin(fn) {
   const admin = await apiAs('admin')
   try {
     return await fn(bottlingApi(admin.request))
+  } finally {
+    await admin.dispose()
+  }
+}
+
+// The policy stock_adjustment_roles (a gift or a breakage of the mill's packages, a reversal) set to
+// `roles` for the time of `fn`, then the previous value back.
+async function withAdjusters(roles, fn) {
+  const admin = await apiAs('admin')
+  try {
+    return await withSetting(admin.request, { stock_adjustment_roles: roles }, fn, '/api/v1/admin-policy/stock/')
   } finally {
     await admin.dispose()
   }
@@ -150,7 +162,8 @@ test('WH-E-2: the label of a classified lot shows its statements, and the unveri
 })
 
 test('WH-E-3: a lot of the mill produces its stock, and a movement out lowers it', async ({ page }) => {
-  await withAdmin(async (b) => {
+  // the office's gift: the policy names the staff (the administrators by default)
+  await withAdjusters('staff', () => withAdmin(async (b) => {
     const tank = await millOil(b, '200.00')
     await loginAs(page, 'office')
     await page.goto('/products?tab=stock')
@@ -199,7 +212,7 @@ test('WH-E-3: a lot of the mill produces its stock, and a movement out lowers it
     const history = page.locator(`[data-test-subj="fg-movements-${lot}"]`)
     await expect(history).toContainText(/Omaggio|Gift/)
     await expect(history).toContainText(/Produzione|Production/)
-  })
+  }))
 })
 
 test('a lot awaiting classification is only emptied, broken or taken back; a classified one has every movement', async ({ page }) => {
@@ -214,10 +227,8 @@ test('a lot awaiting classification is only emptied, broken or taken back; a cla
       acknowledge: ['tl_unclassified'], lines: [{ format_id: format.id, units: 20 }] }), 'lot in attesa')
     const classified = await ok(await b.client.post('/finished-goods/lots/', { tank_id: (await millOil(b, '200.00')).id, bulk_kg: '13.74',
       category: 'evo', lines: [{ format_id: format.id, units: 20 }] }), 'lot of extra vergine')
-    return { pending: pending.lot_code, classified: classified.lot_code }
+    return { pending: pending.lot_code, classified: classified.lot_code, format: format.id, run: classified.run.id }
   })
-  await loginAs(page, 'office')
-  await page.goto('/products?tab=stock')
   const offered = async (lot) => {
     await page.locator(`[data-test-subj="fg-lot-row-${lot}"] [data-test-subj="fg-lot-move"]`).click()
     const move = page.locator('[data-test-subj="fg-movement-flyout"]')
@@ -227,10 +238,28 @@ test('a lot awaiting classification is only emptied, broken or taken back; a cla
     await expect(move).toHaveCount(0)
     return kinds
   }
-  await expect(page.locator(`[data-test-subj="fg-lot-row-${lots.pending}"] [data-test-subj="fg-lot-unclassified"]`)).toBeVisible()
-  expect(await offered(lots.pending)).toEqual(['fg-movement-kind-emptying', 'fg-movement-kind-breakage', 'fg-movement-kind-return'])
-  expect(await offered(lots.classified)).toEqual(['fg-movement-kind-gift', 'fg-movement-kind-shop_transfer', 'fg-movement-kind-emptying',
-    'fg-movement-kind-breakage', 'fg-movement-kind-return', 'fg-movement-kind-sale'])
+  await withAdjusters('admins', async () => {
+    // a gift or a breakage follows stock_adjustment_roles: not the office's, and the server refuses it
+    await loginAs(page, 'office')
+    await page.goto('/products?tab=stock')
+    await expect(page.locator(`[data-test-subj="fg-lot-row-${lots.pending}"] [data-test-subj="fg-lot-unclassified"]`)).toBeVisible()
+    expect(await offered(lots.pending)).toEqual(['fg-movement-kind-emptying', 'fg-movement-kind-return'])
+    expect(await offered(lots.classified)).toEqual(['fg-movement-kind-shop_transfer', 'fg-movement-kind-emptying', 'fg-movement-kind-return',
+      'fg-movement-kind-sale'])
+    for (const kind of ['gift', 'breakage']) {
+      const refused = await postAsCurrentUser(page, '/api/v1/finished-goods/movements/', { run_id: lots.run, format_id: lots.format, kind, units: 1,
+        reason: 'Bottiglia caduta dal bancale' })
+      expect(refused.status, JSON.stringify(refused.data)).toBe(403)
+    }
+
+    await logout(page)
+    await loginAs(page, 'admin')
+    await page.goto('/products?tab=stock')
+    await expect(page.locator(`[data-test-subj="fg-lot-row-${lots.pending}"] [data-test-subj="fg-lot-unclassified"]`)).toBeVisible()
+    expect(await offered(lots.pending)).toEqual(['fg-movement-kind-emptying', 'fg-movement-kind-breakage', 'fg-movement-kind-return'])
+    expect(await offered(lots.classified)).toEqual(['fg-movement-kind-gift', 'fg-movement-kind-shop_transfer', 'fg-movement-kind-emptying',
+      'fg-movement-kind-breakage', 'fg-movement-kind-return', 'fg-movement-kind-sale'])
+  })
 })
 
 // A lot of the mill of 20 bottles, bottled "in attesa" and then lampante with the classification of its tank.
@@ -278,7 +307,7 @@ test('a lampante lot emptied into extra vergine asks a confirmation and then the
       warnings: [{ code: 'emptying_category_mismatch', tank_id: evo.id, tank_categories: ['evo'] }] })
     await expect(move.locator('[data-test-subj="fg-movement-mix-emptying_category_mismatch"]')).toHaveText(
       /La botte contiene olio di un'altra categoria: conferma lo svuotamento del lampante\.|The tank holds oil of another category: confirm the emptying of the lampante oil\./)
-    // the footer's button is now the confirmation: «Registra», which resent it unconfirmed, is gone
+    // with the question asked, the footer's only button is the confirmation: nothing sends it unconfirmed
     await expect(move.locator('[data-test-subj="fg-movement-confirm-mix"]')).toHaveText(/^(Conferma lo svuotamento|Confirm the emptying)$/)
     await expect(move.locator('[data-test-subj="fg-movement-save"]')).toHaveCount(0)
     const confirmed = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/v1/finished-goods/movements/'))

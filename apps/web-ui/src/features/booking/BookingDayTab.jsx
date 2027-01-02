@@ -132,7 +132,7 @@ export default function BookingDayTab({ user, overview, onOverviewChanged }) {
                 >
                   <Stack gap={4}>
                     {/* the slot and its line read whole («06:00-08:00 · Linea 2»), the state on its own line in every
-                        card: beside them it wrapped only where the line name is wider */}
+                        card, so that all the cards of the grid look alike */}
                     <Text size="sm"><strong>{label}</strong>{!lineId && lines.length > 1 ? `\u00a0·\u00a0${keepPair(lineName(slot.line_id))}` : ''}</Text>
                     <Box>
                       {slot.closed

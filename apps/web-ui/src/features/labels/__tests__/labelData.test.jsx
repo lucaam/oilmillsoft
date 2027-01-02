@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { ApiError } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
+import { clickArmed, expectNoSubmit } from '../../../test/confirm'
 import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
 import { resetNetworkForTests } from '../../../offline/network'
 import ArticlesTab from '../ArticlesTab'
@@ -227,12 +228,6 @@ describe('LabelsPolicyPanel: the height of the quantity', () => {
   })
 })
 
-// the footer's confirmation once armed: it ignores a click for a moment after it appears
-async function clickArmed(button) {
-  await waitFor(() => expect(button).toBeEnabled())
-  fireEvent.click(button)
-}
-
 describe('StockTab: returns and emptyings', () => {
   // jsdom scrolls nothing: the warning brought into view is recorded here
   let scrolled
@@ -336,6 +331,7 @@ describe('StockTab: returns and emptyings', () => {
     await within(flyout).findByTestId('fg-movement-mix')
     const confirm = within(flyout).getByTestId('fg-movement-confirm-mix')
     expect(confirm).toBeDisabled()
+    expectNoSubmit(confirm)
     fireEvent.click(confirm) // the second half of a double-click on «Registra», where the confirmation now is
     fireEvent.submit(within(flyout).getByTestId('fg-movement-units').closest('form')) // a second Enter, or its repeat
     // the only write after the question is the one the armed button sends, with the code
@@ -367,7 +363,7 @@ describe('StockTab: returns and emptyings', () => {
       [/^POST \/finished-goods\/movements\/$/, [{ movement: { id: 3 }, warnings: [] }, 201]],
       ['/finished-goods/lots/', page([LOT])], ['/finished-goods/movements/', page([])], ['/storage-tanks/', page([])],
     ])
-    renderUi(<ConnectivityProvider user={office}><StockTab user={office} /></ConnectivityProvider>, { route: '/products' })
+    renderUi(<ConnectivityProvider user={admin}><StockTab user={admin} /></ConnectivityProvider>, { route: '/products' })
     fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
     const flyout = await screen.findByTestId('fg-movement-flyout')
     fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'gift' } })
@@ -461,7 +457,7 @@ describe('StockTab: returns and emptyings', () => {
 
   it('forgets the confirmations asked once the kind changes', async () => {
     const writes = await forgets((flyout) => {
-      fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'breakage' } })
+      fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'shop_transfer' } })
       fireEvent.change(within(flyout).getByTestId('fg-movement-kind'), { target: { value: 'emptying' } })
     })
     expect(writes.map((write) => [write.body.tank_id, write.body.acknowledge])).toEqual([[5, undefined], [5, undefined], [5, ['tank_mixed_origin']]])

@@ -11,6 +11,7 @@ import undoStore from '../../../lib/undoStore'
 import DeliveryButton from '../DeliveryButton'
 import i18n from '../../../i18n'
 import { clearToasts, findToast } from '../../../test/toasts'
+import { clickArmed } from '../../../test/confirm'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const as = (role) => ({ role, username: `e2e.${role}` })
@@ -283,12 +284,32 @@ describe('DeliveryButton', () => {
     expect(within(modal).getByTestId('delivery-confirm')).toHaveTextContent('Conferma e registra')
     expect(onChanged).not.toHaveBeenCalled()
 
-    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+    await clickArmed(within(modal).getByTestId('delivery-confirm'))
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
     const [first, second] = posts()
     expect(first.body).toEqual({ payment_mode: 'oil' })
     expect(second.body).toEqual({ payment_mode: 'oil', acknowledge: ['molenda_without_tank'] })
     expect(second.key).not.toBe(first.key)
+  })
+
+  it('sends no acknowledge on the second click of a double-click: the confirmation is armed only once its warning is shown', async () => {
+    postAnswers = [json({ code: 'confirmation_required', detail: 'Conferma gli avvisi.', warnings: [{ code: 'molenda_without_tank', severity: 'warning' }] }, 409)]
+    const { modal, onChanged } = await openModal()
+    fireEvent.click(radio(modal, 'delivery-payment-oil'))
+    await waitFor(() => expect(statText(modal, 'delivery-molenda-kg')).toContain('3,78 kg'))
+    const confirm = within(modal).getByTestId('delivery-confirm')
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.click(confirm)
+    const notice = await within(modal).findByRole('group', { name: 'Avvisi da confermare' })
+    expect(notice).toBe(within(modal).getByTestId('delivery-confirmation'))
+    expect(notice).toContainElement(within(modal).getByTestId('delivery-warning-molenda_without_tank'))
+    expect(notice).toHaveFocus()
+    fireEvent.click(confirm) // the second half of the double-click, on «Conferma e registra»
+    await waitFor(() => expect(confirm).toBeEnabled(), { timeout: 2000 })
+    expect(posts()).toHaveLength(1)
+    fireEvent.click(confirm)
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
+    expect(posts().map((post) => post.body.acknowledge)).toEqual([undefined, ['molenda_without_tank']])
   })
 
   // the confirmation of both packages (ADM-1 FASCICOLO_NO_SALE next to ADM-2's own): open-ended
@@ -321,8 +342,7 @@ describe('DeliveryButton', () => {
     expect(within(modal).getByTestId('delivery-confirm')).toBeDisabled()
     expect(warnings).toHaveTextContent('Il motivo deve avere da 10 a 200 caratteri.')
     fireEvent.change(reason, { target: { value: '  Fascicolo in rinnovo presso il CAA  ' } })
-    await waitFor(() => expect(within(modal).getByTestId('delivery-confirm')).toBeEnabled())
-    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+    await clickArmed(within(modal).getByTestId('delivery-confirm'))
 
     // the server refused the reason: the field says so, the modal stays
     await waitFor(() => expect(posts()).toHaveLength(2))
@@ -333,7 +353,7 @@ describe('DeliveryButton', () => {
       confirmations: [{ code: 'FASCICOLO_NO_SALE', reason: 'Fascicolo in rinnovo presso il CAA' }],
     })
     fireEvent.change(within(modal).getByTestId('delivery-confirm-reason-FASCICOLO_NO_SALE'), { target: { value: 'Fascicolo in rinnovo presso il CAA, protocollo 41' } })
-    fireEvent.click(within(modal).getByTestId('delivery-confirm'))
+    await clickArmed(within(modal).getByTestId('delivery-confirm'))
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
     expect(posts()[2].body.confirmations).toEqual([{ code: 'FASCICOLO_NO_SALE', reason: 'Fascicolo in rinnovo presso il CAA, protocollo 41' }])
     expect(new Set(posts().map((post) => post.key)).size).toBe(3) // a new key for every answered attempt

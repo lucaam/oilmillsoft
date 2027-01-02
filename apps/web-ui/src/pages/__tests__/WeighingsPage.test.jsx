@@ -7,6 +7,7 @@ import { TOUCH_MODE_STORAGE_KEY } from '../../hooks/useLayoutMode'
 import { DATA_CHANGED_EVENT } from '../../lib/api'
 import undoStore from '../../lib/undoStore'
 import { ConnectivityProvider } from '../../offline/ConnectivityProvider'
+import { resetNetworkForTests } from '../../offline/network'
 import { bindReadCacheUser, saveSnapshot } from '../../offline/readCache'
 
 // The focus target of a notification, as the provider keeps it: set by a test, cleared by the page.
@@ -901,6 +902,23 @@ describe('WeighingsPage', () => {
     await waitFor(() => expect(within(flyout).queryByText('Il peso lordo deve essere maggiore di 0.')).not.toBeInTheDocument())
     expect(within(flyout).getByText('Il cliente è obbligatorio.')).toBeInTheDocument()
     expect(within(flyout).getByText(/Inserisci la tara manuale/)).toBeInTheDocument()
+  })
+
+  it('offline, puts the focus on the confirmation of a manual tare other than the crates\' one', async () => {
+    renderPage({ url: '/weighings?new=1&customer_id=41' })
+    const flyout = await screen.findByTestId('manual-weighing-flyout')
+    await waitFor(() => expect(pickedCustomer(flyout)).toBeInTheDocument())
+    await waitFor(() => expect(within(flyout).getByTestId('manual-weighing-submit')).toBeEnabled())
+    act(() => resetNetworkForTests({ browserOnline: false }))
+    fireEvent.change(within(flyout).getByTestId('manual-weighing-gross'), { target: { value: '400' } })
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-mode-manual'))
+    fireEvent.change(within(flyout).getByTestId('manual-weighing-tare'), { target: { value: '20' } })
+    fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
+    const confirmed = within(flyout).getByTestId('manual-weighing-tare-confirmed')
+    await waitFor(() => expect(confirmed).toHaveFocus())
+    expect(confirmed).toHaveAttribute('aria-invalid', 'true')
+    expect(within(flyout).getByText('Conferma la tara manuale per continuare.')).toBeInTheDocument()
+    expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(false)
   })
 
   it('puts the focus on the gross weight when it is the only field missing', async () => {

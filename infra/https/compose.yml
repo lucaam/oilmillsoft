@@ -6,8 +6,9 @@ services:
     # Caddy alone publishes ports (80 and 443)
     ports: !reset []
     environment:
-      # nginx trusts Caddy's X-Forwarded-Proto only when it counts two proxies
-      OILMILL_NUM_PROXIES: "2"
+      # nginx trusts Caddy's X-Forwarded-Proto only when it counts two proxies or more;
+      # 3 with a proxy in front of Caddy (OILMILL_TRUSTED_PROXIES, docs/go-live.md §2)
+      OILMILL_NUM_PROXIES: ${OILMILL_HTTPS_NUM_PROXIES:-2}
 
   caddy:
     build:
@@ -33,6 +34,8 @@ services:
       OILMILL_ACME_EMAIL: ${OILMILL_ACME_EMAIL:-}
       OILMILL_DNS_PROVIDER: ${OILMILL_DNS_PROVIDER:-cloudflare}
       OILMILL_DNS_API_TOKEN: ${OILMILL_DNS_API_TOKEN:-}
+      # a proxy in front of Caddy (docs/go-live.md §2): its addresses; empty = none is believed
+      OILMILL_TRUSTED_PROXIES: ${OILMILL_TRUSTED_PROXIES:-}
     # uid 1000 of the image: binding 80 and 443 needs NET_BIND_SERVICE, the only capability left
     # (the binary carries it as a file capability, and cannot start without it)
     cap_drop: [ALL]
@@ -50,7 +53,8 @@ services:
     environment:
       OILMILL_SECURE_PROXY_SSL_HEADER: "true"
       OILMILL_SECURE_COOKIES: "true"
-      OILMILL_NUM_PROXIES: "2"
+      # Caddy, then nginx: the client is the second address from the right of X-Forwarded-For
+      OILMILL_NUM_PROXIES: ${OILMILL_HTTPS_NUM_PROXIES:-2}
 
 volumes:
   caddy_data:

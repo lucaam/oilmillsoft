@@ -93,6 +93,10 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.js'],
     include: ['src/**/*.test.{js,jsx}'],
     css: false,
+    // the runner's clock in a zone far from the mill's (UTC+14, Rome UTC+1/+2): for half the day
+    // its local date is not the mill's, so a test that counts days from the local clock instead
+    // of millToday() fails on every run, not only in the hour before midnight UTC
+    env: { TZ: 'Pacific/Kiritimati' },
     // jsdom workers are heavy: one per core loaded the machine past its cores and made the
     // tests that wait for the screen (findBy, waitFor) time out at random. Half the cores.
     maxWorkers: '50%',
