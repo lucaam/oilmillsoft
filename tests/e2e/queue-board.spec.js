@@ -200,6 +200,11 @@ test.describe('Bacheca della coda', () => {
     expect(milling.length, 'the seed keeps one partita milling').toBeGreaterThan(0)
     const oldest = milling[0]
     const advanceBodies = []
+    // opCreated: set to true only after the pending badge confirms the operation is in the outbox.
+    // If the test fails before that point there is nothing to clean up in IndexedDB.
+    let opCreated = false
+    // outboxClear: null = op was never created (outbox assert skipped); true/false = IndexedDB wait result.
+    let outboxClear = null
     try {
       await page.goto('/queue')
       // the completion of the oldest milling stays waiting on this device (5xx: retried)
@@ -208,6 +213,7 @@ test.describe('Bacheca della coda', () => {
       await card.locator('[data-test-subj="queue-action-completed"]').click()
       await page.locator('[data-test-subj="queue-complete-skip"]').click()
       await expect(card.locator('[data-test-subj="queue-card-pending"]')).toBeVisible()
+      opCreated = true // operation is in the outbox: the finally block must discard it
 
       // the server is not asked to advance for real: only what the page would send is checked
       await page.route('**/api/v1/queue-tickets/advance-queue/', (route) => {
@@ -225,16 +231,44 @@ test.describe('Bacheca della coda', () => {
       expect(advanceBodies[0]).toHaveProperty('expected_completed_id', oldest.id)
     } finally {
       await page.unroute('**/api/v1/queue-tickets/advance-queue/').catch(() => {})
-      // Wait until the operation is between retries (discard button visible) before discarding it;
-      // an immediate count() check may catch a retry in flight, let the next attempt land, and
-      // the completion go through after the set-status unroute.
+      // Wait until the operation is between retries (discard button visible) before discarding it.
       // If the test failed before the operation was created the button never appears: swallow the timeout.
       const card = ticketCard(page, oldest)
       try {
         await expect(card.locator('[data-test-subj="queue-card-discard"]')).toBeVisible({ timeout: 10_000 })
         await card.locator('[data-test-subj="queue-card-discard"]').click()
       } catch { /* operation was not created, or page already closed: nothing to discard */ }
-      await page.unroute('**/api/v1/queue-tickets/*/set-status/').catch(() => {})
+      // locator.click() returns on event dispatch; outbox.discard() commits the IndexedDB delete
+      // asynchronously. Poll IndexedDB until no non-done outbox item targets this ticket.
+      // Only attempt this when we confirmed the operation was created: outboxClear stays null
+      // otherwise and the assertion below is skipped, letting the test's own error surface.
+      //
+      // The set-status route is intentionally NOT unrouted here: it is a page.route() handler and
+      // dies with this test's page context. Any pending browser-context retry still gets the 500.
+      // q.* uses page.request (APIRequestContext), which page.route() does not intercept at all.
+      if (opCreated) {
+        // page.evaluate awaits the read (waitForFunction took the returned promise itself as truthy)
+        const clear = (id) => new Promise((res) => {
+          const r = indexedDB.open('oilmill-offline')
+          r.onerror = () => res(false)
+          r.onsuccess = (e) => {
+            const db = e.target.result
+            if (!db.objectStoreNames.contains('outbox')) return res(false)
+            const all = db.transaction('outbox', 'readonly').objectStore('outbox').getAll()
+            all.onsuccess = (f) => res(f.target.result.every(
+              (item) => item.state === 'done' || !String(item.request?.path ?? '').includes(`/queue-tickets/${id}/`),
+            ))
+            all.onerror = () => res(false)
+          }
+        })
+        outboxClear = await expect.poll(() => page.evaluate(clear, oldest.id), { timeout: 15_000 }).toBe(true)
+          .then(() => true, () => false)
+      }
+    }
+    // Both asserts are after the finally so the test's own error is reported first when the try
+    // block failed. outboxClear is null when the op was never created: skip the outbox assert then.
+    if (outboxClear !== null) {
+      expect(outboxClear, 'the completion stayed in the outbox after the discard').toBe(true)
     }
     expect(await q.ticketStatus(oldest.id)).toBe('milling')
   })
