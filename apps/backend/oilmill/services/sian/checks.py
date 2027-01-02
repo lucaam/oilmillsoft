@@ -89,6 +89,8 @@ DOCUMENT_WARN_CODES = frozenset({"T6", "C4", "T0A", "T0B"}) | POMACE_DOCUMENT_CO
     "A1", "A2", "A3", "C0", "C1", "C2", "S1", "S2", "S3", "S4", "S5",
 })
 DENSITY_MIN, DENSITY_MAX = Decimal("0.9000"), Decimal("0.9300")
+# the sales, the gift and the transfer to the company's shop: never of oil "in attesa" (category_consistent)
+SOLD_CODES = frozenset({"S0", "S1", "S2", "S3", "S6", "S9"})
 # the mill's weighing receipt is the document of an A1 until the invoice comes (to be verified with the ICQRF)
 REAL_DOCUMENTS = frozenset({"ddt", "customer_ddt", "invoice", "commercial", "receipt", "certificate"})
 # the codes that read the density of their milling (T0A/T0B, the own milling's B3 and B2)
@@ -292,6 +294,9 @@ def _category_checks(results, line, simulation_violations):
             problems.append("classification_from_pending")
     elif code in ("T11", "O1") and line.category_end == oil_categories.PENDING:
         problems.append("classification_from_pending")
+    if code in SOLD_CODES and line.category == oil_categories.PENDING and line.action != CANCEL:
+        # guida v6 §7.7 p. 56: "in attesa di classificazione" only for oil not put on sale yet
+        problems.append("pending_sold")
     expected = sorted({item for violation in simulation_violations if violation["kind"] == "category"
                        for item in violation["categories"]})
     if expected:
@@ -303,6 +308,7 @@ def _category_checks(results, line, simulation_violations):
         "classification_from_pending": "La classificazione (T10, O0) parte dall'olio in attesa; un cambio di categoria (T11, O1) "
                                        "non torna in attesa.",
         "not_in_stock": "Lo scarico non ha la categoria della giacenza che scarica.",
+        "pending_sold": "L'olio in attesa di classificazione non si vende, non si regala e non va al punto vendita.",
     }
     problems = list(dict.fromkeys(problems))
     results.add(line, "category_consistent", not problems, message[problems[0]] if problems else "",
