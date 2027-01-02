@@ -504,16 +504,14 @@ def _mark_manual(line, *, actor, day, number, reason):
 
 
 def _enter_manual(line, *, actor, day, number, reason, policy):
-    """``line`` recorded by hand: ``accepted``, or with four eyes ``awaiting_second`` until another user confirms it."""
-    if line.status == AWAITING_SECOND:
-        if line.confirmed_by_id == getattr(actor, "pk", None):
-            raise SianError(409, "four_eyes_same_user", "La seconda conferma la dà un altro utente.", operation_id=line.id)
-        line.second_confirmed_by, line.second_confirmed_at = user_or_none(actor), _now()
-    elif line.status != CONFIRMED and needs_two(line, policy):
-        # the number and the date wait in the snapshot: until the second confirmation the line is the fact's
+    """``line`` recorded by hand: ``accepted``, or with four eyes ``awaiting_second`` first confirmed by who entered it."""
+    if line.status == AWAITING_SECOND or needs_two(line, policy):
+        # the number, the date and the content as they are now wait in the snapshot: a confirmation another user gives
+        # after reading them closes the entry, whoever confirmed the line before
         line.status = AWAITING_SECOND
         line.needs_review = False
         line.confirmed_by, line.confirmed_at = user_or_none(actor), _now()
+        line.second_confirmed_by = line.second_confirmed_at = None
         line.due_date = register.due_for(line)
         register.allocate_seq(line)
         line.content_snapshot = {**register.content(line), register.MANUAL_PENDING: {
@@ -655,8 +653,8 @@ def record_manual(data, *, actor):
     """``POST /sian/operations/manual/``: a line already entered by hand on the SIAN portal
     (``manual_entry``, ``accepted``, its SIAN number), on the same source key: the open line of
     the key becomes it, or a new one (a new revision after a rejection or a cancellation). With four
-    eyes it waits in ``awaiting_second`` for another user's confirmation; a failed ``block`` check
-    refuses it (409 ``check_failed``). Without ``source_key`` and with a ``code`` among T10, O0, T11,
+    eyes it waits in ``awaiting_second``, confirmed by who entered it, for another user's confirmation;
+    a failed ``block`` check refuses it (409 ``check_failed``). Without ``source_key`` and with a ``code`` among T10, O0, T11,
     O1, Z: a line with no fact behind it (``record_manual_without_fact``)."""
     data = data if isinstance(data, dict) else {}
     key = data.get("source_key")

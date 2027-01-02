@@ -465,7 +465,10 @@ def test_with_four_eyes_a_manual_entry_of_one_user_waits_for_a_second_user(clien
     assert body["manual_pending"] == {"sian_operation_number": "2026/555", "operation_date": TODAY.isoformat()}
     same = _confirm(first, [operation.id], acknowledge=ACK)
     assert (same.status_code, same.json()["code"]) == (409, "four_eyes_same_user")
-    assert post(first, f"{URL}manual/", _manual(operation.source_key, "2026/556")).json()["code"] == "four_eyes_same_user"
+    # entered again by the same user (a number corrected): the entry waits with the new number, never closed by them
+    again = post(first, f"{URL}manual/", _manual(operation.source_key, "2026/556"))
+    assert (again.status_code, again.json()["status"], again.json()["manual_pending"]["sian_operation_number"]) == (
+        201, "awaiting_second", "2026/556")
     operation.refresh_from_db()
     assert (operation.status, operation.sian_operation_number) == ("awaiting_second", "")
     second = login(Client(), "admin")
@@ -473,26 +476,47 @@ def test_with_four_eyes_a_manual_entry_of_one_user_waits_for_a_second_user(clien
     assert row["outcome"] == "accepted"
     operation.refresh_from_db()
     assert (operation.status, operation.manual_entry, operation.sian_operation_number, operation.confirmed_by, operation.second_confirmed_by) == (
-        "accepted", True, "2026/555", first.user, second.user)
+        "accepted", True, "2026/556", first.user, second.user)
     assert operation.outcome_message == "Inserita a mano sul portale SIAN: Inserita sul portale durante il guasto"
     assert "manual_pending" not in operation.content_snapshot
     assert AuditEvent.objects.filter(event_type="sian.second_confirmed", actor=second.user, target_id=str(operation.id)).exists()
 
 
-def test_with_four_eyes_the_user_who_confirmed_a_line_does_not_record_it_by_hand_alone(client):
+def test_with_four_eyes_the_user_who_confirmed_a_line_enters_it_by_hand_and_another_closes_it(client):
     AdminPolicy.objects.filter(pk=1).update(sian_four_eyes=True)
     operation, _batch = _draft()
     first = login(client, "admin")
     assert _confirm(first, [operation.id], acknowledge=ACK).json()["results"][0]["outcome"] == "awaiting_second"
     response = post(first, f"{URL}manual/", _manual(operation.source_key))
-    assert (response.status_code, response.json()["code"]) == (409, "four_eyes_same_user")
-    operation.refresh_from_db()
-    assert (operation.status, operation.manual_entry, operation.second_confirmed_by) == ("awaiting_second", False, None)
+    assert (response.status_code, response.json()["status"], response.json()["manual_pending"]["sian_operation_number"]) == (
+        201, "awaiting_second", "2026/555")
+    assert _confirm(first, [operation.id], acknowledge=ACK).json()["code"] == "four_eyes_same_user"
+    (row,) = _confirm(login(Client(), "admin"), [operation.id], acknowledge=ACK).json()["results"]
+    assert row["outcome"] == "accepted"
+
+
+def test_the_entry_of_a_line_another_user_confirmed_is_reviewed_again_by_another_user(client):
+    from oilmill.models import MillingBatch
+
+    AdminPolicy.objects.filter(pk=1).update(sian_four_eyes=True)
+    operation, batch = _draft()
+    first = login(client, "admin")
+    assert _confirm(first, [operation.id], acknowledge=ACK).json()["results"][0]["outcome"] == "awaiting_second"
+    MillingBatch.objects.filter(pk=batch.pk).update(oil_kg="47.00")  # the content changed since that confirmation
     second = login(Client(), "admin")
-    response = post(second, f"{URL}manual/", _manual(operation.source_key))
+    late = (TODAY - timedelta(days=1)).isoformat()  # a date nobody reviewed yet
+    response = post(second, f"{URL}manual/", {**_manual(operation.source_key), "operation_date": late})
     assert response.status_code == 201, response.content
-    assert (response.json()["status"], response.json()["confirmed_by"], response.json()["second_confirmed_by"]) == (
-        "accepted", first.user.username, second.user.username)
+    body = response.json()
+    assert (body["status"], body["confirmed_by"], body["second_confirmed_by"], body["oil_kg"]) == (
+        "awaiting_second", second.user.username, None, "47.00")
+    assert body["manual_pending"] == {"sian_operation_number": "2026/555", "operation_date": late}
+    assert _confirm(second, [operation.id], acknowledge=ACK).json()["code"] == "four_eyes_same_user"
+    (row,) = _confirm(first, [operation.id], acknowledge=ACK).json()["results"]  # the first user closes it
+    assert row["outcome"] == "accepted", row
+    operation.refresh_from_db()
+    assert (operation.status, operation.operation_date.isoformat(), str(operation.oil_kg), operation.confirmed_by,
+            operation.second_confirmed_by) == ("accepted", late, "47.00", second.user, first.user)
 
 
 def test_without_four_eyes_a_manual_entry_is_accepted_at_once(client):
