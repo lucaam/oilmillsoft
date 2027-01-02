@@ -349,6 +349,38 @@ def test_a_classification_recomputes_only_the_open_lines_after_its_moment(oil):
     assert line(oil.t6_key).category == "virgin"
 
 
+def _backfill():
+    import importlib
+
+    from django.apps import apps as django_apps
+
+    importlib.import_module("oilmill.migrations.0164_sian_operation_fact_at_data").forward(django_apps, None)
+
+
+def test_the_lines_sent_before_the_moment_existed_get_it_from_their_fact_without_a_revision_nor_an_event(oil):
+    item = _classified_at_nine(oil)
+    t10_key = sources.classification_key(item.id)
+    for key in (oil.t0b.source_key, t10_key):
+        mark_sent(line(key))
+    SianOperation.objects.update(fact_at=None)  # the lines as 0162 found them
+    SianOperation.objects.filter(source_key=oil.t6_key).update(category="pending")
+    register.sync_keys([oil.t6_key], actor=oil.admin)
+    # a T10 sent without its moment stands at the end of its day: the T6 of 10:00 is read before it
+    assert line(oil.t6_key).category == "pending"
+    sent = {row["id"]: row for row in SianOperation.objects.filter(status="accepted").values()}
+    events, count = AuditEvent.objects.count(), SianOperation.objects.count()
+    _backfill()
+    assert (AuditEvent.objects.count(), SianOperation.objects.count()) == (events, count)
+    after = {row["id"]: row for row in SianOperation.objects.filter(pk__in=list(sent)).values()}
+    assert {pk: row.pop("fact_at") for pk, row in after.items()} == {
+        oil.t0b.id: datetime(2026, 11, 23, 10, 0, tzinfo=ROME), line(t10_key).id: datetime(2026, 11, 25, 9, 0, tzinfo=ROME)}
+    assert after == {pk: {name: value for name, value in row.items() if name != "fact_at"} for pk, row in sent.items()}
+    register.sync_keys([oil.t6_key], actor=oil.admin)
+    t6, t10 = line(oil.t6_key), line(t10_key)
+    assert t6.category == "evo"
+    assert ledger.order_key(t10) < ledger.order_key(t6)
+
+
 def test_a_sync_writes_the_moment_of_an_open_line_without_a_revision_nor_an_event(oil):
     SianOperation.objects.filter(source_key=oil.t6_key).update(fact_at=None)  # a draft written before the field
     events = AuditEvent.objects.count()

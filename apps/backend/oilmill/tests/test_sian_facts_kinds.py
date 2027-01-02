@@ -332,3 +332,19 @@ def test_the_source_of_a_pomace_exit_and_of_an_inventory_name_the_movement_and_t
                                                         "destination": "pomace_plant"}
     assert _source_of(sources.pomace_inventory_key(inventory.id)) == {"kind": "pomace_inventory", "inventory_id": inventory.id,
                                                                       "counted_on": "2026-11-25"}
+
+
+@pytest.mark.parametrize("name", list(BUILDERS))
+def test_the_backfill_of_the_moments_gives_each_line_the_moment_its_fact_gives(name):
+    import importlib
+
+    from django.apps import apps as django_apps
+
+    BUILDERS[name][0]()
+    policy = AdminPolicy.get_current()
+    expected = {row.id: spec["moment"] for row in SianOperation.objects.all()
+                if (spec := sources.spec_for(row.source_key, policy=policy)) is not None}
+    assert expected, name
+    SianOperation.objects.update(fact_at=None)
+    importlib.import_module("oilmill.migrations.0164_sian_operation_fact_at_data").forward(django_apps, None)
+    assert dict(SianOperation.objects.filter(pk__in=list(expected)).values_list("id", "fact_at")) == expected
