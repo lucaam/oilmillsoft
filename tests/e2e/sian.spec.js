@@ -1,6 +1,6 @@
-const { test, expect } = require('@playwright/test')
+const { test, expect, request: playwrightRequest } = require('@playwright/test')
 const { readFileSync } = require('node:fs')
-const { apiAs, login, loginAs } = require('./authHelper')
+const { ADMIN, apiAs, apiLogin, login, loginAs } = require('./authHelper')
 const { REASON, dayPattern, kgPattern, millDay, sianApi } = require('./helpers/sian')
 const { qualityApi } = require('./helpers/quality')
 const { stockApi } = require('./helpers/stock')
@@ -35,6 +35,28 @@ async function acknowledgeAndConfirm(page) {
   await modal.locator('[data-test-subj="sian-confirm-submit"]').click()
   return (await confirmed).json()
 }
+
+// The seeded superuser in a request context of its own: only a superuser turns the four eyes off again.
+async function superuserRequest() {
+  const context = await playwrightRequest.newContext({ storageState: { cookies: [], origins: [] } })
+  try {
+    await apiLogin(context, ADMIN.username, ADMIN.password)
+  } catch (error) {
+    await context.dispose()
+    throw error
+  }
+  return context
+}
+
+// the SIAN number, the day and the reason of an entry by hand in its modal
+async function fillManual(modal, { number, day = millDay(), reason = 'Registrata a mano sul portale durante il collaudo' }) {
+  await modal.locator('[data-test-subj="sian-manual-number"]').fill(number)
+  await modal.locator('[data-test-subj="sian-manual-date"]').fill(day)
+  await modal.locator('[data-test-subj="sian-manual-reason"]').fill(reason)
+}
+const manualPosted = (page) => page.waitForResponse((response) => response.url().endsWith('/api/v1/sian/operations/manual/') && response.request().method() === 'POST')
+// a day as the UI shows it, inside a longer text
+const dayInText = (iso) => new RegExp(dayPattern(iso).source.slice(1, -1))
 
 // a line exported, uploaded and accepted with its SIAN number, through the API
 async function acceptedLine(adm4, line) {
@@ -163,6 +185,121 @@ test.describe.serial('Registro SIAN', () => {
       const stored = await adm4.line(line.id)
       expect(stored).toMatchObject({ status: 'confirmed', confirmed_by: 'e2e.admin', second_confirmed_by: 'admin' })
     })
+  })
+
+  test('ADM4-2c: with four eyes an entry by hand waits for another user with its number and day; its author is refused, the superuser accepts it', async ({ page }) => {
+    const superuser = await superuserRequest()
+    try {
+      // an administrator turns the four eyes on but not off: the superuser does both
+      await sianApi(superuser).withPolicy({ sian_four_eyes: true }, async () => {
+        await loginAs(page, 'admin')
+        const adm4 = sianApi(page)
+        const { ticket, line } = await adm4.milledT0A({ oilKg: '46.00' })
+        const number = `2026/4E${String(Date.now()).slice(-6)}`
+        await page.goto(registry({ tab: 'drafts', ticket_id: ticket.id, operation: line.id }))
+        const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
+        await flyout.locator('[data-test-subj="sian-op-manual"]').click()
+        const modal = page.locator('[data-test-subj="sian-manual-modal"]')
+        await expect(modal.locator('[data-test-subj="sian-manual-four-eyes"]')).toContainText(/altro utente|another user/)
+        await fillManual(modal, { number })
+        const posted = manualPosted(page)
+        await modal.locator('[data-test-subj="sian-manual-save"]').click()
+        const recorded = await posted
+        expect(recorded.status()).toBe(201)
+        expect(await recorded.json()).toMatchObject({
+          id: line.id, status: 'awaiting_second', manual_entry: false, sian_operation_number: '', confirmed_by: 'e2e.admin', second_confirmed_by: null,
+          manual_pending: { sian_operation_number: number, operation_date: millDay() },
+        })
+        await expect(modal).toHaveCount(0)
+        // waiting, never said registered
+        await expect(flyout.locator('[data-test-subj="sian-op-notice"]')).toContainText(/Registrazione a mano in attesa|Entry by hand waiting/)
+        await expect(flyout.locator('[data-test-subj="sian-op-awaiting"]')).toContainText(number)
+        await expect(flyout.locator('[data-test-subj="sian-op-manual-pending"]')).toContainText(number)
+        await expect(flyout.locator('[data-test-subj="sian-op-manual-pending"]')).toContainText(dayInText(millDay()))
+        await expect(flyout.locator('[data-test-subj="sian-op-sian-number"]')).toHaveText('—')
+        await flyout.locator('[data-test-subj="sian-op-close"]').click()
+        const row = page.locator(`[data-test-subj="sian-op-row-${line.id}"]`)
+        await expect(row.locator(`[data-test-subj="sian-status-${line.id}"]`)).toHaveText(STATUS.awaiting)
+        await expect(row.locator(`[data-test-subj="sian-manual-pending-${line.id}"]`)).toContainText(number)
+
+        // its author cannot close it: the modal says so, the API refuses it
+        await row.locator(`[data-test-subj="checkboxSelectRow-${line.id}"]`).check()
+        await page.locator('[data-test-subj="sian-confirm"]').click()
+        const confirmModal = page.locator('[data-test-subj="sian-confirm-modal"]')
+        await expect(confirmModal.locator('[data-test-subj="sian-confirm-four-eyes"]')).toContainText(/un altro utente|another user/)
+        await expect(confirmModal.locator('[data-test-subj="sian-confirm-submit"]')).toBeDisabled()
+        await confirmModal.locator('[data-test-subj="sian-confirm-cancel"]').click()
+        const refused = await adm4.client.post('/sian/operations/confirm/', { ids: [line.id] })
+        expect(refused.status()).toBe(409)
+        expect(await refused.json()).toMatchObject({ code: 'four_eyes_same_user', results: [{ id: line.id, outcome: 'four_eyes_same_user' }] })
+
+        // the superuser's confirmation accepts it with the number and the day of the entry
+        await login(page)
+        await page.goto(registry({ tab: 'drafts', ticket_id: ticket.id, operation: line.id }))
+        await expect(flyout.locator('[data-test-subj="sian-op-awaiting"]')).toContainText('e2e.admin')
+        await flyout.locator('[data-test-subj="sian-op-confirm"]').click()
+        const answer = await acknowledgeAndConfirm(page)
+        expect(answer.results).toEqual([expect.objectContaining({ id: line.id, outcome: 'accepted', status: 'accepted' })])
+        expect(answer.counts).toMatchObject({ accepted: 1, confirmed: 0, awaiting_second: 0 })
+        await expect(confirmModal).toHaveCount(0)
+        await expect(flyout.locator('[data-test-subj="sian-op-notice"]')).toContainText(/Registrazione a mano accettata|Entry by hand accepted/)
+        await expect(flyout.locator(`[data-test-subj="sian-status-${line.id}"]`)).toHaveText(STATUS.accepted)
+        await expect(flyout.locator('[data-test-subj="sian-op-sian-number"]')).toHaveText(number)
+        await expect(flyout.locator('[data-test-subj="sian-op-manual-pending"]')).toHaveCount(0)
+        const stored = await adm4.line(line.id)
+        expect(stored).toMatchObject({ status: 'accepted', manual_entry: true, sian_operation_number: number, operation_date: millDay(),
+          confirmed_by: 'e2e.admin', second_confirmed_by: 'admin', manual_pending: null })
+      })
+    } finally {
+      await superuser.dispose()
+    }
+  })
+
+  test('ADM4-2d: an entry by hand past its term asks to acknowledge the deadline and the reason of the delay, then is registered', async ({ page }) => {
+    await loginAs(page, 'admin')
+    const adm4 = sianApi(page)
+    expect((await adm4.policy()).sian_four_eyes, 'the four eyes of ADM4-2c are off again').toBe(false)
+    const number = `2026/LATE${String(Date.now()).slice(-6)}`
+    const day = millDay(-30)
+    const delay = 'Portale SIAN non raggiungibile per tre giorni'
+    await page.goto(registry({ tab: 'drafts' }))
+    await page.locator('[data-test-subj="sian-manual-open"]').click()
+    const modal = page.locator('[data-test-subj="sian-manual-modal"]')
+    await modal.locator('[data-test-subj="sian-manual-code"]').selectOption('Z')
+    await modal.locator('[data-test-subj="sian-manual-kg"]').fill('12,5')
+    await modal.locator('[data-test-subj="sian-manual-notes"]').fill('Rettifica inventariale concordata durante il collaudo')
+    await fillManual(modal, { number, day })
+    const asked = manualPosted(page)
+    await modal.locator('[data-test-subj="sian-manual-save"]').click()
+    const question = await asked
+    expect(question.status()).toBe(409)
+    const refusal = await question.json()
+    expect(refusal).toMatchObject({ code: 'confirmation_required', warnings: [{ code: 'deadline', passed: false, reason_codes: ['sian_malfunction', 'other'] }] })
+    expect(refusal.warnings[0].days_late).toBeGreaterThan(0)
+
+    const confirmation = modal.locator('[data-test-subj="sian-manual-confirmation"]')
+    await expect(confirmation).toBeFocused()
+    await expect(confirmation.locator('[data-test-subj="sian-manual-warnings"]')).toContainText(/Termine di registrazione|Registration deadline/)
+    await expect(modal.locator('[data-test-subj="sian-manual-save"]')).toBeDisabled()
+    await confirmation.locator('[data-test-subj="sian-manual-ack-deadline"]').check()
+    await confirmation.locator('[data-test-subj="sian-manual-deadline-code"]').selectOption('sian_malfunction')
+    const text = confirmation.locator('[data-test-subj="sian-manual-deadline-text"]')
+    await expect(text).toHaveAccessibleDescription(/Non inserire dati personali|Do not enter personal data/)
+    await text.fill(delay)
+    const posted = manualPosted(page)
+    await modal.locator('[data-test-subj="sian-manual-save"]').click()
+    const recorded = await posted
+    expect(recorded.status()).toBe(201)
+    expect(recorded.request().postDataJSON()).toMatchObject({ code: 'Z', operation_date: day, acknowledge: ['deadline'],
+      deadline_reason: { code: 'sian_malfunction', text: delay } })
+    const line = await recorded.json()
+    expect(line).toMatchObject({ status: 'accepted', manual_entry: true, sian_operation_number: number, operation_date: day, manual_pending: null })
+    await expect(modal).toHaveCount(0)
+    await expect(page.locator('[data-test-subj="toast"]').filter({ hasText: /Registrazione manuale salvata|Manual registration saved/ })).toBeVisible()
+    const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
+    await expect(flyout.locator(`[data-test-subj="sian-status-${line.id}"]`)).toHaveText(STATUS.accepted)
+    await expect(flyout.locator('[data-test-subj="sian-op-sian-number"]')).toHaveText(number)
+    expect((await adm4.line(line.id)).history.map((event) => event.event_type)).toContain('sian.manual_recorded')
   })
 
   test('ADM4-3: the admin generates the file, downloads the ZIP, marks it uploaded and imports the outcome line by line', async ({ page }) => {
