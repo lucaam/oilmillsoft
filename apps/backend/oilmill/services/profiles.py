@@ -1,7 +1,6 @@
 """The profile of a user, created on first use with the defaults of its role, and the preferences
 of the interface kept on it (no AuditEvent, as the notification preferences of /me/)."""
 
-import re
 
 from django.db import transaction
 
@@ -10,7 +9,6 @@ from ..models import UserProfile
 from ..notification_prefs import default_preferences_for
 
 # a release's "X.Y.Z" (scripts/release/version.py): ASCII digits, no leading zeros, as SemVer 2.0 §2
-RELEASE_VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 SEEN_VERSION_LENGTH = UserProfile._meta.get_field("seen_version").max_length
 
 
@@ -39,8 +37,15 @@ def release_version(text):
     """(major, minor, patch) of a release version "X.Y.Z", None for anything else."""
     if not isinstance(text, str) or len(text) > SEEN_VERSION_LENGTH:
         return None
-    match = RELEASE_VERSION.fullmatch(text)
-    return tuple(int(part) for part in match.groups()) if match else None
+    parts = text.split(".")
+    if len(parts) != 3 or not all(_release_number(part) for part in parts):
+        return None
+    return tuple(int(part) for part in parts)
+
+
+def _release_number(part):
+    """A SemVer number: ASCII digits, no leading zero."""
+    return part.isascii() and part.isdigit() and (part == "0" or not part.startswith("0"))
 
 
 def lock_profile(user):
