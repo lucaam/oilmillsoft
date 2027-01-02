@@ -250,6 +250,16 @@ def lock_customer(customer_id):
     return Customer.objects.select_for_update(of=("self",), no_key=True).filter(pk=customer_id).first()
 
 
+def lock_customers(customer_ids) -> dict:
+    """``{id: customer}`` of ``customer_ids`` locked one by one by increasing id (``lock_customer``)."""
+    locked = {}
+    for pk in sorted(customer_ids):
+        customer = lock_customer(pk)
+        if customer is not None:
+            locked[pk] = customer
+    return locked
+
+
 def _locked_credit(ticket_id):
     return PartitaCredit.objects.select_for_update(of=("self",)).select_related("customer", "campaign").filter(
         ticket_id=ticket_id
@@ -1546,8 +1556,7 @@ def void_document(document_id, data, *, actor, allow_sdi=False, allow_counter=Fa
     with transaction.atomic():
         # §1.4: the customers first, as every path that locks a payment and then a partita (the generation of an
         # invoice holds the customer, then the partite, then the payments it documents)
-        for customer_id in sorted(document_customers(document_id)):
-            lock_customer(customer_id)
+        lock_customers(document_customers(document_id))
         locked_sale = None
         if sale is not None:
             # a document entered wrong (the till's slip is right): the sale stays and waits for its document again;

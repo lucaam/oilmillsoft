@@ -122,17 +122,6 @@ def _customer_ids(customer_id, original_id, links):
     return {customer_id for customer_id in found if customer_id is not None}
 
 
-def _lock_customers(customer_ids):
-    """``{id: customer}`` of ``customer_ids`` locked by increasing id (credits.lock_customer: FOR NO
-    KEY UPDATE)."""
-    locked = {}
-    for pk in sorted(customer_ids):
-        customer = credits.lock_customer(pk)
-        if customer is not None:
-            locked[pk] = customer
-    return locked
-
-
 def _split(data):
     values = {}
     for field in ("amount_cash", "amount_electronic", "amount_not_collected"):
@@ -228,7 +217,7 @@ class ManualRtAdapter(RtAdapter):
         with transaction.atomic():
             # the customers first (§1.4): the document cites its customer,
             # and a payment of the customer locks it before the credits locked below
-            locked = _lock_customers(_customer_ids(customer_id, original_id, links))
+            locked = credits.lock_customers(_customer_ids(customer_id, original_id, links))
             customer = None
             if customer_id is not None:
                 customer = locked.get(customer_id)
