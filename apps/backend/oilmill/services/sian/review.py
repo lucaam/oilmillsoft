@@ -520,6 +520,30 @@ def _enter_manual(line, *, actor, day, number, reason, policy):
     _mark_manual(line, actor=actor, day=day, number=number, reason=reason)
 
 
+def _late_reason(line, data, policy):
+    """The reason of the delay of an entry by hand past its term, as a confirmation asks it: None when on time."""
+    late = (timezone.localdate() - line.due_date).days
+    if late <= 0:
+        return None
+    acknowledged = _parse_acknowledge(data.get("acknowledge"))
+    reason = _deadline_reason(data.get("deadline_reason"))
+    warning = {"code": "deadline", "severity": checks.severity("deadline", policy, line), "passed": False,
+               "message": "Registrazione tardiva: il termine è scaduto.", "due_date": line.due_date.isoformat(), "days_late": late,
+               "reason_codes": list(checks.DEADLINE_REASON_CODES)}
+    if warning["severity"] == checks.BLOCK:
+        raise SianError(409, "check_failed", "La riga non supera i controlli bloccanti.", checks=[warning])
+    if "deadline" in acknowledged and reason is not None:
+        return reason
+    if "deadline" in acknowledged:
+        warning["reason_required"] = True
+    raise SianError(409, "confirmation_required", "Registrazione tardiva: conferma l'avviso e indica il motivo del ritardo.",
+                    warnings=[warning])
+
+
+def _late_audit(reason) -> dict:
+    return {"deadline_reason_code": reason["code"], "deadline_reason": reason["text"]} if reason else {}
+
+
 def _accept_pending(line, *, actor):
     """The entry by hand ``line`` waited for, accepted at its second confirmation."""
     pending = register.manual_pending(line)
@@ -639,11 +663,13 @@ def record_manual_without_fact(data, *, actor):
         if code_value in CHANGE_CODES:
             # a classification or a change of category rests on its analysis as the draft of a milling does
             line.category_analysis = _category_analysis(category_end, policy, line)
+        line.due_date = register.due_for(line)
+        late = _late_reason(line, data, policy)
         _enter_manual(line, actor=actor, day=day, number=number, reason=reason, policy=policy)
         _save_manual(line, creating=True)
         _block_checks(line, policy)
         audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": number,
-                                       "reason": reason, "without_fact": True},
+                                       "reason": reason, "without_fact": True, **_late_audit(late)},
               actor=actor, target=line, after=register.audit_data(line))
         register.publish([line.id], actor=actor)
     return line
@@ -688,11 +714,13 @@ def record_manual(data, *, actor):
             line = register._new_line(spec, actor=actor, revision=(head.revision + 1) if head else 0,
                                       action=UPDATE if registered else INSERT, corrects=head if head is not None else None,
                                       base=sent[-1] if sent else None)
+        # a registration past its term, as a confirmation: the warning acknowledged and the reason of the delay
+        late = _late_reason(line, data, policy)
         _enter_manual(line, actor=actor, day=day, number=number, reason=reason, policy=policy)
         _save_manual(line, creating=creating)
         _block_checks(line, policy)
-        audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": number,
-                                       "reason": reason}, actor=actor, target=line, before=before, after=register.audit_data(line))
+        audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": number, "reason": reason,
+                                       **_late_audit(late)}, actor=actor, target=line, before=before, after=register.audit_data(line))
         register.publish([line.id], actor=actor)
         _reconcile([line.ticket_id], actor=actor)
     return line

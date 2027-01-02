@@ -14,6 +14,7 @@ from oilmill.models import AdminPolicy, AuditEvent, SianOperation
 from oilmill.services.sian import review
 from oilmill.tests.factories import UserFactory
 from oilmill.tests.sian_helpers import (
+    NOW,
     REASON,
     ROLES,
     TODAY,
@@ -621,3 +622,24 @@ def test_a_pending_entry_whose_fact_disappears_gets_its_cancellation(client):
     assert (cancel.revision, cancel.action, cancel.status, cancel.corrects_id) == (1, "cancel", "draft", pending.id)
     pending.refresh_from_db()
     assert (pending.status, pending.content_snapshot["manual_pending"]["sian_operation_number"]) == ("awaiting_second", "2026/555")
+
+
+def test_a_late_entry_by_hand_asks_for_the_warning_and_the_reason_of_the_delay(client):
+    _ticket, batch = complete(weighing_fields={"customer_document_number": "DDT 7", "customer_document_date": TODAY},
+                              when=NOW - timedelta(days=10))
+    operation = batch_line(batch)
+    admin = login(client, "admin")
+    body = _manual(operation.source_key)
+    response = post(admin, f"{URL}manual/", body)
+    assert (response.status_code, response.json()["code"]) == (409, "confirmation_required")
+    (warning,) = response.json()["warnings"]
+    assert (warning["code"], warning["days_late"], warning["reason_codes"]) == ("deadline", 4, ["sian_malfunction", "other"])
+    acknowledged = post(admin, f"{URL}manual/", {**body, "acknowledge": ["deadline"]})
+    assert (acknowledged.status_code, acknowledged.json()["warnings"][0]["reason_required"]) == (409, True)
+    operation.refresh_from_db()
+    assert (operation.status, operation.manual_entry) == ("draft", False)
+    reason = {"code": "sian_malfunction", "text": "Portale SIAN non raggiungibile per tre giorni"}
+    response = post(admin, f"{URL}manual/", {**body, "acknowledge": ["deadline"], "deadline_reason": reason})
+    assert (response.status_code, response.json()["status"]) == (201, "accepted")
+    event = AuditEvent.objects.get(event_type="sian.manual_recorded")
+    assert (event.payload["deadline_reason_code"], event.payload["deadline_reason"]) == ("sian_malfunction", reason["text"])
