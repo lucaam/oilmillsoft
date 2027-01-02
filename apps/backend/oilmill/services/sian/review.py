@@ -315,6 +315,8 @@ def confirm(ids, *, actor, acknowledge=None, deadline_reason=None):
         results = {}
         while active:
             round_results = run_checks(list(active.values()), policy=policy, request_ids=set(active))
+            round_results = {line_id: manual_results(line_results) if register.manual_pending(active[line_id]) else line_results
+                             for line_id, line_results in round_results.items()}
             results.update(round_results)
             dropped = set()
             for line_id, line_results in round_results.items():
@@ -534,11 +536,8 @@ def _late_reason(line, data, policy):
         return None
     acknowledged = _parse_acknowledge(data.get("acknowledge"))
     reason = _deadline_reason(data.get("deadline_reason"))
-    warning = {"code": "deadline", "severity": checks.severity("deadline", policy, line), "passed": False,
-               "message": "Registrazione tardiva: il termine è scaduto.", "due_date": line.due_date.isoformat(), "days_late": late,
-               "reason_codes": list(checks.DEADLINE_REASON_CODES)}
-    if warning["severity"] == checks.BLOCK:
-        raise SianError(409, "check_failed", "La riga non supera i controlli bloccanti.", checks=[warning])
+    warning = {"code": "deadline", "severity": checks.WARN, "passed": False, "message": "Registrazione tardiva: il termine è scaduto.",
+               "due_date": line.due_date.isoformat(), "days_late": late, "reason_codes": list(checks.DEADLINE_REASON_CODES)}
     if "deadline" in acknowledged and reason is not None:
         return reason
     if "deadline" in acknowledged:
@@ -558,9 +557,15 @@ def _accept_pending(line, *, actor):
                  reason=pending["reason"])
 
 
+def manual_results(results) -> list:
+    """The checks of an entry by hand: its deadline is a warning whatever the policy, asking the reason of the delay."""
+    # the operation is on the portal already: refusing it would leave the register without it
+    return [{**result, "severity": checks.WARN} if result["code"] == "deadline" else result for result in results]
+
+
 def _block_checks(line, policy):
     """The checks of the line recorded by hand (saved, in the caller's transaction): a failed ``block`` refuses it."""
-    results = run_checks([line], policy=policy, request_ids={line.id})[line.id]
+    results = manual_results(run_checks([line], policy=policy, request_ids={line.id})[line.id])
     blocks = checks.failed(results, checks.BLOCK)
     if blocks:
         raise SianError(409, "check_failed", "La riga non supera i controlli bloccanti.", checks=blocks)

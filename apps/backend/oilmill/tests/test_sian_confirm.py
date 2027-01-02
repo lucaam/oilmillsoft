@@ -624,7 +624,10 @@ def test_a_pending_entry_whose_fact_disappears_gets_its_cancellation(client):
     assert (pending.status, pending.content_snapshot["manual_pending"]["sian_operation_number"]) == ("awaiting_second", "2026/555")
 
 
-def test_a_late_entry_by_hand_asks_for_the_warning_and_the_reason_of_the_delay(client):
+@pytest.mark.parametrize("severity", ["warn", "block"])
+def test_a_late_entry_by_hand_asks_for_the_warning_and_the_reason_of_the_delay(client, severity):
+    # the operation is on the portal already: a late one is registered with its reason, whatever the policy of the deadline
+    AdminPolicy.objects.filter(pk=1).update(sian_check_policies={"deadline": severity})
     _ticket, batch = complete(weighing_fields={"customer_document_number": "DDT 7", "customer_document_date": TODAY},
                               when=NOW - timedelta(days=10))
     operation = batch_line(batch)
@@ -643,3 +646,21 @@ def test_a_late_entry_by_hand_asks_for_the_warning_and_the_reason_of_the_delay(c
     assert (response.status_code, response.json()["status"]) == (201, "accepted")
     event = AuditEvent.objects.get(event_type="sian.manual_recorded")
     assert (event.payload["deadline_reason_code"], event.payload["deadline_reason"]) == ("sian_malfunction", reason["text"])
+
+
+def test_with_the_deadline_a_block_a_late_entry_under_four_eyes_is_still_closed_with_its_reason(client):
+    AdminPolicy.objects.filter(pk=1).update(sian_check_policies={"deadline": "block"}, sian_four_eyes=True)
+    _ticket, batch = complete(weighing_fields={"customer_document_number": "DDT 7", "customer_document_date": TODAY},
+                              when=NOW - timedelta(days=10))
+    operation = batch_line(batch)
+    reason = {"code": "other", "text": "Registrata sul portale nei termini, inserita ora"}
+    late = {**_manual(operation.source_key), "acknowledge": ["deadline"], "deadline_reason": reason}
+    assert post(login(client, "admin"), f"{URL}manual/", late).json()["status"] == "awaiting_second"
+    second = login(Client(), "admin")
+    (row,) = _confirm(second, [operation.id], acknowledge=[*ACK, "deadline"], deadline_reason=reason).json()["results"]
+    assert row["outcome"] == "accepted", row
+    # a line that is no entry by hand keeps the block of the policy
+    _ticket, other = complete(weighing_fields={"customer_document_number": "DDT 8", "customer_document_date": TODAY},
+                              when=NOW - timedelta(days=10))
+    (row,) = _confirm(second, [batch_line(other).id], acknowledge=[*ACK, "deadline"], deadline_reason=reason).json()["results"]
+    assert (row["outcome"], [check["code"] for check in row["checks"]]) == ("check_failed", ["deadline"])
