@@ -228,3 +228,50 @@ def test_a_classification_at_17_puts_a_breakage_of_10_before_it_and_a_transfer_o
     assert (timezone.localtime(spec["moment"]), str(spec["oil_liters"])) == (_day_26(17), "6.75")
     assert timezone.localtime(sources.spec_for(sources.classification_key(item.id))["moment"]) == _day_26(17)
     assert (line(sources.fg_movement_key(broken.id)).category, line(sources.fg_movement_key(shop.id)).category) == ("pending", "evo")
+
+
+def _breakage_before(monkeypatch, run, fmt):
+    """A bottle broken at 10:00 of the classification's day, recorded after it."""
+    _at(monkeypatch, NOW + timedelta(days=1, hours=2))
+    movement, _warnings = finished_goods.record_movement(BottlingRun.objects.get(pk=run.pk), fmt, kind="breakage", units=1,
+                                                         occurred_at=_day_26(8), actor=own.office(),
+                                                         reason="Bottiglia caduta dal bancale")
+    return movement
+
+
+@pytest.mark.parametrize("sent", [False, True])
+def test_a_breakage_dated_before_the_classification_resyncs_the_lots_o0(monkeypatch, sent):
+    run, fmt, _purchase, _l_line, tank_o0 = _reclassified_lot(monkeypatch, l_sent=True)
+    key = sources.lot_classification_key(int(tank_o0.source_key.split(":")[1]), run.id)
+    assert str(line(key).oil_liters) == "7.50"
+    if sent:
+        mark_sent(line(key))
+    _breakage_before(monkeypatch, run, fmt)
+    head = line(key)
+    assert (head.revision, head.action, str(head.oil_liters)) == ((1, "update", "6.75") if sent else (0, "insert", "6.75"))
+
+
+def test_the_reversal_of_a_movement_before_the_classification_gives_its_litres_back_to_the_lots_o0(monkeypatch):
+    run, fmt, _purchase, _l_line, tank_o0 = _reclassified_lot(monkeypatch, l_sent=True)
+    key = sources.lot_classification_key(int(tank_o0.source_key.split(":")[1]), run.id)
+    broken = _breakage_before(monkeypatch, run, fmt)
+    assert str(line(key).oil_liters) == "6.75"
+    finished_goods.reverse_movement(broken.id, {"reason": "Bottiglia registrata per errore"}, actor=own.office())
+    assert str(line(key).oil_liters) == "7.50"
+
+
+def test_a_ddt_voided_before_the_classification_gives_its_litres_back_to_the_lots_t10(monkeypatch):
+    from oilmill.services import delivery_notes
+
+    setup_time(monkeypatch)
+    mill_data()
+    AdminPolicy.objects.filter(pk=1).update(classification_analysis_required="confirm")
+    customer, storage, _order, run, five, _one = criteria_lot(category="pending", acknowledge=["tl_unclassified"])
+    note, _warnings, _closed = ddt(customer, [(run, five, 2)])
+    _at(monkeypatch, NOW + timedelta(days=1))
+    item = classifications.record({"tank_id": storage.id, "customer_id": customer.id, "category_to": "evo", "reason": REASON,
+                                   **NO_ANALYSIS}, actor=UserFactory(role="office"))
+    key = sources.lot_classification_key(item.id, run.id)
+    assert str(line(key).oil_liters) == "140.00"
+    delivery_notes.void(note.id, reason="DDT emesso per errore", actor=UserFactory(role="admin"))
+    assert str(line(key).oil_liters) == "150.00"

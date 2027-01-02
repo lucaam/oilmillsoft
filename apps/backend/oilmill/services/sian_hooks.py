@@ -146,7 +146,8 @@ def on_finished_goods_movement(movement, *, actor):
     from .sian import sources
 
     reason = "Movimento del prodotto finito stornato" if _fg_reversed(movement) else "Movimento del prodotto finito"
-    _sync([sources.fg_movement_key(movement.pk)], actor=actor, reason=reason)
+    # the litres the lot's own O0 classifies follow a movement dated before its classification
+    _sync([sources.fg_movement_key(movement.pk), *sources.lot_classification_keys(movement.run_id)], actor=actor, reason=reason)
     return None
 
 
@@ -170,8 +171,9 @@ def _fg_reversed(movement) -> bool:
 
 
 def _note_keys(note):
-    """``(t9, tl2, t6)``: the T9 per lot of the note, the TL2 of its lots labelled (a DDT issued
-    before the labelling gave back unlabelled litres the TL2 does not label), the T6 of its bulk."""
+    """``(t9, lots, t6)``: the T9 per lot of the note; of its lots, the TL2 of those labelled (a DDT issued before the
+    labelling gave back unlabelled litres the TL2 does not label) and the O0/T10 (the litres before their
+    classification); the T6 of its bulk."""
     from ..models import BottlingRun, DeliveryNoteLine
     from .sian import sources
 
@@ -179,9 +181,10 @@ def _note_keys(note):
     runs = sorted({run_id for kind, run_id, _movement in lines if kind == DeliveryNoteLine.KIND_PACKAGED and run_id})
     t9 = [sources.ddt_key(note.pk, run_id) for run_id in runs]
     labelled = BottlingRun.objects.filter(pk__in=runs, labelled_at__isnull=False).order_by("id").values_list("id", flat=True)
-    tl2 = [sources.labelling_key(run_id) for run_id in labelled]
+    lots = [sources.labelling_key(run_id) for run_id in labelled]
+    lots += [key for run_id in runs for key in sources.lot_classification_keys(run_id)]
     t6 = [sources.movement_key(movement) for kind, _run, movement in lines if kind == DeliveryNoteLine.KIND_BULK and movement]
-    return t9, tl2, t6
+    return t9, lots, t6
 
 
 def _pomace_note_keys(note):
@@ -207,8 +210,8 @@ def on_delivery_note(note, *, actor):
     labelled (a DDT dated before the labelling lowers its litres) and the justifying document of
     the T6 of its bulk lines; for a DDT of the pomace, the document of its exit's line; for a DDT of
     a bulk sale, the document of its S lines."""
-    t9, tl2, t6 = _note_keys(note)
-    _sync(t9 + tl2 + t6 + _pomace_note_keys(note) + _sale_note_keys(note), actor=actor,
+    t9, lots, t6 = _note_keys(note)
+    _sync(t9 + lots + t6 + _pomace_note_keys(note) + _sale_note_keys(note), actor=actor,
           reason=f"DDT {note.number}/{note.year} emesso")
     return None
 
@@ -220,11 +223,11 @@ def on_delivery_note_voided(note, *, actor):
     an update revision without it."""
     from .sian import register
 
-    t9, tl2, t6 = _note_keys(note)
+    t9, lots, t6 = _note_keys(note)
     number = f"{note.number}/{note.year}"
     reason = f"DDT {number} annullato: {note.void_reason}"[:300] if note.void_reason else f"DDT {number} annullato"
     # every row of the note's keys locked by id first
-    register.sync_keys(t9 + tl2 + t6 + _pomace_note_keys(note) + _sale_note_keys(note), actor=actor, reason=reason)
+    register.sync_keys(t9 + lots + t6 + _pomace_note_keys(note) + _sale_note_keys(note), actor=actor, reason=reason)
     return None
 
 
