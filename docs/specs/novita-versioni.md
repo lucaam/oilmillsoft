@@ -44,7 +44,7 @@ Formato JSON (`novita.json`):
 - dopo la pubblicazione fa partire il deploy della documentazione (`docs-deploy.yml`), così la pagina del manuale segue la release.
 
 ## 4. Il backend
-- `UserProfile.seen_version`: l'ultima versione di cui l'utente ha visto le novità. Colonna nuova, vuota di default (`db_default=""`). Migrazione `0165`.
+- `UserProfile.seen_version`: l'ultima versione di cui l'utente ha visto le novità. Colonna nuova, vuota di default (`db_default=""`). Migrazione `0160`.
 - `GET /api/v1/auth/state/`: nel blocco `app`, che c'è solo per gli autenticati, si aggiunge `seen_version`.
 - `POST /api/v1/auth/seen-version/`, corpo `{"version": "X.Y.Z"}`:
   - per ogni utente autenticato, su sé stesso soltanto;
@@ -57,7 +57,7 @@ Formato JSON (`novita.json`):
 ## 5. L'interfaccia
 - Dopo lo stato di accesso, l'app legge `/novita.json` una volta per sessione. Senza il file (sviluppo) o con un errore di lettura non mostra niente e non segnala niente.
 - Le novità da mostrare sono quelle delle versioni più recenti di `seen_version` e non più recenti di `app.version`, confrontate come versioni semantiche.
-  - Con `seen_version` vuota si mostrano solo le novità della versione corrente, mai tutto lo storico. Succede al primo accesso di un utente nuovo e per tutti al primo rilascio di questa funzione.
+  - Con `seen_version` vuota si mostrano le ultime versioni con novità, non più recenti di `app.version`, al massimo 5, come nella finestra. Succede al primo accesso di un utente nuovo e per tutti al primo rilascio di questa funzione. La versione in uso può non avere novità: in quel caso il banner nomina la più recente che ne ha. (Scelta provvisoria del 2/1, dopo la prima versione: «solo la versione corrente» avrebbe nascosto tutto al primo rilascio, perché la v0.8.1 non ha novità.)
 - **Banner**: un avviso in cima alla shell, «Novità della versione 0.6.0», con «Vedi» e «Chiudi».
   - «Vedi» apre una finestra con le righe, raggruppate per versione: al massimo le 5 versioni più recenti, più il link «Tutte le novità» verso la pagina del manuale.
   - Chiudere il banner o la finestra registra `seen_version = app.version`. Finché la registrazione non riesce (per esempio offline), il banner torna alla sessione successiva.
@@ -84,6 +84,6 @@ Non in questa versione. Il banner e l'offerta di ricaricare della PWA bastano. U
    - una versione più vecchia non riporta indietro quella salvata;
    - `auth/state` da anonimo resta senza `app`.
 6. Un utente con `seen_version` 0.5.4 e l'app alla 0.6.1 vede il banner con le novità di 0.6.0 e 0.6.1. Dopo «Chiudi» il banner non torna, nemmeno ricaricando.
-7. Un utente nuovo vede solo le novità della versione corrente.
+7. Un utente con `seen_version` vuota e l'app a una versione senza novità vede il banner con le ultime versioni che ne hanno (al massimo 5), e il banner nomina la più recente. Senza nessuna novità nel file non vede nulla.
 8. Senza `/novita.json` la shell non mostra né banner né errori.
 9. La pagina «Novità» del manuale, pubblicata, elenca le versioni con le loro righe.
