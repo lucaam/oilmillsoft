@@ -270,7 +270,7 @@ def test_a_classification_of_a_past_day_without_exits_stands_at_its_end_with_the
 # --- AC2.5: a TL before the classification --------------------------------------------------------------------------
 
 
-def test_a_tl_before_the_classification_stays_in_attesa_in_the_register_and_the_warning_names_its_lot(oil):
+def test_a_tl_before_the_classification_stays_in_attesa_and_the_lot_gets_its_own_t10_named_to_review(oil):
     _at(oil.monkeypatch, 11)
     order = request(oil.customer, [(bottle(), 10)])
     run, _warnings = bottle_run(order, oil.tank, "9.16", [(order.lines.get().format, 10)], category="pending",
@@ -280,7 +280,12 @@ def test_a_tl_before_the_classification_stays_in_attesa_in_the_register_and_the_
     tl = line(sources.run_key(run.id))
     assert (tl.code.code, tl.category, tl.status in OPEN_STATUSES) == ("TL", "pending", True)
     assert BottlingRun.objects.get(pk=run.pk).category == "evo"  # scelta 50: the lot takes the category
-    assert {"code": "lots_register_pending", "severity": "warning", "run_ids": [run.id]} in item.quality_warnings
+    lot_t10 = line(sources.lot_classification_key(item.id, run.id))
+    assert (lot_t10.code.code, lot_t10.status, str(lot_t10.oil_liters), lot_t10.oil_kg, lot_t10.category, lot_t10.category_end) == (
+        "T10", "draft", "10.00", None, "pending", "evo")
+    assert {"code": "lot_classification_drafted", "severity": "info", "run_ids": [run.id], "operation_ids": [lot_t10.id]} in (
+        item.quality_warnings)
+    assert "lots_register_pending" not in {warning["code"] for warning in item.quality_warnings}
     assert str(item.kg) == "590.84"  # the T6 and the TL before it
     assert classifications.body(item)["warnings"] == item.quality_warnings
 
@@ -294,7 +299,7 @@ def test_a_lot_bottled_after_a_classification_recorded_later_takes_its_category_
     item = _classify(oil, classified_at="2026-11-25T09:00")
     assert line(sources.run_key(run.id)).category == "evo"
     assert sources.spec_for(sources.lot_classification_key(item.id, run.id)) is None
-    assert "lots_register_pending" not in {warning["code"] for warning in item.quality_warnings}
+    assert "lot_classification_drafted" not in {warning["code"] for warning in item.quality_warnings}
 
 
 # --- AC2.6: the reversal --------------------------------------------------------------------------------------------

@@ -214,21 +214,22 @@ def record(data, *, actor):
         )
         audit("sian.classification_recorded", {**audit_data(item), "reason": reason}, actor=actor, target=item,
               after=audit_data(item))
-        left, in_register = [], []
+        left = []
         if category_from == oil_categories.PENDING:
             # the lots before the SIAN rows (§1.4): their TL lines follow the lot's category
             bottling.reclassify_pending_lots(tank, category_to, actor=actor, classified_at=item.classified_on,
                                              owner=item.owner, classification=item)
             left = bottling.lots_left_pending(tank, classified_at=item.classified_on, owner=item.owner)
-            # the lot takes the category, the TL of a lot bottled before the moment stays "in attesa" in the register
-            # (guida v6 p. 77; how the register classifies the packaged oil is to be verified with the ICQRF)
-            in_register = list(BottlingRun.objects.filter(reclassified_by=item, performed_at__lt=moment).order_by("id")
-                               .values_list("id", flat=True))
         _sync(item, actor=actor, reason=f"Classificazione n. {item.id}: {reason}"[:300])
         quality.on_classified(item, check, actor=actor)
+        # a lot bottled before the moment keeps its TL "in attesa" and gets its own T10/O0 in litres, a draft to review
+        # (docs/specs/confezionato-lampante-e-attesa.md §3.1: to be verified with the ICQRF)
+        drafted = list(SianOperation.objects.filter(source_key__startswith=f"{sources.classification_key(item.id)}:run:")
+                       .exclude(status=CANCELLED).order_by("bottling_run_id", "id").values_list("bottling_run_id", "id"))
         item.quality_warnings = check.warnings + (
             [{"code": "pending_lots_not_reclassified", "severity": "warning", "run_ids": left}] if left else []) + (
-            [{"code": "lots_register_pending", "severity": "warning", "run_ids": in_register}] if in_register else [])
+            [{"code": "lot_classification_drafted", "severity": "info", "run_ids": [run_id for run_id, _pk in drafted],
+              "operation_ids": [pk for _run_id, pk in drafted]}] if drafted else [])
     return item
 
 
