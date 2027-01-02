@@ -177,8 +177,8 @@ class SianConfirmView(APIView):
         rows, code = review.confirm(body.get("ids"), actor=request.user, acknowledge=body.get("acknowledge"),
                                     deadline_reason=body.get("deadline_reason"))
         counts = {outcome: sum(1 for row in rows if row["outcome"] == outcome)
-                  for outcome in ("confirmed", "awaiting_second", "check_failed", "confirmation_required", "four_eyes_same_user",
-                                  "not_confirmable", "not_found")}
+                  for outcome in ("confirmed", "awaiting_second", "accepted", "check_failed", "confirmation_required",
+                                  "four_eyes_same_user", "not_confirmable", "not_found")}
         if code == 409:
             return error_response("La seconda conferma la dà un altro utente.", code="four_eyes_same_user", http_status=status.HTTP_409_CONFLICT, results=rows, counts=counts)
         return Response({"results": rows, "counts": counts})

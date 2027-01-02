@@ -162,6 +162,7 @@ def line_body(line, *, tolerance, measured, is_head=True, detail=False) -> dict:
     submission = line.submission if line.submission_id else None
     results = line.check_results or []
     discarded = line.content_snapshot.get("discarded") if register.is_discarded(line) else None
+    pending = register.manual_pending(line)
     body = {
         "id": line.id,
         "source_key": line.source_key,
@@ -236,6 +237,9 @@ def line_body(line, *, tolerance, measured, is_head=True, detail=False) -> dict:
         "outcome_message": line.outcome_message,
         "outcome_at": iso(line.outcome_at),
         "manual_entry": line.manual_entry,
+        # an entry by hand waiting for a second user's confirmation (four eyes)
+        "manual_pending": {"sian_operation_number": pending["sian_operation_number"], "operation_date": pending["operation_date"]}
+        if pending else None,
         "discarded": discarded,
         "cancel_kind": ("discarded" if discarded else "source_removed") if line.status == CANCELLED else None,
         "editable_fields": editable_fields(line),

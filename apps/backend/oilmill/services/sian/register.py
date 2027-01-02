@@ -81,6 +81,8 @@ REASON_DEFAULT_CHANGE = "Dati della sorgente cambiati"
 REASON_DEFAULT_GONE = "Fatto non più presente nel gestionale"
 REASON_REINSERT = "Fatto di nuovo presente dopo l'annullamento"
 LITER_MILLI = Decimal("0.001")
+# the key of ``content_snapshot`` that keeps an entry by hand until its second confirmation (review.record_manual)
+MANUAL_PENDING = "manual_pending"
 
 
 # --- small helpers -----------------------------------------------------------------------------
@@ -111,6 +113,12 @@ def due_for(line, *, today=None):
         return line.operation_date + timedelta(days=registration_term(line.operation_date))
     created = timezone.localdate(line.created_at) if line.created_at else (today or timezone.localdate())
     return created + timedelta(days=registration_term(created))
+
+
+def manual_pending(line):
+    """The entry by hand of ``line`` awaiting a second user (four eyes): ``{sian_operation_number, operation_date, reason}``."""
+    snapshot = line.content_snapshot if isinstance(line.content_snapshot, dict) else {}
+    return snapshot.get(MANUAL_PENDING)
 
 
 def is_discarded(line) -> bool:
@@ -428,6 +436,8 @@ def _revision(head, spec, *, actor, reason, action, base):
 def sync(source_key, *, actor, reason="", spec=MISSING, policy=None, _retry=True):
     """Bring the lines of ``source_key`` in line with its fact (module doc). Returns the lines
     created or changed. Called inside the caller's transaction; never raises for missing data."""
+    if sources.is_manual_key(source_key):
+        return []  # no fact behind it: what the office recorded is the source
     policy = policy or policy_now()
     if spec is MISSING:
         spec = sources.spec_for(source_key, policy=policy)

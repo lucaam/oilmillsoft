@@ -13,7 +13,7 @@ from oilmill.models import AdminPolicy, AuditEvent, SianOperation
 from oilmill.services import bottling, finished_goods, stock
 from oilmill.services.sian import SianError, register, review
 from oilmill.tests.factories import UserFactory
-from oilmill.tests.label_helpers import mill_lot
+from oilmill.tests.label_helpers import mill_lot, mill_oil
 from oilmill.tests.lock_helpers import interleave
 from oilmill.tests.sian_helpers import (
     ROLES,
@@ -98,12 +98,15 @@ def test_each_case_is_listed_with_its_reason_and_nothing_else(client):
     mark_sent(line(sent))
     _batch, before_start = _milling(when=datetime(2026, 10, 20, 10, 0, tzinfo=ROME))
     _without_lines(before_start)
-    review.record_manual({"code": "O0", "operation_date": TODAY.isoformat(), "sian_operation_number": "2026/7", "reason": REASON,
-                          "tank_id": tank().id, "oil_kg": "10.00", "category": "pending", "category_end": "evo"}, actor=admin)
+    AdminPolicy.objects.filter(pk=1).update(classification_analysis_required="confirm")
+    manual = review.record_manual({"code": "O0", "operation_date": TODAY.isoformat(), "sian_operation_number": "2026/7",
+                                   "reason": REASON, "tank_id": mill_oil("50.00", tank(sian_code="S7"), category="pending").id,
+                                   "oil_kg": "10.00", "category": "pending", "category_end": "evo"}, actor=admin)
     movement = _transfer(admin)
     assert register.sources.spec_for(f"declass:{movement.id}:src") is None
     login(client, "office")
     assert _reasons(client) == {never: "none", discarded: "discarded", rejected: "rejected", cancelled: "cancelled_at_sian"}
+    assert manual.source_key not in _reasons(client)
     assert _reasons(client, since="2026-10-01") == {never: "none", discarded: "discarded", rejected: "rejected",
                                                     cancelled: "cancelled_at_sian"}
 

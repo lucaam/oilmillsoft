@@ -339,6 +339,8 @@ def confirm(ids, *, actor, acknowledge=None, deadline_reason=None):
                 line.status = CONFIRMED
                 line.second_confirmed_by = user_or_none(actor)
                 line.second_confirmed_at = now
+                if register.manual_pending(line) is not None:
+                    _accept_pending(line, actor=actor)  # the SIAN has it already: the second user's eyes make it accepted
                 event = "sian.second_confirmed"
             else:
                 line.confirmed_by = user_or_none(actor)
@@ -389,7 +391,8 @@ def unconfirm(pk, *, reason, actor):
         if line.status not in (CONFIRMED, AWAITING_SECOND):
             raise SianError(409, "not_confirmed", "La riga non è confermata.", operation_id=line.id, current_status=line.status)
         before = register.audit_data(line)
-        line.status = DRAFT
+        # an entry by hand of no fact waiting for its second user is withdrawn: as a draft it would leave in a file
+        line.status = CANCELLED if sources.is_manual_key(line.source_key) else DRAFT
         register.clear_confirmation(line)
         line.save()
         audit("sian.unconfirmed", {**register.audit_data(line), "previous_status": before["status"], "reason": reason},
@@ -499,6 +502,42 @@ def _mark_manual(line, *, actor, day, number, reason):
     line.content_snapshot = register.content(line)
 
 
+def _enter_manual(line, *, actor, day, number, reason, policy):
+    """``line`` recorded by hand: ``accepted``, or with four eyes ``awaiting_second`` until another user confirms it."""
+    if line.status == AWAITING_SECOND:
+        if line.confirmed_by_id == getattr(actor, "pk", None):
+            raise SianError(409, "four_eyes_same_user", "La seconda conferma la dà un altro utente.", operation_id=line.id)
+        line.second_confirmed_by, line.second_confirmed_at = user_or_none(actor), _now()
+    elif line.status != CONFIRMED and needs_two(line, policy):
+        # the number and the date wait in the snapshot: until the second confirmation the line is the fact's
+        line.status = AWAITING_SECOND
+        line.needs_review = False
+        line.confirmed_by, line.confirmed_at = user_or_none(actor), _now()
+        line.due_date = register.due_for(line)
+        register.allocate_seq(line)
+        line.content_snapshot = {**register.content(line), register.MANUAL_PENDING: {
+            "sian_operation_number": number, "operation_date": day.isoformat(), "reason": reason}}
+        return
+    _mark_manual(line, actor=actor, day=day, number=number, reason=reason)
+
+
+def _accept_pending(line, *, actor):
+    """The entry by hand ``line`` waited for, accepted at its second confirmation."""
+    pending = register.manual_pending(line)
+    _mark_manual(line, actor=actor, day=parse_date(pending["operation_date"]), number=pending["sian_operation_number"],
+                 reason=pending["reason"])
+
+
+def _block_checks(line, policy):
+    """The checks of the line recorded by hand (saved, in the caller's transaction): a failed ``block`` refuses it."""
+    results = run_checks([line], policy=policy, request_ids={line.id})[line.id]
+    blocks = checks.failed(results, checks.BLOCK)
+    if blocks:
+        raise SianError(409, "check_failed", "La riga non supera i controlli bloccanti.", checks=blocks)
+    line.check_results = results
+    SianOperation.objects.filter(pk=line.pk).update(check_results=results)
+
+
 def _save_manual(line, *, creating):
     """The new line in a savepoint: a hook writing the same (key, revision) meanwhile is
     a 409 to retry, never a 500."""
@@ -534,7 +573,8 @@ def _kg(value, field="oil_kg"):
 def record_manual_without_fact(data, *, actor):
     """A line entered by hand on the portal with no fact of the system behind it:
     a classification or a change of category (T10/T11 of a customer's oil, O0/O1 of the mill's)
-    or the generic Z (notes mandatory). Key ``manual:<hex>``; ``accepted``, ``manual_entry``; it
+    or the generic Z (notes mandatory). Key ``manual:<hex>``; ``accepted``, ``manual_entry`` (with four eyes and
+    the checks of ``record_manual``; a classification with its analysis, as the draft of a milling); it
     counts in the register view of the stock like any line (a TL of extra vergine after a manual
     T10 of that tank passes ``category_consistent``). Body: ``{code, operation_date,
     sian_operation_number, reason, tank_id, customer_id (null: the mill), oil_kg, category,
@@ -596,9 +636,14 @@ def record_manual_without_fact(data, *, actor):
             origin_specific_end=origin_specific.strip() if code_value in CHANGE_CODES and end_with_origin else "",
             notes=notes.strip(), created_by=user_or_none(actor),
         )
-        _mark_manual(line, actor=actor, day=day, number=number, reason=reason)
+        line.operation_date, line.campaign = day, Campaign.for_date(day)
+        if code_value in CHANGE_CODES:
+            # a classification or a change of category rests on its analysis as the draft of a milling does
+            line.category_analysis = _category_analysis(category_end, policy, line)
+        _enter_manual(line, actor=actor, day=day, number=number, reason=reason, policy=policy)
         _save_manual(line, creating=True)
-        audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": line.sian_operation_number,
+        _block_checks(line, policy)
+        audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": number,
                                        "reason": reason, "without_fact": True},
               actor=actor, target=line, after=register.audit_data(line))
         register.publish([line.id], actor=actor)
@@ -608,9 +653,10 @@ def record_manual_without_fact(data, *, actor):
 def record_manual(data, *, actor):
     """``POST /sian/operations/manual/``: a line already entered by hand on the SIAN portal
     (``manual_entry``, ``accepted``, its SIAN number), on the same source key: the open line of
-    the key becomes it, or a new one (a new revision after a rejection or a cancellation). Without
-    ``source_key`` and with a ``code`` among T10, O0, T11, O1, Z: a line with no fact behind it
-    (``record_manual_without_fact``)."""
+    the key becomes it, or a new one (a new revision after a rejection or a cancellation). With four
+    eyes it waits in ``awaiting_second`` for another user's confirmation; a failed ``block`` check
+    refuses it (409 ``check_failed``). Without ``source_key`` and with a ``code`` among T10, O0, T11,
+    O1, Z: a line with no fact behind it (``record_manual_without_fact``)."""
     data = data if isinstance(data, dict) else {}
     key = data.get("source_key")
     if key in (None, "") and data.get("code") is not None:
@@ -643,9 +689,10 @@ def record_manual(data, *, actor):
             line = register._new_line(spec, actor=actor, revision=(head.revision + 1) if head else 0,
                                       action=UPDATE if registered else INSERT, corrects=head if head is not None else None,
                                       base=sent[-1] if sent else None)
-        _mark_manual(line, actor=actor, day=day, number=number, reason=reason)
+        _enter_manual(line, actor=actor, day=day, number=number, reason=reason, policy=policy)
         _save_manual(line, creating=creating)
-        audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": line.sian_operation_number,
+        _block_checks(line, policy)
+        audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": number,
                                        "reason": reason}, actor=actor, target=line, before=before, after=register.audit_data(line))
         register.publish([line.id], actor=actor)
         _reconcile([line.ticket_id], actor=actor)
