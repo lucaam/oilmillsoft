@@ -7,6 +7,7 @@
       "sent": "Sent",
       "submissions": "Submissions and outcomes",
       "all": "All",
+      "facts": "Facts without a line",
       "codes": "Codes",
       "classifications": "Classifications",
       "certifications": "DOP/IGP certifications"
@@ -487,7 +488,6 @@
       "title": "Recorded by hand on the portal",
       "description": "A line already entered by hand on the SIAN portal: it becomes accepted with its number.",
       "source_key": "Source",
-      "source_key_help": "Usually recorded from the register's line, which names it already. Here the fact's key, e.g. batch:12:T0A.",
       "number": "SIAN operation number",
       "number_help": "At most 40 characters.",
       "date": "Operation date",
@@ -659,7 +659,13 @@
       "classification": "Classification #{{id}}",
       "manual": "Manual entry on the portal, without a fact of the system",
       "run_labelling": "Labelling of lot {{lot}} (bottling #{{id}})",
-      "declass_bio": "Organic qualification lost by the oil in the destination tank (transfer #{{id}}): choose the code"
+      "declass_bio": "Organic qualification lost by the oil in the destination tank (transfer #{{id}}): choose the code",
+      "sale_line": "Sale line #{{id}}",
+      "intake_day": "Intakes of {{date}} from supplier {{supplier}}",
+      "intake_day_any": "Intakes of {{date}} from a supplier",
+      "retail": "Counter · bottling #{{run}} · {{period}}",
+      "retail_week": "week {{week}} of {{year}}",
+      "retail_sale": "counter sale #{{number}}"
     },
     "mill_subject": "Mill (own account)",
     "third_party": "third party",
@@ -877,6 +883,51 @@
       "retail": "Counter",
       "sale": "Sale",
       "manual": "Manual entry"
+    },
+    "facts": {
+      "caption": "Facts of the system with no line to record",
+      "columns": {
+        "fact": "Fact",
+        "quantity": "Quantity",
+        "reason": "Reason"
+      },
+      "reasons": {
+        "none": "No line",
+        "discarded": "Line discarded",
+        "rejected": "Line rejected",
+        "cancelled_at_sian": "Cancelled at the SIAN"
+      },
+      "filters": {
+        "search": "Search",
+        "search_placeholder": "Code, customer, supplier, tank, lot or partita",
+        "since": "From",
+        "since_help": "Empty: from the start of the campaign",
+        "until": "To",
+        "kind": "Kind of fact",
+        "all_kinds": "All kinds",
+        "reason": "Reason",
+        "all_reasons": "All reasons"
+      },
+      "empty": "No fact without a line in this period",
+      "fix_filters": "Fix the marked filter to see the facts.",
+      "load_failed": "Reading the facts without a line failed: try again.",
+      "olives": "olives",
+      "actions": {
+        "rebuild": "Create the draft",
+        "open": "Open the fact"
+      },
+      "rebuild_done": "Draft created for {{fact}}: it is in «To review».",
+      "rebuild_existing": "{{fact}} has a line already: no draft created.",
+      "rebuild_skipped": "{{fact}} is gone or registers nothing: no draft created.",
+      "rebuild_failed": "Creating the draft failed.",
+      "rebuild_failed_for": "No draft created for {{fact}}",
+      "picker": {
+        "label": "Fact of the system",
+        "help": "Search the facts without a line by code, customer, supplier, tank, lot or partita.",
+        "placeholder": "Search a fact",
+        "none": "No fact without a line found",
+        "more": "More facts ({{shown}} of {{count}})"
+      }
     }
   }
 }

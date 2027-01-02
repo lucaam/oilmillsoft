@@ -12,13 +12,14 @@ import { DateField, ErrorAlert, Page, notify } from '../ui'
 import SianCertificationsTab from '../features/sian/SianCertificationsTab'
 import SianClassificationsTab, { CLASSIFICATION_KEYS } from '../features/sian/SianClassificationsTab'
 import SianCodesTab from '../features/sian/SianCodesTab'
+import SianFactsTab from '../features/sian/SianFactsTab'
 import SianManualModal from '../features/sian/SianManualModal'
 import SianOperationFlyout from '../features/sian/SianOperationFlyout'
 import SianOperationsTab from '../features/sian/SianOperationsTab'
 import SianSubmissionsTab from '../features/sian/SianSubmissionsTab'
 import { loadCodes, loadPolicy, manualDoneText, paths, sianErrorText } from '../features/sian/sianApi'
 
-export const TABS = Object.freeze(['drafts', 'confirmed', 'sent', 'submissions', 'all', 'classifications', 'certifications', 'codes'])
+export const TABS = Object.freeze(['drafts', 'confirmed', 'sent', 'submissions', 'all', 'facts', 'classifications', 'certifications', 'codes'])
 // the filters of "Tutte"; the partita and the customer (?ticket_id=, ?customer_id=) scope every tab
 const FILTER_KEYS = ['status', 'code', 'campaign', 'submission_id', 'due', 'heads']
 
@@ -60,7 +61,8 @@ function RebuildModal({ onClose, onDone }) {
 
 // The SIAN registry, route /sian_registry for the STAFF (can(user, 'sian.read')). Every fact of
 // the system that goes in the oil register is a draft that an administrator selects, reviews and
-// confirms with their name before anything is sent; nothing is sent automatically. The tab is in
+// confirms with their name before anything is sent; nothing is sent automatically; the facts with
+// no line to record from are listed apart («Fatti senza riga»). The tab is in
 // the address (?tab=); ?ticket_id= and ?customer_id= scope every tab of lines to a partita or a
 // customer; ?operation=<id> opens the line's flyout. No undo: a confirmation is withdrawn, a line
 // sent is corrected with a revision. The tabs reload on the staff websocket's events and after a
@@ -136,6 +138,8 @@ export default function SianRegistryPage({ user }) {
     content = <SianClassificationsTab user={user} policy={policy} params={params} setParams={update} refreshKey={refreshKey} onOpenOperation={openOperation} />
   } else if (tab === 'certifications') {
     content = <SianCertificationsTab user={user} refreshKey={refreshKey} onOpenOperation={openOperation} />
+  } else if (tab === 'facts') {
+    content = <SianFactsTab user={user} policy={policy} refreshKey={refreshKey} onChanged={refresh} />
   } else if (tab === 'codes') {
     content = <SianCodesTab user={user} codes={codes} loading={codes === null && !codesError} error={codesError} onRetry={() => reloadCodes()} onChanged={() => reloadCodes()} />
   } else {
@@ -212,7 +216,7 @@ export default function SianRegistryPage({ user }) {
         <SianManualModal
           allowWithoutFact
           initialMode="without_fact"
-          editableKey
+          chooseFact
           policy={policy}
           onCancel={() => setRecording(false)}
           onDone={(line) => {

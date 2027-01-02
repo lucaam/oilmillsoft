@@ -177,19 +177,41 @@ describe('the news of the versions', () => {
     expect(versionsIn(screen.getByTestId('novita-dialog'))).toEqual(['novita-version-0.10.0'])
   })
 
-  it('shows a new user only the current version, never the history', async () => {
+  it('shows a new user the latest versions up to the current one', async () => {
     serve({ app: { version: '0.6.1', seen_version: '' } })
     openApp()
     expect(await banner()).toHaveTextContent('Novità della versione 0.6.1')
     fireEvent.click(screen.getByTestId('novita-banner-open'))
-    expect(versionsIn(screen.getByTestId('novita-dialog'))).toEqual(['novita-version-0.6.1'])
+    expect(versionsIn(screen.getByTestId('novita-dialog'))).toEqual(['novita-version-0.6.1', 'novita-version-0.6.0', 'novita-version-0.5.4'])
   })
 
-  it('shows a new user nothing when the current version has no news of its own', async () => {
+  it('shows a new user the latest news when the current version has none, named by the latest, and records the current one', async () => {
     const server = serve({ app: { version: '0.6.2', seen_version: '' } })
     openApp()
-    await newsReadFromMenu()
+    expect(await banner()).toHaveTextContent('Novità della versione 0.6.1')
+    fireEvent.click(screen.getByTestId('novita-banner-open'))
+    expect(versionsIn(screen.getByTestId('novita-dialog'))).toEqual(['novita-version-0.6.1', 'novita-version-0.6.0', 'novita-version-0.5.4'])
+    fireEvent.click(screen.getByTestId('novita-dialog-close'))
+    await waitFor(() => expect(server.posted).toEqual(['0.6.2']))
+  })
+
+  it('shows a new user at most the 5 latest versions', async () => {
+    const versions = ['0.7.0', '0.6.5', '0.6.4', '0.6.3', '0.6.2', '0.6.1', '0.6.0'].map((version) => ({ version, date: '2027-01-02', items: [`Novità ${version}.`] }))
+    serve({ app: { version: '0.7.0', seen_version: '' }, news: { versions } })
+    openApp()
+    await banner()
+    fireEvent.click(screen.getByTestId('novita-banner-open'))
+    expect(versionsIn(screen.getByTestId('novita-dialog'))).toEqual(['0.7.0', '0.6.5', '0.6.4', '0.6.3', '0.6.2'].map((version) => `novita-version-${version}`))
+  })
+
+  it('shows a new user nothing when no version up to the current one has news', async () => {
+    const server = serve({ app: { version: '0.5.0', seen_version: '' } })
+    openApp()
+    await waitFor(() => expect(server.newsReads).toBe(1))
+    await act(async () => {})
     expect(screen.queryByTestId('novita-banner')).toBeNull()
+    fireEvent.click(screen.getByTestId('shell-user-menu'))
+    expect(screen.queryByTestId('shell-novita')).toBeNull()
     expect(server.posted).toEqual([])
   })
 

@@ -43,15 +43,15 @@ export function parseNews(data) {
 }
 
 // The releases the user has not seen: newer than `seen_version`, up to the app's own. Without a
-// seen version (a new user, everyone at the first release with news) only the app's own, never
-// the whole history.
+// seen version (a new user, everyone at the first rollout) the latest ones up to the app's own,
+// even when the app's own release has no news: a person meets the recent news once, never the
+// whole history (the dialog's cap).
 export function unseenNews(news, app) {
   const current = releaseVersion(app?.version)
   if (!current) return NONE
   const seen = releaseVersion(app?.seen_version)
-  const unseen = seen
-    ? news.filter(({ release }) => compareReleases(release, seen) > 0 && compareReleases(release, current) <= 0)
-    : news.filter(({ release }) => compareReleases(release, current) === 0)
+  const unseen = news.filter(({ release }) => compareReleases(release, current) <= 0
+    && (!seen || compareReleases(release, seen) > 0))
   return unseen.slice(0, NEWS_MAX_VERSIONS)
 }
 
