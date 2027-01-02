@@ -120,8 +120,10 @@ def _silent_batches(keys) -> set:
 
 def _silent_uncertain(found, policy) -> set:
     """The facts of ``found`` (``[(key, reason)]``) of the kinds whose register line rests on quantities read from their
-    fact (a declassification, a labelling, the O0 of a lot, an S0): they read it. A transfer whose line exists was
-    synced with its declassifications: those that never had a line need none."""
+    fact (a declassification, a labelling, the O0 of a lot): they read it. A transfer whose line exists was synced with
+    its declassifications: those that never had a line need none."""
+    # one read per fact, bounded by the transfers and the lots labelled or reclassified without an open line, never by the
+    # millings: their litres come from the lot's movements and DDTs around its moment, which no single query gives
     reasons = dict(found)
     groups = _groups(reasons)
     synced = set(SianOperation.objects.filter(source_key__in=[sources.movement_key(pk) for pk in _ids(groups, "declass")])
@@ -130,7 +132,7 @@ def _silent_uncertain(found, policy) -> set:
     for key, group in groups.items():
         if group["declass"] and reasons[key] == NONE and sources.movement_key(group["declass"]) in synced:
             silent.add(key)
-        elif group["declass"] or group["run_step"] or group["classification_run"] or group["retail_run"]:
+        elif group["declass"] or group["run_step"] or group["classification_run"]:
             if sources.spec_for(key, policy=policy) is None:
                 silent.add(key)
     return silent

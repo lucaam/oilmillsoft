@@ -678,3 +678,31 @@ def test_the_withdrawal_of_a_pending_entry_by_hand_needs_a_reason_and_keeps_the_
     assert (event.actor_id, event.target_id, event.payload["sian_operation_number"], event.payload["operation_date"],
             event.payload["reason"]) == (first.user.id, str(pending.id), "2026/555", TODAY.isoformat(), "Numero SIAN letto male dal portale")
     assert not AuditEvent.objects.filter(event_type="sian.unconfirmed").exists()
+
+
+def test_the_check_and_the_morning_refresh_read_the_deadline_of_a_pending_entry_as_the_confirmation_does(client):
+    AdminPolicy.objects.filter(pk=1).update(sian_check_policies={"deadline": "block"}, sian_four_eyes=True)
+    _ticket, batch = complete(weighing_fields={"customer_document_number": "DDT 7", "customer_document_date": TODAY},
+                              when=NOW - timedelta(days=10))
+    operation = batch_line(batch)
+    reason = {"code": "other", "text": "Registrata sul portale nei termini, inserita ora"}
+    late = {**_manual(operation.source_key), "acknowledge": ["deadline"], "deadline_reason": reason}
+    assert post(login(client, "admin"), f"{URL}manual/", late).json()["status"] == "awaiting_second"
+    second = login(Client(), "admin")
+    (row,) = post(second, f"{URL}check/", {"ids": [operation.id]}).json()["results"]
+    deadline = next(result for result in row["checks"] if result["code"] == "deadline")
+    assert (deadline["passed"], deadline["severity"]) == (False, "warn")
+    operation.refresh_from_db()
+    checked = operation.check_results
+
+    def stored_deadline():
+        operation.refresh_from_db()
+        return next((result["passed"], result["severity"]) for result in operation.check_results if result["code"] == "deadline")
+
+    review.deadline_refresh()  # the morning refresh reads it the same way
+    assert stored_deadline() == (False, "warn")
+    review.check([operation.id], actor=second.user)
+    (row,) = _confirm(second, [operation.id], acknowledge=[*ACK, "deadline"], deadline_reason=reason).json()["results"]
+    assert row["outcome"] == "accepted", row
+    operation.refresh_from_db()
+    assert operation.check_results == checked

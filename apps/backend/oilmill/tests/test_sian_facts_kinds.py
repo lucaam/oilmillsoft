@@ -72,6 +72,11 @@ def _run():
     criteria_lot(producer())
     _customer, _storage, _order, run, _five, _one = criteria_lot(producer(), labelled=False)
     bottling.record_labelling(run.id, actor=own.office())
+    # a TL1 labelled today whose packages all went back with a DDT dated yesterday: its TL2 labels nothing
+    customer, _storage, _order, gone, five, one = criteria_lot(producer(), labelled=False, performed_at=NOW - timedelta(days=2))
+    bottling.record_labelling(gone.id, actor=own.office())
+    ddt(customer, [(gone, five, 29), (gone, one, 5)], issued_on=(TODAY - timedelta(days=1)).isoformat(),
+        backdate_reason="DDT compilato a mano il giorno prima")
 
 
 def _ddt():
