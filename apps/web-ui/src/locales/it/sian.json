@@ -7,6 +7,7 @@
       "sent": "Inviate",
       "submissions": "Invii ed esiti",
       "all": "Tutte",
+      "facts": "Fatti senza riga",
       "codes": "Codici",
       "classifications": "Classificazioni",
       "certifications": "Certificazioni DOP/IGP"
@@ -487,7 +488,6 @@
       "title": "Registrata a mano sul portale",
       "description": "Una riga già inserita a mano sul portale SIAN: diventa acquisita con il suo numero.",
       "source_key": "Sorgente",
-      "source_key_help": "Di solito si registra dalla riga del registro, che la indica già. Qui la chiave del fatto, per esempio batch:12:T0A.",
       "number": "Numero dell'operazione SIAN",
       "number_help": "Al massimo 40 caratteri.",
       "date": "Data dell'operazione",
@@ -877,6 +877,51 @@
       "retail": "Banco",
       "sale": "Vendita",
       "manual": "Inserimento manuale"
+    },
+    "facts": {
+      "caption": "Fatti del gestionale senza una riga da registrare",
+      "columns": {
+        "fact": "Fatto",
+        "quantity": "Quantità",
+        "reason": "Motivo"
+      },
+      "reasons": {
+        "none": "Nessuna riga",
+        "discarded": "Riga scartata",
+        "rejected": "Riga respinta",
+        "cancelled_at_sian": "Annullata al SIAN"
+      },
+      "filters": {
+        "search": "Cerca",
+        "search_placeholder": "Codice, cliente, fornitore, botte, lotto o partita",
+        "since": "Dal",
+        "since_help": "Vuoto: dall'inizio della campagna",
+        "until": "Al",
+        "kind": "Tipo di fatto",
+        "all_kinds": "Tutti i tipi",
+        "reason": "Motivo",
+        "all_reasons": "Tutti i motivi"
+      },
+      "empty": "Nessun fatto senza riga in questo periodo",
+      "fix_filters": "Correggi il filtro segnato per vedere i fatti.",
+      "load_failed": "Lettura dei fatti senza riga non riuscita: riprova.",
+      "olives": "olive",
+      "actions": {
+        "rebuild": "Crea la bozza",
+        "open": "Apri il fatto"
+      },
+      "rebuild_done": "Bozza creata per {{fact}}: la trovi in «Da rivedere».",
+      "rebuild_existing": "{{fact}} ha già una riga: nessuna bozza creata.",
+      "rebuild_skipped": "{{fact}} non c'è più o non registra nulla: nessuna bozza creata.",
+      "rebuild_failed": "Creazione della bozza non riuscita.",
+      "rebuild_failed_for": "Bozza non creata per {{fact}}",
+      "picker": {
+        "label": "Fatto del gestionale",
+        "help": "Cerca tra i fatti senza riga per codice, cliente, fornitore, botte, lotto o partita.",
+        "placeholder": "Cerca un fatto",
+        "none": "Nessun fatto senza riga trovato",
+        "more": "Altri fatti ({{shown}} di {{count}})"
+      }
     }
   }
 }

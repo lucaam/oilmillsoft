@@ -103,7 +103,7 @@ export function useSianReconActions({ user, onDone, onError }) {
   const modal = manual ? (
     <SianManualModal
       sourceKey={manual.details?.source_key ?? ''}
-      editableKey={!manual.details?.source_key}
+      chooseFact={!manual.details?.source_key}
       onCancel={() => setManual(null)}
       onDone={(line) => {
         setManual(null)

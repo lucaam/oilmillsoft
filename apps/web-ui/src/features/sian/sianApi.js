@@ -113,7 +113,30 @@ export const paths = Object.freeze({
   tanks: '/storage-tanks/',
   policy: '/admin-policy/sian/',
   subjectCode: (customerId) => `/customers/${customerId}/sian-subject/`,
+  facts: '/sian/facts-without-line/',
 })
+
+// The facts with no line to record from (GET /sian/facts-without-line/): their kinds (the first
+// part of a source key, services/sian/facts.KINDS) and why they have none, with the tone of each.
+export const FACT_KINDS = Object.freeze([
+  'batch', 'movement', 'mix', 'run', 'ddt', 'settlement', 'declass', 'classification', 'pomace', 'pomace_inventory', 'intake', 'intake_day',
+  'sale', 'retail', 'fg_movement', 'dop_cert',
+])
+export const FACT_REASONS = Object.freeze(['none', 'discarded', 'rejected', 'cancelled_at_sian'])
+export const FACT_REASON_TONES = Object.freeze({ none: 'neutral', discarded: 'neutral', rejected: 'danger', cancelled_at_sian: 'warning' })
+export const FACT_SEARCH_MAX = 60
+
+// The query of a page of facts (?q=&since=&until=&kind=&reason=): only the filters that have a value.
+export function factsQuery(filters = {}, { page = 0, pageSize = PAGE_SIZE } = {}) {
+  const query = new URLSearchParams()
+  for (const key of ['q', 'since', 'until', 'kind', 'reason']) {
+    const value = String(filters[key] ?? '').trim()
+    if (value) query.set(key, value)
+  }
+  query.set('page', String(page + 1))
+  query.set('page_size', String(pageSize))
+  return query
+}
 
 // The query of a list of lines: only the filters that have a value.
 export function operationsQuery(filters = {}, { page = 0, pageSize = PAGE_SIZE } = {}) {
@@ -343,3 +366,67 @@ export function sourceKeyText(t, key) {
   const tail = rest.filter(Boolean).join(' · ')
   return [t(`sian.source_kinds.${kind}`) + (id ? ` #${id}` : ''), tail].filter(Boolean).join(' · ')
 }
+
+const DECLASS_SIDES = Object.freeze(['src', 'dst', 'bio'])
+
+// The fact a line comes from in words, from the `source` of a line or of a fact without a line and
+// its partita (`ticket`): «Molitura #12 (T0A) della partita 8 · 2026/27». A kind with no words of
+// its own (the pomace, a sale, the counter) reads its key, «Vendita #5»; never the raw key.
+export function sourceText(t, source, { ticket = null, sourceKey = '' } = {}) {
+  if (!source) return '—'
+  switch (source.kind) {
+    case 'batch': return t('sian.source.batch', { id: source.batch_id, mode: source.mode, number: ticket?.queue_number ?? '—', campaign: ticket?.campaign ?? '' })
+    case 'movement': return t('sian.source.movement', { id: source.movement_id, kind: t(`stock.kinds.${source.movement_kind}`, { defaultValue: source.movement_kind ?? '' }) })
+    case 'mix': return t('sian.source.mix', { id: source.movement_id })
+    // the TL2 of a TL1 lot (run:<id>:TL2) is its labelling
+    case 'run': return t(source.labelling ? 'sian.source.run_labelling' : 'sian.source.run', { id: source.bottling_run_id, lot: source.lot_code ?? '—' })
+    case 'ddt': return t('sian.source.ddt', { id: source.delivery_note_id, run: source.bottling_run_id })
+    case 'settlement': return t('sian.source.settlement', { id: source.settlement_id ?? '—' })
+    // a transfer that mixes DOP/IGP oil (src: the oil moved, dst: the oil in the destination) or
+    // that makes organic oil lose its qualification (bio, a line whose code the office chooses)
+    case 'declass': return t(`sian.source.declass_${DECLASS_SIDES.includes(source.side) ? source.side : 'dst'}`, { id: source.movement_id })
+    case 'classification': return t('sian.source.classification', { id: source.classification_id })
+    case 'manual': return t('sian.source.manual')
+    default: {
+      const text = sourceKey ? sourceKeyText(t, sourceKey) : ''
+      return text && text !== sourceKey ? text : t('sian.source.unknown')
+    }
+  }
+}
+
+// Where the fact of a `source` is in the app (null: nowhere to open); `code` the code of its line.
+export function sourcePath(source, code = '') {
+  if (!source) return null
+  if (source.kind === 'movement' || source.kind === 'mix' || source.kind === 'declass') return '/tanks'
+  // a customer's lot (TL, TL1, TL2) is in the bottling; the mill's (L, L1, L2) and the DDT of its
+  // sales (S1-S3) in the finished goods' stock
+  if (source.kind === 'ddt') return '/products?tab=stock'
+  if (source.kind === 'run') {
+    if (source.order_id) return `/bottling?order=${source.order_id}`
+    return String(code ?? '').startsWith('T') ? '/bottling' : '/products?tab=stock'
+  }
+  // the classifications of the tank, in the registry
+  if (source.kind === 'classification') return `/sian_registry?${new URLSearchParams({ tab: 'classifications', ...(source.tank_id ? { tank_id: String(source.tank_id) } : {}) })}`
+  return null
+}
+
+// A fact without a line (GET /sian/facts-without-line/) in words: the «Sorgente» of the line it would make.
+export const factText = (t, fact) => sourceText(t, fact?.source, { ticket: fact?.ticket, sourceKey: fact?.source_key })
+export const factCode = (fact) => fact?.code || (fact?.needs_code ? '?' : '—')
+// The subject of a fact by its customer number, or the mill.
+export const factSubject = (t, fact) => (fact?.customer ? fact.customer.customer_number : t('sian.mill_subject'))
+
+// What a fact moves: its oil in kg, else in litres (a lot given away), its pomace or its olives.
+export function factQuantity(t, fact) {
+  if (fact?.oil_kg) return kgText(fact.oil_kg)
+  if (fact?.oil_liters) return litersText(fact.oil_liters)
+  if (fact?.pomace_kg) return `${kgText(fact.pomace_kg)} ${t('sian.columns.pomace')}`
+  if (fact?.olives_kg) return `${kgText(fact.olives_kg)} ${t('sian.facts.olives')}`
+  return '—'
+}
+
+// The rest of a fact in one line: its day, code, subject, tank or lot, quantity and why it has no line.
+export const factDetails = (t, fact) => [
+  formatDate(fact?.occurred_at), factCode(fact), factSubject(t, fact), placeLabel(fact), factQuantity(t, fact),
+  t(`sian.facts.reasons.${fact?.reason}`, { defaultValue: '' }),
+].filter((part) => part && part !== '—').join(' · ')
