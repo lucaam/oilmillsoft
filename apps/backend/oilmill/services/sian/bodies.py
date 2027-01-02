@@ -311,9 +311,36 @@ def source_body(line) -> dict:
     if groups.get("manual"):
         return {"kind": "manual"}
     if groups.get("pomace"):  # a pomace exit or return
-        return {"kind": "pomace", "movement_id": int(groups["pomace"])}
+        from ...models import PomaceMovement
+
+        kind, destination = PomaceMovement.objects.filter(pk=groups["pomace"]).values_list("kind", "destination").first() or (None, None)
+        return {"kind": "pomace", "movement_id": int(groups["pomace"]), "movement_kind": kind, "destination": destination or None}
     if groups.get("pomace_inventory"):
-        return {"kind": "pomace_inventory", "inventory_id": int(groups["pomace_inventory"])}
+        return {"kind": "pomace_inventory", "inventory_id": int(groups["pomace_inventory"]), "counted_on": day_iso(line.operation_date)}
+    # the supplier by its number, as the subject of the line
+    supplier = line.customer.customer_number if line.customer_id else None
+    if groups.get("intake"):
+        return {"kind": "intake", "intake_id": int(groups["intake"]), "supplier_number": supplier}
+    if groups.get("intake_day"):
+        day = groups["intake_day"]
+        return {"kind": "intake_day", "supplier_id": int(groups["intake_day_supplier"]), "supplier_number": supplier,
+                "day": f"{day[:4]}-{day[4:6]}-{day[6:]}"}
+    if groups.get("sale"):
+        from ...models import BulkOilSaleLine
+
+        sale_id = BulkOilSaleLine.objects.filter(pk=groups["sale"]).values_list("sale_id", flat=True).first()
+        return {"kind": "sale", "sale_id": sale_id, "sale_line_id": int(groups["sale"]), "tank_id": line.tank_id}
+    if groups.get("retail_run"):
+        return {"kind": "retail", "bottling_run_id": int(groups["retail_run"]),
+                "lot_code": line.bottling_run.lot_code if line.bottling_run_id else None, "period": groups["retail_period"]}
+    if groups.get("fg_movement"):
+        from ...models import FinishedGoodsMovement
+
+        kind = FinishedGoodsMovement.objects.filter(pk=groups["fg_movement"]).values_list("kind", flat=True).first()
+        return {"kind": "fg_movement", "movement_id": int(groups["fg_movement"]), "movement_kind": kind,
+                "bottling_run_id": line.bottling_run_id, "lot_code": line.bottling_run.lot_code if line.bottling_run_id else None}
+    if groups.get("dop_cert"):
+        return {"kind": "dop_cert", "certification_id": int(groups["dop_cert"]), "tank_id": line.tank_id}
     return {"kind": "unknown"}
 
 

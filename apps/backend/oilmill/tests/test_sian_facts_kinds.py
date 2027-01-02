@@ -16,6 +16,7 @@ from oilmill.models import (
     PomaceInventory,
     PomaceMovement,
     QueueTicket,
+    RetailSaleLine,
     SianOperation,
     TankMovement,
 )
@@ -268,3 +269,66 @@ def test_the_count_of_the_facts_is_the_rows_of_all_its_pages_when_a_fact_of_the_
         page = page + 1 if body["next"] else None
     assert silent not in rows
     assert counts == {len(rows)}
+
+
+# --- the source of a line in words: what the fact is, for the flyout and the facts list -----------------------------
+
+
+def _source_of(key):
+    from oilmill.services.sian import bodies
+
+    found = SianOperation.objects.select_related("customer", "bottling_run").filter(source_key=key).order_by("-revision").first()
+    assert found is not None, key
+    return bodies.source_body(found)
+
+
+def test_the_source_of_an_intake_names_it_and_its_supplier_by_number():
+    supplier = own.supplier()
+    intake = own.intake_of(own.own_weighing(supplier))
+    harvest = own.intake_of(own.own_weighing(None, "50.000"))
+    own.policy(a1_aggregation="daily_per_supplier")
+    daily = own.intake_of(own.own_weighing(supplier, "400.000"))
+    assert _source_of(f"intake:{intake.id}") == {"kind": "intake", "intake_id": intake.id, "supplier_number": supplier.customer_number}
+    assert _source_of(f"intake:{harvest.id}") == {"kind": "intake", "intake_id": harvest.id, "supplier_number": None}
+    assert _source_of(daily.sian_key) == {"kind": "intake_day", "supplier_id": supplier.id, "supplier_number": supplier.customer_number,
+                                          "day": "2026-11-25"}
+
+
+def test_the_source_of_a_bulk_sale_names_the_sale_and_its_tank():
+    _sale()
+    sold = BulkOilSaleLine.objects.get()
+    assert _source_of(sources.sale_key(sold.id)) == {"kind": "sale", "sale_id": sold.sale_id, "sale_line_id": sold.id,
+                                                     "tank_id": sold.tank_id}
+
+
+def test_the_source_of_a_counter_s0_names_the_lot_and_the_period():
+    _retail()
+    sold = RetailSaleLine.objects.get()
+    assert sold.s0_period == "2026-W48"
+    assert _source_of(sources.retail_key(sold.run_id, sold.s0_period)) == {
+        "kind": "retail", "bottling_run_id": sold.run_id, "lot_code": sold.run.lot_code, "period": "2026-W48"}
+
+
+def test_the_source_of_a_movement_of_the_finished_product_names_it_its_kind_and_its_lot():
+    run, _warnings, fmt = mill_lot()
+    gift, _warnings = finished_goods.record_movement(run, fmt, kind="gift", units=2, occurred_at=None, actor=own.office())
+    assert _source_of(sources.fg_movement_key(gift.id)) == {"kind": "fg_movement", "movement_id": gift.id, "movement_kind": "gift",
+                                                            "bottling_run_id": run.id, "lot_code": run.lot_code}
+
+
+def test_the_source_of_a_c9_names_the_certification_and_its_tank():
+    _dop_cert()
+    from oilmill.models import DopCertification
+
+    item = DopCertification.objects.get()
+    assert _source_of(sources.dop_cert_key(item.id)) == {"kind": "dop_cert", "certification_id": item.id, "tank_id": item.tank_id}
+
+
+def test_the_source_of_a_pomace_exit_and_of_an_inventory_name_the_movement_and_the_count():
+    _pomace()
+    exit_ = PomaceMovement.objects.get(kind=PomaceMovement.KIND_EXIT)
+    inventory = PomaceInventory.objects.get()
+    assert _source_of(sources.pomace_key(exit_.id)) == {"kind": "pomace", "movement_id": exit_.id, "movement_kind": "exit",
+                                                        "destination": "pomace_plant"}
+    assert _source_of(sources.pomace_inventory_key(inventory.id)) == {"kind": "pomace_inventory", "inventory_id": inventory.id,
+                                                                      "counted_on": "2026-11-25"}
