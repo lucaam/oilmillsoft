@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../notifications/NotificationProvider', () => import('../../../test/toasts'))
 
+import { DATA_CHANGED_EVENT } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
 import { clearToasts } from '../../../test/toasts'
 import SianCertificationsTab from '../SianCertificationsTab'
@@ -260,6 +261,30 @@ describe('the reload of a tab after a change made on the page (refreshKey)', () 
     await settle()
     expect(matching(read)).toHaveLength(3)
     expect(queryOf(matching(read)[2])).toEqual({ page: '1', page_size: '25', status: 'uploaded' })
+  })
+})
+
+describe('a tab of lines whose last page empties', () => {
+  it('steps back to the page before when the server has no such page any more, never saying it failed', async () => {
+    const first = Array.from({ length: 25 }, (_value, index) => line({ id: 100 + index }))
+    let moved = false
+    const { matching, queryOf } = server([
+      [/^GET \/sian\/operations\/\?.*[?&]page=2&/, () => (moved ? [{ detail: 'Pagina non valida.' }, 404] : page([line({ id: 99 })], 26))],
+      [/^GET \/sian\/operations\/\?/, () => page(first, moved ? 25 : 26)],
+    ])
+    renderUi(operationsTab())
+    await screen.findByTestId('sian-op-row-100')
+    fireEvent.click(screen.getByTestId('data-table-page-2'))
+    expect(await screen.findByTestId('sian-op-row-99')).toBeInTheDocument()
+    // its last line confirmed elsewhere: the event reloads the page, which is gone
+    moved = true
+    act(() => window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'sian.updated', operation_ids: [99] } })))
+    await waitFor(() => expect(screen.queryByTestId('sian-op-row-99')).toBeNull())
+    expect(await screen.findByTestId('sian-op-row-100')).toBeInTheDocument()
+    await settle()
+    expect(screen.queryByTestId('sian-load-error')).toBeNull()
+    expect(screen.queryByTestId('data-table-pagination')).toBeNull()
+    expect(queryOf(matching(/^GET \/sian\/operations\/\?/).at(-1))).toMatchObject({ page: '1', page_size: '25' })
   })
 })
 
