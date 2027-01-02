@@ -98,15 +98,21 @@ function originText(t, line, end = false) {
 }
 
 // Who a line waiting for its second confirmation waits for: an entry by hand (its number and day)
-// or a confirmation, given by this user or by another one.
-function awaitingText(t, line, user) {
+// or a confirmation, given by this user or by another one, who may accept it (`canAccept`).
+function awaitingText(t, line, user, canAccept) {
   const mine = Boolean(line.confirmed_by) && line.confirmed_by === user?.username
   if (line.manual_pending) {
     const entry = manualPendingText(t, line.manual_pending)
-    return mine ? t('sian.flyout.manual_pending_you', { entry }) : t('sian.flyout.manual_pending', { user: line.confirmed_by ?? '—', entry })
+    if (mine) return t('sian.flyout.manual_pending_you', { entry })
+    return t(canAccept ? 'sian.flyout.manual_pending_confirm' : 'sian.flyout.manual_pending', { user: line.confirmed_by ?? '—', entry })
   }
   return mine ? t('sian.flyout.awaiting_you', { user: line.confirmed_by }) : t('sian.flyout.awaiting', { user: line.confirmed_by ?? '—' })
 }
+
+const SENT_STATUSES = ['exported', 'accepted', 'accepted_with_errors']
+// Whether an entry by hand on `line` writes a revision of a registration sent: the open head of its
+// fact, or the new revision above a cancellation sent, always comes after the rows sent
+const sentBefore = (line) => (line.revisions ?? []).some((row) => SENT_STATUSES.includes(row.status))
 
 const auditLabel = (t, eventType) => t(`audit.types.${String(eventType).replace(/\./g, '_')}`, { defaultValue: eventType })
 
@@ -328,7 +334,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
   }
 
   const derived = line ? [
-    { title: t('sian.fields.operation_date'), description: formatDate(line.operation_date) },
+    { title: t('sian.fields.operation_date'), description: <span data-test-subj="sian-op-operation-date">{formatDate(line.operation_date)}</span> },
     { title: t('sian.fields.due_date'), description: <DueBadge line={line} /> },
     { title: t('sian.fields.campaign'), description: line.campaign?.label ?? '—' },
     { title: t('sian.fields.subject'), description: <span data-test-subj="sian-op-subject">{subjectLabel(line, t)}{line.is_third_party ? ` · ${t('sian.third_party')}` : ''}</span> },
@@ -470,7 +476,8 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
           <StatusBadges line={line} />
           {actionNotice && notice('success', <IconCheck size={18} />, actionNotice, 'sian-op-notice')}
           {line.needs_review && notice('warning', <IconEye size={18} />, t('sian.flyout.needs_review'), 'sian-op-needs-review')}
-          {line.status === 'awaiting_second' && notice('warning', <IconUsers size={18} />, awaitingText(t, line, user), 'sian-op-awaiting')}
+          {line.status === 'awaiting_second' && notice('warning', <IconUsers size={18} />,
+            awaitingText(t, line, user, canConfirm && actions.includes('confirm')), 'sian-op-awaiting')}
           {line.corrects_id && notice('info', <IconArrowBackUp size={18} />, t(line.action === 'cancel' ? 'sian.flyout.cancels' : 'sian.flyout.corrects', { id: line.corrects_id }), 'sian-op-corrects', (
             <Stack gap={4} align="flex-start">
               {line.correction_reason && <Text size="sm" data-test-subj="sian-op-correction-reason">{line.correction_reason}</Text>}
@@ -710,6 +717,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
       )}
       {modal === 'manual' && line && (
         <SianManualModal sourceKey={line.source_key} sourceLabel={sourceText(line.source)} operationDate={line.operation_date} policy={policy}
+          awaitingSecond={line.status === 'awaiting_second'} sentBefore={sentBefore(line)}
           onCancel={() => setModal(null)}
           onDone={(saved) => { setModal(null); setActionNotice(manualDoneText(t, saved)); onChanged?.(); if (saved?.id && saved.id !== line.id) onOpenOperation?.(saved.id); else load() }} />
       )}

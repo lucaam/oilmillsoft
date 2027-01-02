@@ -4,7 +4,7 @@ import { Button, Checkbox, Group, List, Modal, NativeSelect, Paper, Skeleton, St
 import { IconCheck, IconCircleX, IconUsers } from '@tabler/icons-react'
 import { ApiError, apiFetch } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { ErrorAlert, Notice } from '../../ui'
+import { ErrorAlert, Notice, useConfirmation } from '../../ui'
 import { CheckInfo, checkDetail, checkLabel } from './SianChecks'
 import {
   CONFIRM_DONE_OUTCOMES, DEADLINE_REASON_CODES, REASON_MAX, REASON_MIN, confirmResultText, failedChecks, lineName, paths, reasonState, sianErrorText,
@@ -59,12 +59,16 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
   const [pending, setPending] = useState(lines)
   const [results, setResults] = useState(new Map())
   const [acknowledged, setAcknowledged] = useState(new Set())
-  const [deadlineCode, setDeadlineCode] = useState(DEADLINE_REASON_CODES[0])
+  // no default: the malfunction attested by AGEA excludes the liability, the user says it
+  const [deadlineCode, setDeadlineCode] = useState('')
   const [deadlineText, setDeadlineText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [serverFourEyes, setServerFourEyes] = useState(false)
   const [totals, setTotals] = useState({ confirmed: 0, awaiting_second: 0, accepted: 0 })
+  // the last answer that asked to confirm some lines again: the submit is armed again after it
+  const [askedAgain, setAskedAgain] = useState(null)
+  const confirmation = useConfirmation(askedAgain)
   const sender = useIdempotentSend()
   const busyRef = useRef(false)
   const username = user?.username ?? null
@@ -109,8 +113,8 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
   const review = useMemo(() => reviewOf(pending, results, username), [pending, results, username])
   const deadline = review.warnings.find((warning) => warning.code === 'deadline')
   const allAcknowledged = review.warnings.every((warning) => acknowledged.has(warning.code))
-  const deadlineOk = !deadline || !acknowledged.has('deadline') || reasonState(deadlineText) === 'ok'
-  const canSubmit = phase === 'review' && review.candidates.length > 0 && allAcknowledged && deadlineOk && !busy
+  const deadlineOk = !deadline || !acknowledged.has('deadline') || (DEADLINE_REASON_CODES.includes(deadlineCode) && reasonState(deadlineText) === 'ok')
+  const canSubmit = phase === 'review' && review.candidates.length > 0 && allAcknowledged && deadlineOk && !busy && (!askedAgain || confirmation.armed)
 
   const toggle = (code) => (event) => {
     const checked = event.target.checked
@@ -171,6 +175,7 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
       })
       const remaining = pending.filter((line) => !doneIds.has(line.id) && outcome.get(line.id)?.outcome !== 'not_found'
         && outcome.get(line.id)?.outcome !== 'not_confirmable')
+      setAskedAgain(rows.some((row) => row.outcome === 'confirmation_required') ? rows : null)
       const sameUser = rows.filter((row) => row.outcome === 'four_eyes_same_user').map((row) => row.id)
       setPending(remaining.map((line) => (sameUser.includes(line.id) ? { ...line, status: 'awaiting_second', confirmed_by: username } : line)))
       // the acknowledgements stay for the codes already accepted; a deadline without a valid reason is asked again
@@ -258,7 +263,8 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
                   {deadline && (
                     <>
                       <NativeSelect label={t('sian.confirm.deadline_code')} value={deadlineCode} onChange={(event) => setDeadlineCode(event.currentTarget.value)}
-                        data={DEADLINE_REASON_CODES.map((code) => ({ value: code, label: t(`sian.deadline_reasons.${code}`) }))}
+                        data={[{ value: '', label: t('sian.confirm.deadline_code_choose') },
+                          ...DEADLINE_REASON_CODES.map((code) => ({ value: code, label: t(`sian.deadline_reasons.${code}`) }))]}
                         data-test-subj="sian-confirm-deadline-code" />
                       <Textarea label={t('sian.confirm.deadline_text')} autosize minRows={2} maxLength={REASON_MAX}
                         description={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}

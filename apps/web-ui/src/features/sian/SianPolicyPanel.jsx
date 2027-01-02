@@ -67,8 +67,7 @@ export default function SianPolicyPanel({ user, onSaved }) {
   const { t } = useTranslation()
   const offline = useOnlineOnly()
   const editable = can(user, 'sian.policy')
-  // the backend's rule is the superuser role, the grant of users.manage_superusers
-  const superuser = can(user, 'users.manage_superusers')
+  const turnsFourEyesOff = can(user, 'sian.four_eyes_off')
   const [policy, setPolicy] = useState(null)
   const [form, setForm] = useState(null)
   const [loadError, setLoadError] = useState(null)
@@ -147,7 +146,7 @@ export default function SianPolicyPanel({ user, onSaved }) {
   const disabled = !editable || busy
   const errorOf = (field) => fieldError(fieldErrors, field) ?? undefined
   // a four-eyes switch only a superuser turns off (403 superuser_required), locked while it is on
-  const lockedOn = (field) => Boolean(policy?.[field]) && !superuser
+  const lockedOn = (field) => Boolean(policy?.[field]) && !turnsFourEyesOff
   const fourEyesSwitch = (field, label, testSubj) => (
     <Switch label={label} checked={form[field]} disabled={disabled || lockedOn(field)} error={errorOf(field)}
       description={lockedOn(field) ? t('sian.policy.four_eyes_superuser') : undefined}

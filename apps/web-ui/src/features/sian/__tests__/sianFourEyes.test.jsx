@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,6 +10,7 @@ import { formatDate } from '../../../lib/format'
 import SianRegistryPage from '../../../pages/SianRegistryPage'
 import { renderUi } from '../../../test/renderUi'
 import { clearToasts, findToast } from '../../../test/toasts'
+import { CONFIRM_ARM_MS } from '../../../ui'
 import { checkDetail, checkLabel } from '../SianChecks'
 import SianConfirmModal from '../SianConfirmModal'
 import SianManualModal from '../SianManualModal'
@@ -101,6 +102,9 @@ const renderPage = (user = admin, path = '/sian_registry') => renderUi(
 const entry = `n. 2026/M77 del ${formatDate('2026-11-26')}`
 const confirmWrites = (writes) => writes.filter((write) => write.path === '/sian/operations/confirm/')
 const manualWrites = (writes) => writes.filter((write) => write.path === '/sian/operations/manual/')
+// past the arming of a confirmation, with the real clock
+const pastArming = () => act(() => new Promise((resolve) => { setTimeout(resolve, CONFIRM_ARM_MS + 100) }))
+const REASON_AGAIN = 'Per una registrazione tardiva indica il motivo (10-300 caratteri).'
 const NO_OTHER = { check_failed: 0, confirmation_required: 0, four_eyes_same_user: 0, not_confirmable: 0, not_found: 0 }
 
 afterEach(async () => {
@@ -199,7 +203,7 @@ describe('the confirmation of an entry by hand another user made', () => {
 
     renderPage(superuser, '/sian_registry?operation=13')
     const flyout = await screen.findByTestId('sian-op-flyout')
-    expect(await within(flyout).findByTestId('sian-op-awaiting')).toHaveTextContent(`Registrata a mano da e2e.office (${entry}): la accetta la conferma di un altro utente.`)
+    expect(await within(flyout).findByTestId('sian-op-awaiting')).toHaveTextContent(`Registrata a mano da e2e.office (${entry}): confermala per accettarla.`)
     fireEvent.click(within(flyout).getByTestId('sian-op-confirm'))
     const modal = await screen.findByTestId('sian-confirm-modal')
     const submit = within(modal).getByTestId('sian-confirm-submit')
@@ -208,6 +212,73 @@ describe('the confirmation of an entry by hand another user made', () => {
     expect(await within(flyout).findByTestId('sian-op-notice')).toHaveTextContent('Registrazione a mano accettata.')
     await waitFor(() => expect(within(flyout).getByTestId('sian-op-sian-number')).toHaveTextContent('2026/M77'))
     expect(within(flyout).queryByTestId('sian-op-manual-pending')).toBeNull()
+  })
+})
+
+describe('SianConfirmModal: the reason of the delay', () => {
+  it('chooses no reason for the user, and arms the confirmation again after an answer that asks the reason again', async () => {
+    const deadline = { code: 'deadline', severity: 'warn', passed: false, due_date: '2026-11-20', days_late: 3 }
+    const answers = [
+      { results: [{ id: 11, outcome: 'confirmed', status: 'confirmed', registration_seq: 5 },
+        { id: 12, outcome: 'confirmation_required', status: 'draft', warnings: [{ ...deadline, reason_required: true }] }],
+      counts: { confirmed: 1, awaiting_second: 0, accepted: 0, ...NO_OTHER, confirmation_required: 1 } },
+      { results: [{ id: 12, outcome: 'confirmed', status: 'confirmed', registration_seq: 6 }], counts: { confirmed: 1, awaiting_second: 0, accepted: 0, ...NO_OTHER } },
+    ]
+    const { writes } = server([
+      [/^POST \/sian\/operations\/check\//, { results: [11, 12].map((id) => ({ id, status: 'draft', checks: [deadline], summary: { state: 'warn' } })) }],
+      [/^POST \/sian\/operations\/confirm\//, () => answers.shift()],
+    ])
+    const onDone = vi.fn()
+    renderUi(<SianConfirmModal lines={[line({ id: 11 }), line({ id: 12 })]} user={admin} policy={POLICY} onDone={onDone} onClose={() => {}} />)
+    const modal = await screen.findByTestId('sian-confirm-modal')
+    const submit = within(modal).getByTestId('sian-confirm-submit')
+    fireEvent.click(await within(modal).findByTestId('sian-confirm-ack-deadline'))
+    const code = within(modal).getByTestId('sian-confirm-deadline-code')
+    expect(code).toHaveValue('')
+    fireEvent.change(within(modal).getByTestId('sian-confirm-deadline-text'), { target: { value: 'Portale SIAN non raggiungibile per tre giorni' } })
+    expect(submit).toBeDisabled()
+    fireEvent.change(code, { target: { value: 'sian_malfunction' } })
+    expect(submit).toBeEnabled()
+    fireEvent.click(submit)
+    expect(await within(modal).findByTestId('sian-confirm-result')).toHaveTextContent('Confermate: 1')
+    expect(confirmWrites(writes)[0].body.deadline_reason).toEqual({ code: 'sian_malfunction', text: 'Portale SIAN non raggiungibile per tre giorni' })
+    // the line asked again: nothing confirms it before the arming
+    expect(submit).toBeDisabled()
+    fireEvent.click(submit)
+    expect(confirmWrites(writes)).toHaveLength(1)
+    await waitFor(() => expect(submit).toBeEnabled())
+    fireEvent.click(submit)
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith({ confirmed: 2, awaiting_second: 0, accepted: 0 }))
+    expect(confirmWrites(writes)[1].body.ids).toEqual([12])
+  })
+})
+
+describe('SianConfirmModal: a late entry by hand another user made', () => {
+  it('takes the deadline check/ gives as a warning to acknowledge with its reason, never as a block', async () => {
+    const deadline = { code: 'deadline', severity: 'warn', passed: false, due_date: '2026-11-20', days_late: 30, reason_codes: ['sian_malfunction', 'other'] }
+    const { writes } = server([
+      [/^POST \/sian\/operations\/check\//, { results: [{ id: 13, status: 'awaiting_second', checks: [deadline], summary: { state: 'warn' } }] }],
+      [/^POST \/sian\/operations\/confirm\//, {
+        results: [{ id: 13, outcome: 'accepted', status: 'accepted', registration_seq: 4 }],
+        counts: { confirmed: 0, awaiting_second: 0, accepted: 1, ...NO_OTHER },
+      }],
+    ])
+    const onDone = vi.fn()
+    renderUi(<SianConfirmModal lines={[pendingLine()]} user={superuser} policy={POLICY} onDone={onDone} onClose={() => {}} />)
+    const modal = await screen.findByTestId('sian-confirm-modal')
+    const submit = within(modal).getByTestId('sian-confirm-submit')
+    fireEvent.click(await within(modal).findByTestId('sian-confirm-ack-deadline'))
+    expect(within(modal).queryByTestId('sian-confirm-blocked')).toBeNull()
+    expect(within(modal).getByTestId('sian-confirm-summary')).toHaveTextContent('Righe da confermare: 1')
+    expect(within(modal).getByTestId('sian-confirm-warnings')).toHaveTextContent('In ritardo di 30 giorni')
+    fireEvent.change(within(modal).getByTestId('sian-confirm-deadline-code'), { target: { value: 'other' } })
+    fireEvent.change(within(modal).getByTestId('sian-confirm-deadline-text'), { target: { value: 'Portale SIAN non raggiungibile per tre giorni' } })
+    expect(submit).toBeEnabled()
+    fireEvent.click(submit)
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith({ confirmed: 0, awaiting_second: 0, accepted: 1 }))
+    expect(confirmWrites(writes)[0].body).toEqual({
+      ids: [13], acknowledge: ['deadline'], deadline_reason: { code: 'other', text: 'Portale SIAN non raggiungibile per tre giorni' },
+    })
   })
 })
 
@@ -230,7 +301,20 @@ describe('an entry by hand waiting for its second user', () => {
     expect(await within(flyout).findByTestId('sian-op-manual-pending')).toHaveTextContent(entry)
     // not registered yet: no SIAN number of its own
     expect(within(flyout).getByTestId('sian-op-sian-number')).toHaveTextContent('—')
-    expect(within(flyout).getByTestId('sian-op-awaiting')).toHaveTextContent('e2e.office')
+    expect(within(flyout).getByTestId('sian-op-awaiting')).toHaveTextContent(`Registrata a mano da e2e.office (${entry}): confermala per accettarla.`)
+  })
+
+  it('tells who may not confirm that another user accepts it', async () => {
+    server([
+      [/^GET \/sian\/operations\/13\//, detail(pendingLine())],
+      [/^GET \/sian\/operations\/\?/, page([pendingLine()])],
+      ...COMMON,
+    ])
+    renderPage({ role: 'office', username: 'e2e.other', policy_roles: { sian_confirm_roles: 'admins' } }, '/sian_registry?operation=13')
+    const flyout = await screen.findByTestId('sian-op-flyout')
+    expect(await within(flyout).findByTestId('sian-op-awaiting'))
+      .toHaveTextContent(`Registrata a mano da e2e.office (${entry}): la accetta la conferma di un altro utente.`)
+    expect(within(flyout).queryByTestId('sian-op-confirm')).toBeNull()
   })
 })
 
@@ -325,26 +409,129 @@ describe('SianManualModal: the four eyes and the checks', () => {
     expect(within(question).getByTestId('sian-manual-deadline-text')).toHaveAccessibleDescription(/Non inserire dati personali/i)
     expect(save).toHaveTextContent('Accetta gli avvisi e registra')
     // everything given at once: the control that confirms waits for its arming all the same
+    const code = within(question).getByTestId('sian-manual-deadline-code')
+    const text = within(question).getByTestId('sian-manual-deadline-text')
     fireEvent.click(within(question).getByTestId('sian-manual-ack-deadline'))
-    fireEvent.change(within(question).getByTestId('sian-manual-deadline-code'), { target: { value: 'other' } })
-    fireEvent.change(within(question).getByTestId('sian-manual-deadline-text'), { target: { value: 'Portale SIAN lento, inserita il giorno dopo' } })
+    fireEvent.change(text, { target: { value: 'Portale SIAN lento, inserita il giorno dopo' } })
     expect(save).toBeDisabled()
     fireEvent.click(save)
     expect(manualWrites(writes)).toHaveLength(1)
-    await waitFor(() => expect(save).toBeEnabled())
+    // armed, and still off: no reason of the delay is chosen for the user
+    await pastArming()
+    expect(code).toHaveValue('')
+    expect(save).toBeDisabled()
+    fireEvent.change(code, { target: { value: 'other' } })
+    expect(save).toBeEnabled()
     fireEvent.click(save)
-    // the server asks the reason again: the acknowledgement stays, the reason is asked
-    expect(await within(modal).findByTestId('sian-manual-error')).toHaveTextContent('Per una registrazione tardiva indica il motivo (10-300 caratteri).')
+    // the server asks the reason again: off until armed again, the acknowledgement stays, the reason is asked
+    await waitFor(() => expect(text).toHaveAccessibleDescription(expect.stringContaining(REASON_AGAIN)))
+    expect(save).toBeDisabled()
     expect(within(modal).getByTestId('sian-manual-ack-deadline')).toBeChecked()
     expect(manualWrites(writes)[1].body).toEqual({
       source_key: 'batch:5:T0A', sian_operation_number: '2026/M77', operation_date: '2026-11-26', reason: 'Registrata sul portale durante il collaudo',
       acknowledge: ['deadline'], deadline_reason: { code: 'other', text: 'Portale SIAN lento, inserita il giorno dopo' },
     })
     await waitFor(() => expect(save).toBeEnabled())
+    // a text still too short keeps the request, a valid one clears it
+    fireEvent.change(text, { target: { value: 'Portale' } })
+    expect(text).toHaveAccessibleDescription(expect.stringContaining(REASON_AGAIN))
+    fireEvent.change(text, { target: { value: 'Portale SIAN lento per due giorni, inserita dopo' } })
+    expect(text).not.toHaveAccessibleDescription(expect.stringContaining(REASON_AGAIN))
     fireEvent.click(save)
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
     expect(onDone.mock.calls[0][0]).toMatchObject({ id: 11, status: 'awaiting_second' })
     expect(manualWrites(writes)).toHaveLength(3)
+    expect(manualWrites(writes)[2].body.deadline_reason).toEqual({ code: 'other', text: 'Portale SIAN lento per due giorni, inserita dopo' })
+  })
+
+  it('clears the acknowledgements after a block: the warnings asked again start unticked', async () => {
+    const deadline = { code: 'deadline', severity: 'warn', passed: false, due_date: '2026-11-20', days_late: 3, reason_codes: ['sian_malfunction', 'other'] }
+    const asked = [{ detail: 'Tardiva', code: 'confirmation_required', warnings: [deadline] }, 409]
+    const answers = [asked,
+      [{ detail: 'La riga non supera i controlli bloccanti.', code: 'check_failed', checks: [{ code: 'tank_code', severity: 'block', passed: false, missing: ['tank'] }] }, 409],
+      asked]
+    const { writes } = server([[/^POST \/sian\/operations\/manual\//, () => answers.shift()]])
+    renderUi(<SianManualModal sourceKey="batch:5:T0A" policy={POLICY} onDone={() => {}} onCancel={() => {}} />)
+    const modal = await screen.findByTestId('sian-manual-modal')
+    fill(modal)
+    const save = within(modal).getByTestId('sian-manual-save')
+    fireEvent.click(save)
+    fireEvent.click(await within(modal).findByTestId('sian-manual-ack-deadline'))
+    fireEvent.change(within(modal).getByTestId('sian-manual-deadline-code'), { target: { value: 'sian_malfunction' } })
+    fireEvent.change(within(modal).getByTestId('sian-manual-deadline-text'), { target: { value: 'Portale SIAN non raggiungibile' } })
+    await waitFor(() => expect(save).toBeEnabled())
+    fireEvent.click(save)
+    expect(await within(modal).findByTestId('sian-manual-check-tank_code')).toBeInTheDocument()
+    expect(within(modal).queryByTestId('sian-manual-confirmation')).toBeNull()
+    fireEvent.click(save)
+    expect(await within(modal).findByTestId('sian-manual-ack-deadline')).not.toBeChecked()
+    expect(manualWrites(writes)).toHaveLength(3)
+    expect(manualWrites(writes)[2].body).not.toHaveProperty('acknowledge')
+  })
+
+  it('says an entry waits for another user with the four eyes of the policy, of a line waiting already and of a revision', async () => {
+    const off = { ...POLICY, sian_four_eyes: false, sian_rettifica_four_eyes: true }
+    const hint = () => screen.queryByTestId('sian-manual-four-eyes')
+    const open = (props) => renderUi(<SianManualModal sourceKey="batch:5:T0A" onDone={() => {}} onCancel={() => {}} {...props} />)
+    server([[/^GET \/admin-policy\/sian\//, POLICY]])
+    let view = open({ policy: off })
+    expect(hint()).toBeNull()
+    view.unmount()
+    view = open({ policy: { ...off, sian_rettifica_four_eyes: false }, sentBefore: true })
+    expect(hint()).toBeNull()
+    view.unmount()
+    view = open({ policy: off, sentBefore: true })
+    expect(hint()).toHaveTextContent('Con i quattro occhi la registrazione a mano attende la conferma di un altro utente.')
+    view.unmount()
+    view = open({ policy: { ...off, sian_rettifica_four_eyes: false }, awaitingSecond: true })
+    expect(hint()).toBeInTheDocument()
+    view.unmount()
+    // without a policy (the reconciliation) it reads the SIAN rules
+    open({})
+    expect(await screen.findByTestId('sian-manual-four-eyes')).toBeInTheDocument()
+  })
+
+  it('says when the SIAN rules cannot be read, and records all the same', async () => {
+    const { writes } = server([
+      [/^GET \/admin-policy\/sian\//, [{ detail: 'Errore interno' }, 500]],
+      [/^POST \/sian\/operations\/manual\//, [pendingLine({ id: 11, status: 'accepted', manual_pending: null }), 201]],
+    ])
+    const onDone = vi.fn()
+    renderUi(<SianManualModal sourceKey="batch:5:T0A" onDone={onDone} onCancel={() => {}} />)
+    const modal = await screen.findByTestId('sian-manual-modal')
+    expect(await within(modal).findByTestId('sian-manual-policy-error')).toBeInTheDocument()
+    fill(modal)
+    fireEvent.click(within(modal).getByTestId('sian-manual-save'))
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+    expect(manualWrites(writes)).toHaveLength(1)
+  })
+
+  it('offers the four-eyes hint from the flyout of a line waiting and of a revision of a line sent', async () => {
+    const off = { ...POLICY, sian_four_eyes: false, sian_rettifica_four_eyes: true }
+    const sent = { id: 10, revision: 0, action: 'insert', status: 'accepted', oil_kg: '48.00', oil_liters: null, olives_kg: '333.50',
+      sian_operation_number: '2026/1', correction_reason: '', submission_id: 3, created_at: '2026-11-24T18:00:00+01:00' }
+    const revision = detail({ id: 11, revision: 1, action: 'update', corrects_id: 10 })
+    server([
+      [/^GET \/sian\/operations\/11\//, { ...revision, revisions: [sent, { ...revision.revisions[0], revision: 1 }] }],
+      [/^GET \/sian\/operations\/12\//, detail({ id: 12, status: 'awaiting_second', confirmed_by: 'e2e.office', actions: ['confirm', 'unconfirm', 'manual'] })],
+      [/^GET \/sian\/operations\/13\//, detail({ id: 13 })],
+      [/^GET \/sian\/operations\/\?/, page([])],
+      // before COMMON's: the first route that matches answers
+      [/^GET \/admin-policy\/sian\//, off],
+      ...COMMON,
+    ])
+    const { unmount } = renderPage(admin, '/sian_registry?operation=11')
+    fireEvent.click(await within(await screen.findByTestId('sian-op-flyout')).findByTestId('sian-op-manual'))
+    expect(within(await screen.findByTestId('sian-manual-modal')).getByTestId('sian-manual-four-eyes')).toBeInTheDocument()
+    unmount()
+    const waiting = renderPage(admin, '/sian_registry?operation=12')
+    fireEvent.click(await within(await screen.findByTestId('sian-op-flyout')).findByTestId('sian-op-manual'))
+    expect(within(await screen.findByTestId('sian-manual-modal')).getByTestId('sian-manual-four-eyes')).toBeInTheDocument()
+    waiting.unmount()
+    // a first registration, with the four eyes only on revisions: recorded at once
+    renderPage(admin, '/sian_registry?operation=13')
+    fireEvent.click(await within(await screen.findByTestId('sian-op-flyout')).findByTestId('sian-op-manual'))
+    expect(within(await screen.findByTestId('sian-manual-modal')).queryByTestId('sian-manual-four-eyes')).toBeNull()
   })
 
   it('asks again after a change of what is recorded: the warnings go, the acknowledgement with them', async () => {
@@ -433,6 +620,38 @@ describe('SianPolicyPanel: the four eyes only a superuser turns off', () => {
     const revisions = screen.getByTestId('policy-sian-rettifica-four-eyes')
     expect(revisions).toBeEnabled()
     expect(revisions).not.toHaveAccessibleDescription()
+  })
+
+  it('locks from the start the four eyes on revisions, on by default, for an administrator', async () => {
+    server([[/^GET \/admin-policy\/sian\//, { ...POLICY, sian_four_eyes: false, sian_rettifica_four_eyes: true }]])
+    renderUi(<SianPolicyPanel user={admin} />)
+    const revisions = await screen.findByTestId('policy-sian-rettifica-four-eyes')
+    expect(revisions).toBeChecked()
+    expect(revisions).toBeDisabled()
+    expect(revisions).toHaveAccessibleDescription('Acceso: lo spegne solo un superuser.')
+    expect(screen.getByTestId('policy-sian-four-eyes')).toBeEnabled()
+  })
+
+  it('lets an administrator turn a switch on and back off before saving, and locks it once saved on', async () => {
+    const off = { ...POLICY, sian_four_eyes: false, sian_rettifica_four_eyes: false }
+    const { writes } = server([
+      [/^GET \/admin-policy\/sian\//, off],
+      [/^PATCH \/admin-policy\/sian\//, { ...off, sian_rettifica_four_eyes: true }],
+    ])
+    renderUi(<SianPolicyPanel user={admin} />)
+    const revisions = await screen.findByTestId('policy-sian-rettifica-four-eyes')
+    fireEvent.click(revisions)
+    expect(revisions).toBeChecked()
+    expect(revisions).toBeEnabled()
+    fireEvent.click(revisions)
+    expect(revisions).not.toBeChecked()
+    fireEvent.click(revisions)
+    fireEvent.click(screen.getByTestId('policy-sian-save'))
+    await waitFor(() => expect(revisions).toBeDisabled())
+    expect(writes[0].body).toEqual({ sian_rettifica_four_eyes: true })
+    expect(revisions).toBeChecked()
+    expect(revisions).toHaveAccessibleDescription('Acceso: lo spegne solo un superuser.')
+    expect(screen.getByTestId('policy-sian-four-eyes')).toBeEnabled()
   })
 
   it('leaves it to a superuser, and shows a refusal under its switch', async () => {

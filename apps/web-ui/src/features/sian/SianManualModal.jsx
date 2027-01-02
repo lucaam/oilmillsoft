@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Checkbox, Group, List, Modal, NativeSelect, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core'
 import useStockTanks from '../stock/useStockTanks'
@@ -9,8 +9,8 @@ import { ConfirmationNotice, CustomerPicker, DateField, DecimalInput, ErrorAlert
 import { CheckInfo, checkDetail, checkLabel } from './SianChecks'
 import {
   CHANGE_CODES, CLASSIFICATION_TARGETS, CLASSIFY_CODES, DEADLINE_REASON_CODES, MANUAL_CODES, NOTES_MAX, ORIGIN_CODES, PENDING, REASON_MAX,
-  REASON_MIN, THIRD_PARTY_MANUAL_CODES, categoryCodes, categoryText, errorField, parseDecimalInput, paths, reasonState, sianErrorText, tankText,
-  sourceKeyText, useIdempotentSend, withOrigin,
+  REASON_MIN, THIRD_PARTY_MANUAL_CODES, categoryCodes, categoryText, errorField, loadPolicy, parseDecimalInput, paths, reasonState, sianErrorText,
+  tankText, sourceKeyText, useIdempotentSend, withOrigin,
 } from './sianApi'
 
 const ORIGIN_SPECIFIC_MAX = 60
@@ -71,14 +71,22 @@ const blocksOf = (error) => (error instanceof ApiError && error.code === 'check_
 //   the start and at the end, the notes (mandatory for Z) and the origin.
 // POST /sian/operations/manual/ (policy sian_confirm_roles, Idempotency-Key); `onDone(line)` after
 // the 201. A 409 confirmation_required shows its warnings (`sian-manual-ack-<code>`) and, for the
-// deadline, the reason of the delay (`sian-manual-deadline-code`, `sian-manual-deadline-text`):
-// "Registra" sends them again with `acknowledge` and `deadline_reason` once armed, never before.
-// A 409 check_failed lists its blocks (`sian-manual-check-<code>`); any change asks again.
+// deadline, the reason of the delay with a code the user chooses (`sian-manual-deadline-code`,
+// `sian-manual-deadline-text`): "Registra" sends them again with `acknowledge` and
+// `deadline_reason` once armed, never before. A 409 check_failed lists its blocks
+// (`sian-manual-check-<code>`); any change asks again. The entry waits for another user
+// (`sian-manual-four-eyes`) with the policy's four eyes, on a line already `awaitingSecond`, or
+// on a revision of a registration sent (`sentBefore`) with the four eyes on revisions; without a
+// `policy` (the reconciliation) it reads the SIAN policy itself.
 export default function SianManualModal({
-  sourceKey = '', sourceLabel = '', operationDate = '', editableKey = false, allowWithoutFact = false, initialMode = 'fact', policy = null, onDone, onCancel,
+  sourceKey = '', sourceLabel = '', operationDate = '', editableKey = false, allowWithoutFact = false, initialMode = 'fact', policy: givenPolicy = null,
+  awaitingSecond = false, sentBefore = false, onDone, onCancel,
 }) {
   const { t, i18n } = useTranslation()
   const today = millToday()
+  const [readPolicy, setReadPolicy] = useState(null)
+  const [policyError, setPolicyError] = useState(null)
+  const policy = givenPolicy ?? readPolicy
   const [mode, setMode] = useState(allowWithoutFact ? initialMode : 'fact')
   const [key, setKey] = useState(sourceKey)
   const [number, setNumber] = useState('')
@@ -90,10 +98,22 @@ export default function SianManualModal({
   const [busy, setBusy] = useState(false)
   const [warnings, setWarnings] = useState(null)
   const [acknowledged, setAcknowledged] = useState(() => new Set())
-  const [deadlineCode, setDeadlineCode] = useState(DEADLINE_REASON_CODES[0])
+  // no default: the malfunction attested by AGEA excludes the liability, the user says it
+  const [deadlineCode, setDeadlineCode] = useState('')
   const [deadlineText, setDeadlineText] = useState('')
+  // the server asked the reason of the delay again, until the text is valid
+  const [reasonAsked, setReasonAsked] = useState(false)
   const [blocks, setBlocks] = useState([])
   const confirmation = useConfirmation(warnings)
+  const readsPolicy = !givenPolicy
+  useEffect(() => {
+    if (!readsPolicy) return undefined
+    const controller = new AbortController()
+    loadPolicy(controller.signal).then(setReadPolicy).catch((err) => {
+      if (err?.name !== 'AbortError') setPolicyError(err)
+    })
+    return () => controller.abort()
+  }, [readsPolicy])
   const sender = useIdempotentSend()
   const { active: tanks, error: tanksError } = useStockTanks({ enabled: mode === 'without_fact' })
   const withoutFact = mode === 'without_fact'
@@ -104,6 +124,7 @@ export default function SianManualModal({
     setError('')
     setWarnings(null)
     setAcknowledged(new Set())
+    setReasonAsked(false)
     setBlocks([])
   }
   const set = (name) => (value) => {
@@ -131,10 +152,16 @@ export default function SianManualModal({
   const deadline = warnings?.find((warning) => warning.code === 'deadline') ?? null
   const reasonCodes = Array.isArray(deadline?.reason_codes) && deadline.reason_codes.length > 0 ? deadline.reason_codes : DEADLINE_REASON_CODES
   const confirmed = !warnings || (confirmation.armed && warnings.every((warning) => acknowledged.has(warning.code))
-    && (!deadline || reasonState(deadlineText) === 'ok'))
+    && (!deadline || (reasonCodes.includes(deadlineCode) && reasonState(deadlineText) === 'ok')))
+  const fourEyes = Boolean(policy?.sian_four_eyes) || awaitingSecond || (Boolean(policy?.sian_rettifica_four_eyes) && sentBefore)
   const third = THIRD_PARTY_MANUAL_CODES.includes(form.code)
   const change = CHANGE_CODES.includes(form.code)
   const origin = withOrigin(form.category, policy) || (change && withOrigin(form.category_end, policy))
+
+  const changeDeadlineText = (value) => {
+    setDeadlineText(value)
+    if (reasonState(value) === 'ok') setReasonAsked(false)
+  }
 
   const toggle = (code) => (event) => {
     const checked = event.currentTarget.checked
@@ -175,9 +202,11 @@ export default function SianManualModal({
           setAcknowledged((previous) => new Set([...previous].filter((code) => asked.some((warning) => warning.code === code))))
         })
         // acknowledged without a valid reason of the delay: the reason is asked again
-        if (asked.some((warning) => warning.reason_required)) setError(t('sian.confirm.deadline_reason_required', { min: REASON_MIN, max: REASON_MAX }))
+        setReasonAsked(asked.some((warning) => warning.reason_required))
       } else {
         setWarnings(null)
+        setAcknowledged(new Set())
+        setReasonAsked(false)
         setBlocks(blocksOf(err))
         setField(errorField(err))
         setError(sianErrorText(err, 'sian.manual.failed'))
@@ -264,7 +293,8 @@ export default function SianManualModal({
         <Textarea label={t('sian.reason')} description={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}
           autosize minRows={2} maxLength={REASON_MAX} value={withoutFact ? form.reason : reason}
           onChange={(event) => (withoutFact ? set('reason') : setFact(setReason))(event.currentTarget.value)} data-test-subj="sian-manual-reason" />
-        {policy?.sian_four_eyes && <Text size="xs" c="dimmed" data-test-subj="sian-manual-four-eyes">{t('sian.manual.four_eyes')}</Text>}
+        {fourEyes && <Text size="xs" c="dimmed" data-test-subj="sian-manual-four-eyes">{t('sian.manual.four_eyes')}</Text>}
+        <ErrorAlert error={policyError && sianErrorText(policyError, 'sian.policy.load_failed')} data-test-subj="sian-manual-policy-error" />
         {warnings && (
           <ConfirmationNotice confirmation={confirmation} label={t('sian.confirm.warnings_title')} data-test-subj="sian-manual-confirmation">
             <Notice tone="warning" title={t('sian.confirm.warnings_title')} data-test-subj="sian-manual-warnings">
@@ -280,12 +310,14 @@ export default function SianManualModal({
                 {deadline && (
                   <>
                     <NativeSelect label={t('sian.confirm.deadline_code')} value={deadlineCode} onChange={(event) => setDeadlineCode(event.currentTarget.value)}
-                      data={reasonCodes.map((code) => ({ value: code, label: t(`sian.deadline_reasons.${code}`, { defaultValue: code }) }))}
+                      data={[{ value: '', label: t('sian.confirm.deadline_code_choose') },
+                        ...reasonCodes.map((code) => ({ value: code, label: t(`sian.deadline_reasons.${code}`, { defaultValue: code }) }))]}
                       data-test-subj="sian-manual-deadline-code" />
                     <Textarea label={t('sian.confirm.deadline_text')} autosize minRows={2} maxLength={REASON_MAX}
                       description={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}
-                      error={deadlineText.length > 0 && reasonState(deadlineText) !== 'ok'}
-                      value={deadlineText} onChange={(event) => setDeadlineText(event.currentTarget.value)} data-test-subj="sian-manual-deadline-text" />
+                      error={reasonAsked ? t('sian.confirm.deadline_reason_required', { min: REASON_MIN, max: REASON_MAX })
+                        : deadlineText.length > 0 && reasonState(deadlineText) !== 'ok'}
+                      value={deadlineText} onChange={(event) => changeDeadlineText(event.currentTarget.value)} data-test-subj="sian-manual-deadline-text" />
                   </>
                 )}
               </Stack>
