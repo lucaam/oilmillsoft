@@ -313,72 +313,6 @@ test.describe.serial('Registro SIAN', () => {
     expect((await adm4.line(line.id)).history.map((event) => event.event_type)).toContain('sian.manual_recorded')
   })
 
-  test('ADM4-2e: with the deadline a block and four eyes, a late entry by hand waits for the superuser, who accepts it with the deadline as a warning', async ({ page }) => {
-    const superuser = await superuserRequest()
-    try {
-      const rules = sianApi(superuser)
-      const { sian_check_policies: checksBefore } = await rules.policy()
-      // the operation is on the portal already: its deadline asks the reason of the delay, it never refuses the entry
-      await rules.withPolicy({ sian_four_eyes: true, sian_check_policies: { ...checksBefore, deadline: 'block' } }, async () => {
-        await loginAs(page, 'admin')
-        const adm4 = sianApi(page)
-        const number = `2026/LB${String(Date.now()).slice(-6)}`
-        const delay = 'Portale SIAN non raggiungibile per tre giorni'
-        await page.goto(registry({ tab: 'drafts' }))
-        await page.locator('[data-test-subj="sian-manual-open"]').click()
-        const modal = page.locator('[data-test-subj="sian-manual-modal"]')
-        await expect(modal.locator('[data-test-subj="sian-manual-four-eyes"]')).toBeVisible()
-        await modal.locator('[data-test-subj="sian-manual-code"]').selectOption('Z')
-        await modal.locator('[data-test-subj="sian-manual-kg"]').fill('7,5')
-        await modal.locator('[data-test-subj="sian-manual-notes"]').fill('Rettifica inventariale concordata durante il collaudo')
-        await fillManual(modal, { number, day: millDay(-30) })
-        const asked = manualPosted(page)
-        await modal.locator('[data-test-subj="sian-manual-save"]').click()
-        const question = await asked
-        expect(question.status()).toBe(409)
-        expect(await question.json()).toMatchObject({ code: 'confirmation_required', warnings: [{ code: 'deadline', severity: 'warn' }] })
-        const confirmation = modal.locator('[data-test-subj="sian-manual-confirmation"]')
-        await confirmation.locator('[data-test-subj="sian-manual-ack-deadline"]').check()
-        await confirmation.locator('[data-test-subj="sian-manual-deadline-code"]').selectOption('other')
-        await confirmation.locator('[data-test-subj="sian-manual-deadline-text"]').fill(delay)
-        const posted = manualPosted(page)
-        await modal.locator('[data-test-subj="sian-manual-save"]').click()
-        const recorded = await posted
-        expect(recorded.status()).toBe(201)
-        const line = await recorded.json()
-        expect(line).toMatchObject({ status: 'awaiting_second', manual_entry: false, confirmed_by: 'e2e.admin',
-          manual_pending: { sian_operation_number: number, operation_date: millDay(-30) } })
-        await expect(page.locator('[data-test-subj="toast"]').filter({ hasText: /Registrazione a mano in attesa|Entry by hand waiting/ })).toBeVisible()
-
-        // the superuser's review: the deadline a warning to acknowledge with its reason, never a block
-        await login(page)
-        await page.goto(registry({ tab: 'drafts', operation: line.id }))
-        const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
-        await expect(flyout.locator('[data-test-subj="sian-op-awaiting"]')).toContainText('e2e.admin')
-        await flyout.locator('[data-test-subj="sian-op-confirm"]').click()
-        const confirmModal = page.locator('[data-test-subj="sian-confirm-modal"]')
-        await expect(confirmModal.locator('[data-test-subj="sian-confirm-summary"]')).toBeVisible()
-        await expect(confirmModal.locator('[data-test-subj="sian-confirm-blocked"]')).toHaveCount(0)
-        await expect(confirmModal.locator('[data-test-subj="sian-confirm-ack-deadline"]')).toBeVisible()
-        const boxes = confirmModal.locator('[data-test-subj="sian-confirm-warnings"] input[type="checkbox"]')
-        for (let index = 0; index < await boxes.count(); index += 1) await boxes.nth(index).check()
-        await confirmModal.locator('[data-test-subj="sian-confirm-deadline-code"]').selectOption('other')
-        await confirmModal.locator('[data-test-subj="sian-confirm-deadline-text"]').fill(delay)
-        const confirmed = page.waitForResponse((response) => response.url().endsWith('/api/v1/sian/operations/confirm/') && response.request().method() === 'POST')
-        await confirmModal.locator('[data-test-subj="sian-confirm-submit"]').click()
-        const answer = await (await confirmed).json()
-        expect(answer.results).toEqual([expect.objectContaining({ id: line.id, outcome: 'accepted', status: 'accepted' })])
-        await expect(confirmModal).toHaveCount(0)
-        await expect(flyout.locator(`[data-test-subj="sian-status-${line.id}"]`)).toHaveText(STATUS.accepted)
-        await expect(flyout.locator('[data-test-subj="sian-op-sian-number"]')).toHaveText(number)
-        expect(await adm4.line(line.id)).toMatchObject({ status: 'accepted', manual_entry: true, sian_operation_number: number,
-          operation_date: millDay(-30), confirmed_by: 'e2e.admin', second_confirmed_by: 'admin' })
-      })
-    } finally {
-      await superuser.dispose()
-    }
-  })
-
   test('ADM4-3: the admin generates the file, downloads the ZIP, marks it uploaded and imports the outcome line by line', async ({ page }) => {
     await loginAs(page, 'admin')
     const adm4 = sianApi(page)
@@ -699,6 +633,74 @@ test.describe.serial('Registro SIAN', () => {
       await admin.dispose()
     }
   })
+})
+
+// outside the serial block: its result never keeps the registry's flow from running
+test('ADM4-2e: with the deadline a block and four eyes, a late entry by hand waits for the superuser, who accepts it with the deadline as a warning', async ({ page }) => {
+  test.setTimeout(120_000)
+  const superuser = await superuserRequest()
+  try {
+    const rules = sianApi(superuser)
+    const { sian_check_policies: checksBefore } = await rules.policy()
+    // the operation is on the portal already: its deadline asks the reason of the delay, it never refuses the entry
+    await rules.withPolicy({ sian_four_eyes: true, sian_check_policies: { ...checksBefore, deadline: 'block' } }, async () => {
+      await loginAs(page, 'admin')
+      const adm4 = sianApi(page)
+      const number = `2026/LB${String(Date.now()).slice(-6)}`
+      const delay = 'Portale SIAN non raggiungibile per tre giorni'
+      await page.goto(registry({ tab: 'drafts' }))
+      await page.locator('[data-test-subj="sian-manual-open"]').click()
+      const modal = page.locator('[data-test-subj="sian-manual-modal"]')
+      await expect(modal.locator('[data-test-subj="sian-manual-four-eyes"]')).toBeVisible()
+      await modal.locator('[data-test-subj="sian-manual-code"]').selectOption('Z')
+      await modal.locator('[data-test-subj="sian-manual-kg"]').fill('7,5')
+      await modal.locator('[data-test-subj="sian-manual-notes"]').fill('Rettifica inventariale concordata durante il collaudo')
+      await fillManual(modal, { number, day: millDay(-30) })
+      const asked = manualPosted(page)
+      await modal.locator('[data-test-subj="sian-manual-save"]').click()
+      const question = await asked
+      expect(question.status()).toBe(409)
+      expect(await question.json()).toMatchObject({ code: 'confirmation_required', warnings: [{ code: 'deadline', severity: 'warn' }] })
+      const confirmation = modal.locator('[data-test-subj="sian-manual-confirmation"]')
+      await confirmation.locator('[data-test-subj="sian-manual-ack-deadline"]').check()
+      await confirmation.locator('[data-test-subj="sian-manual-deadline-code"]').selectOption('other')
+      await confirmation.locator('[data-test-subj="sian-manual-deadline-text"]').fill(delay)
+      const posted = manualPosted(page)
+      await modal.locator('[data-test-subj="sian-manual-save"]').click()
+      const recorded = await posted
+      expect(recorded.status()).toBe(201)
+      const line = await recorded.json()
+      expect(line).toMatchObject({ status: 'awaiting_second', manual_entry: false, confirmed_by: 'e2e.admin',
+        manual_pending: { sian_operation_number: number, operation_date: millDay(-30) } })
+      await expect(page.locator('[data-test-subj="toast"]').filter({ hasText: /Registrazione a mano in attesa|Entry by hand waiting/ })).toBeVisible()
+
+      // the superuser's review: the deadline a warning to acknowledge with its reason, never a block
+      await login(page)
+      await page.goto(registry({ tab: 'drafts', operation: line.id }))
+      const flyout = page.locator('[data-test-subj="sian-op-flyout"]')
+      await expect(flyout.locator('[data-test-subj="sian-op-awaiting"]')).toContainText('e2e.admin')
+      await flyout.locator('[data-test-subj="sian-op-confirm"]').click()
+      const confirmModal = page.locator('[data-test-subj="sian-confirm-modal"]')
+      await expect(confirmModal.locator('[data-test-subj="sian-confirm-summary"]')).toBeVisible()
+      await expect(confirmModal.locator('[data-test-subj="sian-confirm-blocked"]')).toHaveCount(0)
+      await expect(confirmModal.locator('[data-test-subj="sian-confirm-ack-deadline"]')).toBeVisible()
+      const boxes = confirmModal.locator('[data-test-subj="sian-confirm-warnings"] input[type="checkbox"]')
+      for (let index = 0; index < await boxes.count(); index += 1) await boxes.nth(index).check()
+      await confirmModal.locator('[data-test-subj="sian-confirm-deadline-code"]').selectOption('other')
+      await confirmModal.locator('[data-test-subj="sian-confirm-deadline-text"]').fill(delay)
+      const confirmed = page.waitForResponse((response) => response.url().endsWith('/api/v1/sian/operations/confirm/') && response.request().method() === 'POST')
+      await confirmModal.locator('[data-test-subj="sian-confirm-submit"]').click()
+      const answer = await (await confirmed).json()
+      expect(answer.results).toEqual([expect.objectContaining({ id: line.id, outcome: 'accepted', status: 'accepted' })])
+      await expect(confirmModal).toHaveCount(0)
+      await expect(flyout.locator(`[data-test-subj="sian-status-${line.id}"]`)).toHaveText(STATUS.accepted)
+      await expect(flyout.locator('[data-test-subj="sian-op-sian-number"]')).toHaveText(number)
+      expect(await adm4.line(line.id)).toMatchObject({ status: 'accepted', manual_entry: true, sian_operation_number: number,
+        operation_date: millDay(-30), confirmed_by: 'e2e.admin', second_confirmed_by: 'admin' })
+    })
+  } finally {
+    await superuser.dispose()
+  }
 })
 
 test('ADM4-7b: the draft of a T0B keeps its oil "in attesa" without the analysis and points at the classifications of its tank', async ({ page }) => {
