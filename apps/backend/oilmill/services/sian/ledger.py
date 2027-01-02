@@ -9,10 +9,15 @@ from django.db.models import Q, Sum
 
 from ...models import SianOperation, TankMovement
 from ..common import start_of
-from . import CANCEL, CHANGE_CODES, LOAD_CODES, TRANSFER_CODES, UNLOAD_CODES, ZERO, quantize
+from . import CANCEL, CANCELLED, CHANGE_CODES, LOAD_CODES, TRANSFER_CODES, UNLOAD_CODES, ZERO, quantize
 
 TM = TankMovement
 BASE_KINDS = (TM.KIND_OPENING_BALANCE, TM.KIND_LEGACY)
+# the packaged oil of a lot in litres (guida v6 §8.11.6-7, §8.13.9): its packaging and a return load it, the exits of its
+# packages (S0-S6, S9, the T9 of a customer's lot, the emptying X) unload it; the labelling (L2, TL2) moves nothing
+PACKAGING_CODES = ("L", "L1", "TL", "TL1")
+LOT_LOAD_CODES = frozenset({*PACKAGING_CODES, "C8"})
+LOT_UNLOAD_CODES = frozenset({"S0", "S1", "S2", "S3", "S4", "S5", "S6", "S9", "T9", "X"})
 
 
 def code_of(line) -> str:
@@ -52,6 +57,24 @@ def effects(line) -> list:
         return moves
     if code in CHANGE_CODES and line.tank_id:
         return [(line.tank_id, owner, category, -kg), (line.tank_id, owner, end, kg)]
+    return []
+
+
+def lot_effects(line) -> list:
+    """``[(bottling_run_id, category, signed litres)]`` of ``line`` on the register's stock of its lot (the packaged oil)."""
+    if line.action == CANCEL or not line.bottling_run_id:
+        return []
+    liters = quantize(line.oil_liters or ZERO)
+    if liters <= 0:
+        return []
+    code = code_of(line)
+    category = line.category or ""
+    if code in LOT_LOAD_CODES:
+        return [(line.bottling_run_id, category, liters)]
+    if code in LOT_UNLOAD_CODES:
+        return [(line.bottling_run_id, category, -liters)]
+    if code in CHANGE_CODES and not line.tank_id:  # the classification of a lot in litres
+        return [(line.bottling_run_id, category, -liters), (line.bottling_run_id, line.category_end or category, liters)]
     return []
 
 
@@ -108,6 +131,18 @@ def candidate_rows(tank_ids, *, statuses, include_ids=(), exclude_keys=(), until
     return list(queryset)
 
 
+def lot_rows(run_ids, *, statuses, include_ids=()) -> list:
+    """The rows of the lots ``run_ids`` with a packaging line (a lot bottled before the register has no stock there),
+    in ``statuses`` or among ``include_ids``."""
+    ids = sorted({run_id for run_id in run_ids if run_id is not None})
+    packaged = set(SianOperation.objects.filter(bottling_run_id__in=ids, code__code__in=PACKAGING_CODES)
+                   .exclude(status=CANCELLED).values_list("bottling_run_id", flat=True))
+    if not packaged:
+        return []
+    return list(SianOperation.objects.filter(bottling_run_id__in=packaged).filter(Q(status__in=statuses) | Q(pk__in=list(include_ids)))
+                .select_related("code"))
+
+
 class Simulation:
     """The lines applied in order on the base (module doc). ``violations``: ``[{line_id, kind,
     tank_id, owner_id, category, available_kg, required_kg, categories}]``, ``kind``
@@ -124,8 +159,9 @@ class Simulation:
         """``{category: kg}`` with a positive stock in (tank, owner)."""
         return {category: kg for category, kg in self.buckets[(tank_id, owner_id)].items() if kg > 0}
 
-    def apply(self, line):
-        for tank_id, owner_id, category, kg in effects(line):
+    def apply(self, line, moves=None):
+        """``moves`` (``effects`` by default): ``[(key, owner, category, signed quantity)]``."""
+        for tank_id, owner_id, category, kg in effects(line) if moves is None else moves:
             key = (tank_id, owner_id)
             self.touched[key].add(line.id)
             bucket = self.buckets[key]
@@ -155,6 +191,17 @@ class Simulation:
         for line in sorted(lines, key=order_key):
             self.apply(line)
         return self
+
+
+def lot_violations(rows) -> list:
+    """``rows`` applied on the stock of their lots, which start from nothing (their packaging loads them): the
+    ``violations`` of ``Simulation``, with ``bottling_run_id`` and the litres."""
+    simulation = Simulation({})
+    for line in sorted(rows, key=order_key):
+        simulation.apply(line, moves=[(run_id, None, category, liters) for run_id, category, liters in lot_effects(line)])
+    names = {"tank_id": "bottling_run_id", "available_kg": "available_liters", "required_kg": "required_liters"}
+    return [{names.get(key, key): value for key, value in violation.items() if key != "owner_id"}
+            for violation in simulation.violations]
 
 
 def derived_category(tank_id, owner_id, *, on, exclude_key, policy) -> str:

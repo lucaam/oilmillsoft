@@ -488,22 +488,31 @@ def _stock_checks(results, lines, policy, request_ids, *, export=False):
             continue
         for line_id in simulation.touched[(violation["tank_id"], violation["owner_id"])] & set(request_ids):
             by_line[line_id].append(violation)
+    # the packaged oil of the lots, in litres by category (the lot's own O0 changes it)
+    requested = [line for line in lines if line.id in request_ids and ledger.lot_effects(line)]
+    if requested:
+        lot_rows = [by_id.get(row.id, row) for row in ledger.lot_rows({line.bottling_run_id for line in requested}, statuses=statuses,
+                                                                      include_ids=request_ids)]
+        for violation in ledger.lot_violations(ledger.effective(lot_rows)):
+            targets = [violation["line_id"]] if violation["line_id"] in request_ids else [
+                line.id for line in requested if line.bottling_run_id == violation["bottling_run_id"]]
+            for line_id in targets:
+                by_line[line_id].append(violation)
     for line in lines:
         if is_pomace(line):  # the pomace has its own stock (_pomace_stock_checks)
             continue
         if ledger.code_of(line) in OLIVE_ONLY_CODES:  # the olives have theirs (_olive_stock_checks)
             continue
-        if not ledger.effects(line) and line.action != CANCEL:
+        if not ledger.effects(line) and not ledger.lot_effects(line) and line.action != CANCEL:
             continue
         negative = [violation for violation in by_line.get(line.id, []) if violation["kind"] == "negative"]
-        first = negative[0] if negative else None
+        first = negative[0] if negative else {}
         results.add(line, "stock_non_negative", not negative,
                     "La giacenza del registro diventerebbe negativa: conferma prima (o insieme) i carichi." if negative else "",
-                    tank_id=first["tank_id"] if first else None,
-                    customer_id=first["owner_id"] if first else None,
-                    category=first["category"] if first else None,
-                    available_kg=text(first["available_kg"]) if first else None,
-                    required_kg=text(first["required_kg"]) if first else None)
+                    tank_id=first.get("tank_id"), customer_id=first.get("owner_id"), bottling_run_id=first.get("bottling_run_id"),
+                    category=first.get("category"), available_kg=text(first.get("available_kg")),
+                    required_kg=text(first.get("required_kg")), available_liters=text(first.get("available_liters")),
+                    required_liters=text(first.get("required_liters")))
     return by_line
 
 

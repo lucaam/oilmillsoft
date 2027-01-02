@@ -275,3 +275,31 @@ def test_a_ddt_voided_before_the_classification_gives_its_litres_back_to_the_lot
     assert str(line(key).oil_liters) == "140.00"
     delivery_notes.void(note.id, reason="DDT emesso per errore", actor=UserFactory(role="admin"))
     assert str(line(key).oil_liters) == "150.00"
+
+
+def _check(lines, code):
+    results = checks.run(lines, policy=AdminPolicy.get_current())
+    return {line.id: next(result for result in results[line.id] if result["code"] == code) for line in lines}
+
+
+def test_an_o0_of_more_litres_than_the_lot_holds_fails_stock_non_negative(monkeypatch):
+    run, _fmt, _purchase, _l_line, tank_o0 = _reclassified_lot(monkeypatch, l_sent=True)
+    lot_o0 = line(sources.lot_classification_key(int(tank_o0.source_key.split(":")[1]), run.id))
+    assert _check([lot_o0], "stock_non_negative")[lot_o0.id]["passed"]
+    SianOperation.objects.filter(pk=lot_o0.pk).update(oil_liters="8.00")
+    lot_o0.refresh_from_db()
+    result = _check([lot_o0], "stock_non_negative")[lot_o0.id]
+    assert (result["passed"], result["bottling_run_id"], result["category"], result["available_liters"], result["required_liters"]) == (
+        False, run.id, "pending", "7.50", "8.00")
+
+
+def test_an_evo_exit_of_a_lot_before_its_o0_fails_category_consistent(monkeypatch):
+    run, fmt, _purchase, _l_line, tank_o0 = _reclassified_lot(monkeypatch, l_sent=True)
+    movement, _warnings = finished_goods.record_movement(run, fmt, kind="shop_transfer", units=2, occurred_at=None, actor=own.office())
+    s9 = line(sources.fg_movement_key(movement.id))
+    lot_o0 = line(sources.lot_classification_key(int(tank_o0.source_key.split(":")[1]), run.id))
+    assert _check([lot_o0, s9], "category_consistent")[s9.id]["passed"]
+    SianOperation.objects.filter(pk=s9.pk).update(operation_date=NOW.date())  # the day of the L, before the O0
+    s9.refresh_from_db()
+    result = _check([lot_o0, s9], "category_consistent")[s9.id]
+    assert (result["passed"], result["problems"], result["expected"]) == (False, ["not_in_stock"], ["pending"])

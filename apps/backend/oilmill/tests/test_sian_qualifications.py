@@ -23,6 +23,7 @@ from oilmill.services.sian import SianError, certifications, checks, review, sou
 from oilmill.tests.bottling_helpers import ROLES, STAFF, login, post
 from oilmill.tests.factories import CustomerFactory, OliveIntakeFactory, SianOperationFactory, UserFactory
 from oilmill.tests.label_helpers import R, article, mill_data, mill_lot, mill_oil, office_user, tank, template, texts
+from oilmill.tests.sian_helpers import mark_sent
 
 pytestmark = pytest.mark.django_db
 D = Decimal
@@ -93,6 +94,7 @@ def _certify(storage, kg="500.00", *, days=2, actor=None):
 def test_b1_the_s1_of_a_mill_lot_in_litres_with_its_lot_is_confirmed():
     mill_data()
     run, _warnings, fmt = mill_lot()
+    mark_sent(_line(sources.run_key(run.id)))  # the lot's L before its exits, as the loads of a tank
     note, _warnings = delivery_notes.issue_product_sale(customer=_buyer(), lines=[{"run_id": run.id, "format_id": fmt.id, "units": 24}],
                                                         actor=office_user())
     line = _line(sources.ddt_key(note.id, run.id))
