@@ -202,7 +202,15 @@ def _official(policy) -> bool:
 
 
 def run_checks(lines, *, policy, request_ids=None):
-    return checks.run(lines, policy=policy, request_ids=request_ids, official=_official(policy), suggestions=suggestions_for(lines))
+    """``checks.run`` of ``lines``, the results of each as its line reads them (``line_results``)."""
+    lines = list(lines)
+    results = checks.run(lines, policy=policy, request_ids=request_ids, official=_official(policy), suggestions=suggestions_for(lines))
+    return {line.id: line_results(line, results[line.id]) for line in lines}
+
+
+def line_results(line, results) -> list:
+    """The results of ``line``: those of an entry by hand waiting for its second user as ``manual_results``."""
+    return manual_results(results) if register.manual_pending(line) is not None else results
 
 
 def _store(line, results) -> bool:
@@ -315,8 +323,6 @@ def confirm(ids, *, actor, acknowledge=None, deadline_reason=None):
         results = {}
         while active:
             round_results = run_checks(list(active.values()), policy=policy, request_ids=set(active))
-            round_results = {line_id: manual_results(line_results) if register.manual_pending(active[line_id]) else line_results
-                             for line_id, line_results in round_results.items()}
             results.update(round_results)
             dropped = set()
             for line_id, line_results in round_results.items():
@@ -574,7 +580,7 @@ def manual_results(results) -> list:
 
 def _block_checks(line, policy):
     """The checks of the line recorded by hand (saved, in the caller's transaction): a failed ``block`` refuses it."""
-    results = manual_results(run_checks([line], policy=policy, request_ids={line.id})[line.id])
+    results = run_checks([line], policy=policy, request_ids={line.id})[line.id]
     blocks = checks.failed(results, checks.BLOCK)
     if blocks:
         raise SianError(409, "check_failed", "La riga non supera i controlli bloccanti.", checks=blocks)
@@ -1319,7 +1325,7 @@ def deadline_refresh(*, today=None) -> int:
             if late > 0:
                 result.update({"message": "Registrazione tardiva: il termine è scaduto.", "days_late": late,
                                "reason_codes": list(checks.DEADLINE_REASON_CODES)})
-            results.append(result)
+            results = line_results(line, [*results, result])
             if results != (line.check_results or []):
                 SianOperation.objects.filter(pk=line.pk).update(check_results=results)
                 changed += 1
