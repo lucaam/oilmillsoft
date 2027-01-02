@@ -8,6 +8,7 @@ from django.urls import path
 from django.utils import timezone
 from django.utils.http import content_disposition_header
 from rest_framework import status
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -549,9 +550,15 @@ def _movements():
 
 
 class MovementsView(APIView):
-    """GET (STAFF, ``?run_id=&kind=``), POST (``labels.write``): 201 ``{movement, warnings}``."""
+    """GET (STAFF, ``?run_id=&kind=``), POST (``labels.write``; a gift or a breakage also the policy
+    ``stock_adjustment_roles``): 201 ``{movement, warnings}``."""
 
     permission_classes = [capability("labels.write")]
+
+    def get_permissions(self):
+        if self.request.method not in SAFE_METHODS and request_body(self.request).get("kind") in finished_goods.ADJUSTMENT_KINDS:
+            return [*super().get_permissions(), policy_roles("stock_adjustment_roles")()]
+        return super().get_permissions()
 
     def get(self, request):
         queryset = _movements().order_by("-occurred_at", "-id")

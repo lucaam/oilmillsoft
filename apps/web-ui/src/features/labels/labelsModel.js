@@ -24,6 +24,9 @@ export const FRONT_FIXED = Object.freeze(['name', 'denomination', 'quantity'])
 export const PAGES = Object.freeze(['a4', 'roll'])
 // the movements of the office (the wholesale has its DDT, the counter sale its own page)
 export const OFFICE_KINDS = Object.freeze(['gift', 'shop_transfer', 'emptying', 'breakage', 'return'])
+// the packages that leave with no counterparty nor document: only for can(user, 'stock.adjust'), as the
+// adjustments of the other warehouses (services.finished_goods.ADJUSTMENT_KINDS)
+export const ADJUSTMENT_KINDS = Object.freeze(['gift', 'breakage'])
 export const REASON_KINDS = Object.freeze(['emptying', 'breakage', 'return'])
 // a lot awaiting classification is not yet oil on sale (guida SIAN v6 §7.7 p. 56), a lampante one
 // never is: neither sold, given away nor sent to a company shop (409 category_unclassified_sale,

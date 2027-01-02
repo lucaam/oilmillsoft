@@ -617,7 +617,7 @@ describe('StockTab: the lots of the mill', () => {
       'GET /finished-goods/lots/': page([PENDING, { ...LOT, id: 12, lot_code: 'L26-0013' }]), 'GET /storage-tanks/': page([]),
       'POST /finished-goods/movements/': [201, { movement: { id: 3 }, warnings: [] }],
     })
-    wrap(<StockTab user={office} />)
+    wrap(<StockTab user={admin} />)
     const row = await screen.findByTestId('fg-lot-row-L26-0012')
     expect(within(row).getByTestId('fg-lot-unclassified')).toHaveTextContent('In attesa di classificazione')
     expect(within(screen.getByTestId('fg-lot-row-L26-0013')).queryByTestId('fg-lot-unclassified')).toBeNull()
@@ -635,7 +635,7 @@ describe('StockTab: the lots of the mill', () => {
 
   it('never offers the company shop, a gift or a sale with a DDT of a lot reclassified lampante', async () => {
     serve({ 'GET /finished-goods/lots/': page([{ ...LOT, category: 'lampante' }]), 'GET /storage-tanks/': page([]) })
-    wrap(<StockTab user={office} />)
+    wrap(<StockTab user={admin} />)
     fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
     expect(offeredKinds(await screen.findByTestId('fg-movement-flyout')))
       .toEqual(['fg-movement-kind-emptying', 'fg-movement-kind-breakage', 'fg-movement-kind-return'])
@@ -643,11 +643,28 @@ describe('StockTab: the lots of the mill', () => {
 
   it('offers every movement of a classified lot', async () => {
     serve({ 'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]) })
-    wrap(<StockTab user={office} />)
+    wrap(<StockTab user={admin} />)
     fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
     expect(offeredKinds(await screen.findByTestId('fg-movement-flyout'))).toEqual(['fg-movement-kind-gift', 'fg-movement-kind-shop_transfer',
       'fg-movement-kind-emptying', 'fg-movement-kind-breakage', 'fg-movement-kind-return', 'fg-movement-kind-sale'])
   })
+
+  // a gift or a breakage follows the policy stock_adjustment_roles (can(user, 'stock.adjust')), the administrators by default
+  for (const [title, user, kinds] of [
+    ['offers the office neither a gift nor a breakage', office, ['shop_transfer', 'emptying', 'return', 'sale']],
+    ['offers the office a gift and a breakage once the policy names the staff', { ...office, policy_roles: { stock_adjustment_roles: 'staff' } },
+      ['gift', 'shop_transfer', 'emptying', 'breakage', 'return', 'sale']],
+    ['offers an administrator a gift and a breakage', admin, ['gift', 'shop_transfer', 'emptying', 'breakage', 'return', 'sale']],
+  ]) {
+    it(title, async () => {
+      serve({ 'GET /finished-goods/lots/': page([LOT]), 'GET /storage-tanks/': page([]) })
+      wrap(<StockTab user={user} />)
+      fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
+      const flyout = await screen.findByTestId('fg-movement-flyout')
+      expect(offeredKinds(flyout)).toEqual(kinds.map((kind) => `fg-movement-kind-${kind}`))
+      expect(within(flyout).getByTestId('fg-movement-kind')).toHaveValue(kinds[0])
+    })
+  }
 
   it('says which lot the server refuses to sell while awaiting classification', async () => {
     serve({

@@ -15,7 +15,7 @@ import LabelledModal from '../bottling/LabelledModal'
 import { attemptKeys, codeText, kgText, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import { loadFormats, loadMillLots, loadMovements, loadTmcProposal, recordMillLot, recordMovement, recordSale, reverseMovement } from './labelsApi'
-import { CATEGORIES, CLASSIFIED_ONLY_KINDS, OFFICE_KINDS, REASON_KINDS, labelsErrorText, labelsWarningText, notForSale, reasonValid, unclassified } from './labelsModel'
+import { ADJUSTMENT_KINDS, CATEGORIES, CLASSIFIED_ONLY_KINDS, OFFICE_KINDS, REASON_KINDS, labelsErrorText, labelsWarningText, notForSale, reasonValid, unclassified } from './labelsModel'
 
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
 // the codes asked so far with those of a new 409 confirmation_required: a write may be asked twice
@@ -319,12 +319,14 @@ const confirmationText = (t, warning) => codeText(t, warning.code, ['labels.stoc
 // breakage, a return (into quarantine); or a sale with a DDT (`finished-goods/sales/`). A return of
 // a wholesale customer names it and its DDT; an emptying the server asks to confirm (409
 // tank_mixed_origin, or confirmation_required with its warnings) is sent again with every code
-// asked so far.
-function MovementFlyout({ lot, onClose, onSaved }) {
+// asked so far. A gift and a breakage only for can(user, 'stock.adjust').
+function MovementFlyout({ lot, user, onClose, onSaved }) {
   const { t } = useTranslation()
   const { active: tanks } = useStockTanks()
   const formats = lot.stock.map((item) => item.format)
-  const kinds = [...OFFICE_KINDS, 'sale'].filter((kind) => !notForSale(lot) || !CLASSIFIED_ONLY_KINDS.includes(kind))
+  const adjusts = can(user, 'stock.adjust')
+  const kinds = [...OFFICE_KINDS, 'sale'].filter((kind) => (!notForSale(lot) || !CLASSIFIED_ONLY_KINDS.includes(kind))
+    && (adjusts || !ADJUSTMENT_KINDS.includes(kind)))
   const [form, setForm] = useState({ kind: kinds[0], format_id: String(formats[0]?.id ?? ''), units: '', reason: '', tank_id: '', customer_id: '',
     document_number: '', document_date: '' })
   const [busy, setBusy] = useState(false)
@@ -823,7 +825,7 @@ export default function StockTab({ user }) {
         notify.success(t('labels.stock.lot_done', { lot: answer.lot_code }))
         load()
       }} />}
-      {moving && <MovementFlyout lot={moving} onClose={() => setMoving(null)} onSaved={(answer) => {
+      {moving && <MovementFlyout lot={moving} user={user} onClose={() => setMoving(null)} onSaved={(answer) => {
         notify.success(answer.sale ? t('labels.stock.sale_done', { label: answer.sale.label }) : t('labels.stock.movement_done'))
         for (const warning of answer.warnings || []) notify.warning(labelsWarningText(t, warning))
         load()
