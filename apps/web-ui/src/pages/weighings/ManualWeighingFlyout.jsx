@@ -10,7 +10,7 @@ import { withUndo } from '../../lib/undoStore'
 import { useOfflineOperation } from '../../offline/useOfflineOperation'
 import { useConnectivity } from '../../offline/ConnectivityProvider'
 import { recall } from '../../offline/sessionCache'
-import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer } from '../../ui'
+import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, focusFirstInvalid } from '../../ui'
 import { decimalInput, decimalPlaces, defaultTare, isDecimal, sameKg, weighingPreview } from './weighingMath'
 import { millLocalNow, millLocalOf, millLocalToIso } from './weighingModel'
 
@@ -19,8 +19,6 @@ const kgPlaceholder = (value) => (value ? formatNumber(value, { maximumFractionD
 
 const MAX_BOXES = 999
 const FORM_ID = 'manual-weighing-form'
-// the fields a check can refuse, in the order of the form: the first refused one takes the focus
-const CHECKED_FIELDS = ['customer', 'gross', 'date', 'tare', 'confirm']
 const emptyForm = (customerId = '') => ({
   customer_id: customerId ? String(customerId) : '',
   occurred_at: millLocalNow(),
@@ -81,8 +79,7 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
   // after a first "Save": every field says its own problem, and stops saying it once corrected
   const [checked, setChecked] = useState(false)
   const [error, setError] = useState(null) // a refusal of the server
-  const fieldRefs = useRef({})
-  const fieldRef = (field) => (node) => { fieldRefs.current[field] = node }
+  const formRef = useRef(null)
   const big = touch || layout === 'phone'
   const set = (change) => {
     setForm((previous) => ({ ...previous, ...change }))
@@ -128,12 +125,10 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
   const save = async (event) => {
     event?.preventDefault()
     if (busy) return
-    const found = check()
-    const refused = CHECKED_FIELDS.find((field) => found[field])
-    if (refused) {
+    if (Object.keys(check()).length > 0) {
       // the errors on screen first, so the focused field is read out with its own
       flushSync(() => setChecked(true))
-      fieldRefs.current[refused]?.focus()
+      focusFirstInvalid(formRef.current)
       return
     }
     const fields = manualWeighingFields(form)
@@ -168,10 +163,9 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
 
   return (
     <FormDrawer title={t('weighings.manual_title')} size={big ? '100%' : 'md'} onClose={onClose} footer={footer} data-test-subj="manual-weighing-flyout">
-      <form id={FORM_ID} onSubmit={save} noValidate>
+      <form id={FORM_ID} ref={formRef} onSubmit={save} noValidate>
         <Stack gap="md">
           <CustomerPicker
-            ref={fieldRef('customer')}
             label={t('weighings.customer')}
             withAsterisk
             value={form.customer_id}
@@ -181,7 +175,6 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
           />
           <SimpleGrid cols={big ? 1 : 2} spacing="md">
             <DecimalInput
-              ref={fieldRef('gross')}
               label={t('weighings.gross')}
               description={t('weighings.gross_hint')}
               withAsterisk
@@ -192,7 +185,6 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
               data-test-subj="manual-weighing-gross"
             />
             <DateField
-              ref={fieldRef('date')}
               withTime
               label={t('weighings.date_time')}
               withAsterisk
@@ -264,7 +256,6 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
           ) : (
             <SimpleGrid cols={big ? 1 : 2} spacing="md">
               <DecimalInput
-                ref={fieldRef('tare')}
                 label={t('weighings.manual_tare')}
                 withAsterisk
                 unit="kg"
@@ -275,12 +266,12 @@ export default function ManualWeighingFlyout({ settings, initialCustomerId = '',
                 data-test-subj="manual-weighing-tare"
               />
               <Checkbox
-                ref={fieldRef('confirm')}
                 mt={big ? 0 : 'xl'}
                 label={t('weighings.tare_confirm')}
                 checked={form.tare_confirmed}
                 onChange={(event) => set({ tare_confirmed: event.currentTarget.checked })}
                 error={errorOf('confirm')}
+                aria-invalid={Boolean(errorOf('confirm')) || undefined}
                 data-test-subj="manual-weighing-tare-confirmed"
               />
             </SimpleGrid>

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Group, NativeSelect, SimpleGrid, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { IconArrowBackUp, IconFileText, IconHistory, IconPackageExport, IconPlus, IconTag } from '@tabler/icons-react'
@@ -8,7 +7,10 @@ import useLayoutMode from '../../hooks/useLayoutMode'
 import { ApiError, apiFetch, onDataChanged } from '../../lib/api'
 import { FOUR_DIGIT_YEAR, apiDecimal, formatDate, formatDateTime, millToday } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
-import { CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, WarningList, notify } from '../../ui'
+import {
+  ConfirmationNotice, CustomerPicker, DataTable, DateField, DecimalInput, ErrorAlert, FormDrawer, Notice, ReasonModal, StatusBadge, WarningList, notify,
+  useConfirmation,
+} from '../../ui'
 import { DOP_ORIGINS, bottlingErrorText, capacityText, lineLiters, litersText, parseUnits, sumLiters, tankCertification } from '../bottling/bottlingModel'
 import { printSign } from '../bottling/ddtPrint'
 import LabelledModal from '../bottling/LabelledModal'
@@ -20,30 +22,7 @@ import { CATEGORIES, CLASSIFIED_ONLY_KINDS, OFFICE_KINDS, REASON_KINDS, labelsEr
 const KG = /^\d{1,7}([.,]\d{1,2})?$/
 // the codes asked so far with those of a new 409 confirmation_required: a write may be asked twice
 const withCodes = (codes, warnings) => [...new Set([...codes, ...warnings.map((warning) => warning?.code).filter(Boolean)])]
-// longer than a double-click: its second half lands on the confirmation that replaced "Registra"
-const CONFIRM_ARM_MS = 600
 const NO_ROWS = Object.freeze([])
-
-// A confirmation the server asked for (`pending`: a new value at each answer, null without one).
-// Its notice (noticeRef, focusable) is brought into view and focused by reveal(), when it appears
-// and on Enter, which never confirms; the footer's button that confirms is `armed` only
-// CONFIRM_ARM_MS after it appears.
-function useConfirmation(pending) {
-  const noticeRef = useRef(null)
-  const [armedFor, setArmedFor] = useState(null)
-  useEffect(() => {
-    if (!pending) return undefined
-    const timer = setTimeout(() => setArmedFor(pending), CONFIRM_ARM_MS)
-    return () => clearTimeout(timer)
-  }, [pending])
-  const reveal = () => {
-    const notice = noticeRef.current
-    if (!notice) return
-    notice.focus({ preventScroll: true })
-    notice.scrollIntoView?.({ block: 'center' })
-  }
-  return { noticeRef, reveal, armed: Boolean(pending) && armedFor === pending }
-}
 
 // A lot of the mill's own oil: an L (or an L1 to label later) from the mill's oil in a tank, the
 // TMC proposed by the policy (a practice), the harvest campaign when all of one harvest, the
@@ -135,11 +114,10 @@ function MillLotFlyout({ onClose, onSaved }) {
       keys.current.settle(failure)
       if (failure instanceof ApiError && failure.code === 'confirmation_required') {
         const answered = failure.data?.warnings || []
-        flushSync(() => {
+        confirmation.ask(() => {
           setWarnings(answered)
           setAsked((previous) => withCodes(previous, answered))
         })
-        confirmation.reveal()
       }
       // the rules' DOP/IGP default the tank does not justify: the server asks for the origin, under
       // its field when the form shows it
@@ -176,8 +154,8 @@ function MillLotFlyout({ onClose, onSaved }) {
       title={t('labels.stock.lot_new_title')}
       subtitle={t('labels.stock.lot_new_help')}
       onClose={onClose}
-      // with a confirmation asked, Enter shows it: only the footer's button confirms
-      onSubmit={(event) => (confirming ? confirmation.reveal() : submit(event))}
+      // with a question pending, Enter sends nothing: only the footer's button confirms
+      onSubmit={confirmation.guardSubmit(submit)}
       busy={busy}
       footer={footer}
       data-test-subj="mill-lot-flyout"
@@ -290,9 +268,9 @@ function MillLotFlyout({ onClose, onSaved }) {
             data-test-subj="mill-lot-labelled"
           />
           {warnings.length > 0 && (
-            <Box ref={confirmation.noticeRef} tabIndex={-1} role="group" aria-label={t('labels.stock.to_confirm')} data-test-subj="mill-lot-confirmation">
+            <ConfirmationNotice confirmation={confirmation} data-test-subj="mill-lot-confirmation">
               <WarningList warnings={warnings} textOf={(warning) => labelsWarningText(t, warning)} title={t('labels.warnings_title')} testSubj="mill-lot-warnings" />
-            </Box>
+            </ConfirmationNotice>
           )}
         </>
       )}
@@ -374,8 +352,7 @@ function MovementFlyout({ lot, onClose, onSaved }) {
       keys.current.settle(failure)
       const answered = form.kind === 'emptying' && failure instanceof ApiError ? confirmationsOf(failure) : []
       if (answered.length) {
-        flushSync(() => setConfirm((previous) => ({ warnings: answered, codes: withCodes(previous?.codes ?? [], answered) })))
-        confirmation.reveal()
+        confirmation.ask(() => setConfirm((previous) => ({ warnings: answered, codes: withCodes(previous?.codes ?? [], answered) })))
         return
       }
       setError(labelsErrorText(t, failure, 'labels.stock.movement_failed'))
@@ -402,9 +379,9 @@ function MovementFlyout({ lot, onClose, onSaved }) {
   )
 
   return (
-    // with a confirmation asked, Enter shows it: only the footer's button confirms
+    // with a question pending, Enter sends nothing: only the footer's button confirms
     <FormDrawer title={t('labels.stock.movement_title', { lot: lot.lot_code })} size="sm" onClose={onClose}
-      onSubmit={(event) => (confirm ? confirmation.reveal() : submit(event))} busy={busy} footer={footer} data-test-subj="fg-movement-flyout">
+      onSubmit={confirmation.guardSubmit(submit)} busy={busy} footer={footer} data-test-subj="fg-movement-flyout">
       <ErrorAlert error={error} data-test-subj="fg-movement-error" />
       <NativeSelect
         label={t('labels.stock.kind')}
@@ -506,9 +483,9 @@ function MovementFlyout({ lot, onClose, onSaved }) {
       )}
       <Text size="xs" c="dimmed">{t('labels.no_personal_data')}</Text>
       {confirm && (
-        <Box ref={confirmation.noticeRef} tabIndex={-1} role="group" aria-label={t('labels.stock.to_confirm')} data-test-subj="fg-movement-confirmation">
+        <ConfirmationNotice confirmation={confirmation} data-test-subj="fg-movement-confirmation">
           <WarningList warnings={confirm.warnings} textOf={(warning) => confirmationText(t, warning)} title={t('labels.warnings_title')} testSubj="fg-movement-mix" />
-        </Box>
+        </ConfirmationNotice>
       )}
     </FormDrawer>
   )

@@ -278,7 +278,7 @@ test('a lampante lot emptied into extra vergine asks a confirmation and then the
       warnings: [{ code: 'emptying_category_mismatch', tank_id: evo.id, tank_categories: ['evo'] }] })
     await expect(move.locator('[data-test-subj="fg-movement-mix-emptying_category_mismatch"]')).toHaveText(
       /La botte contiene olio di un'altra categoria: conferma lo svuotamento del lampante\.|The tank holds oil of another category: confirm the emptying of the lampante oil\./)
-    // the footer's button is now the confirmation: «Registra», which resent it unconfirmed, is gone
+    // with the question asked, the footer's only button is the confirmation: nothing sends it unconfirmed
     await expect(move.locator('[data-test-subj="fg-movement-confirm-mix"]')).toHaveText(/^(Conferma lo svuotamento|Confirm the emptying)$/)
     await expect(move.locator('[data-test-subj="fg-movement-save"]')).toHaveCount(0)
     const confirmed = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/api/v1/finished-goods/movements/'))

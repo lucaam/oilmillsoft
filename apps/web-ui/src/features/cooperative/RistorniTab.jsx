@@ -4,7 +4,7 @@ import { Anchor, Button, Group, NativeSelect, Paper, Stack, Text, TextInput, Tit
 import { onDataChanged } from '../../lib/api'
 import { FOUR_DIGIT_YEAR, formatDate, formatNumber, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { DataTable, DateField, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
+import { DataTable, DateField, DecimalInput, ErrorAlert, StatusBadge, notify, useConfirmation } from '../../ui'
 import { allocateRistorno, approveRistorno, createRistorno, deleteRistorno, loadRistorni } from './cooperativeApi'
 import ConfirmationFields from './ConfirmationFields'
 import { RISTORNO_BASES, amountValue, confirmationWarnings, cooperativeErrorText, cooperativeWarningText, euro, percentValue, reasonValid, withholdingReferenceText } from './cooperativeModel'
@@ -22,6 +22,7 @@ export default function RistorniTab({ campaign }) {
   const [busy, setBusy] = useState(null)
   // the approval's warnings to confirm with a reason (409 confirmation_required): { id, warnings }
   const [confirming, setConfirming] = useState(null)
+  const confirmation = useConfirmation(confirming)
   const [reason, setReason] = useState('')
   const controller = useRef(null)
   const campaignId = campaign?.id
@@ -65,7 +66,7 @@ export default function RistorniTab({ campaign }) {
       notify.success(t(successKey))
     } catch (failure) {
       const pending = name === 'approve' ? confirmationWarnings(failure) : null
-      if (pending) setConfirming({ id: ristorno.id, warnings: pending })
+      if (pending) confirmation.ask(() => setConfirming({ id: ristorno.id, warnings: pending }))
       else setError(cooperativeErrorText(t, failure, 'cooperative.request_failed'))
     } finally {
       setBusy(null)
@@ -128,7 +129,7 @@ export default function RistorniTab({ campaign }) {
                 </OnlineOnly>
                 <OnlineOnly>
                   <Button variant="light" size="xs" loading={busy === `approve-${ristorno.id}`}
-                    disabled={!ristorno.allocations.length || (confirming?.id === ristorno.id && !reasonValid(reason))}
+                    disabled={!ristorno.allocations.length || (confirming?.id === ristorno.id && (!reasonValid(reason) || !confirmation.armed))}
                     onClick={() => act(ristorno, 'approve', () => approveRistorno(ristorno.id, approvalBody(ristorno)), 'cooperative.ristorni.approved_ok')}
                     data-test-subj={`cooperative-ristorno-approve-${ristorno.id}`}>{t('cooperative.ristorni.approve')}</Button>
                 </OnlineOnly>
@@ -140,7 +141,8 @@ export default function RistorniTab({ campaign }) {
               </Group>
             )}
             {ristorno.status === 'draft' && confirming?.id === ristorno.id && (
-              <ConfirmationFields warnings={confirming.warnings} reason={reason} onReason={setReason} testSubj={`cooperative-ristorno-confirm-${ristorno.id}`} />
+              <ConfirmationFields warnings={confirming.warnings} confirmation={confirmation} reason={reason} onReason={setReason}
+                testSubj={`cooperative-ristorno-confirm-${ristorno.id}`} />
             )}
           </Stack>
         </Paper>

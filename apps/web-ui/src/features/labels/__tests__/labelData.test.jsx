@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { ApiError } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
+import { clickArmed, expectNoSubmit } from '../../../test/confirm'
 import { ConnectivityProvider } from '../../../offline/ConnectivityProvider'
 import { resetNetworkForTests } from '../../../offline/network'
 import ArticlesTab from '../ArticlesTab'
@@ -227,12 +228,6 @@ describe('LabelsPolicyPanel: the height of the quantity', () => {
   })
 })
 
-// the footer's confirmation once armed: it ignores a click for a moment after it appears
-async function clickArmed(button) {
-  await waitFor(() => expect(button).toBeEnabled())
-  fireEvent.click(button)
-}
-
 describe('StockTab: returns and emptyings', () => {
   // jsdom scrolls nothing: the warning brought into view is recorded here
   let scrolled
@@ -336,6 +331,7 @@ describe('StockTab: returns and emptyings', () => {
     await within(flyout).findByTestId('fg-movement-mix')
     const confirm = within(flyout).getByTestId('fg-movement-confirm-mix')
     expect(confirm).toBeDisabled()
+    expectNoSubmit(confirm)
     fireEvent.click(confirm) // the second half of a double-click on «Registra», where the confirmation now is
     fireEvent.submit(within(flyout).getByTestId('fg-movement-units').closest('form')) // a second Enter, or its repeat
     // the only write after the question is the one the armed button sends, with the code

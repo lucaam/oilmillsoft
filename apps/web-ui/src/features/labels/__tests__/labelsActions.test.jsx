@@ -10,6 +10,7 @@ vi.mock('../../../ui/CustomerPicker', () => ({
 
 import { DATA_CHANGED_EVENT } from '../../../lib/api'
 import { renderUi } from '../../../test/renderUi'
+import { clickArmed, expectNoSubmit } from '../../../test/confirm'
 import ArticlesTab from '../ArticlesTab'
 import LabelsPolicyPanel from '../LabelsPolicyPanel'
 import PrintsTab from '../PrintsTab'
@@ -72,11 +73,6 @@ const writes = (method, path) => requests.filter((request) => request.method ===
 const toastTexts = () => [...document.querySelectorAll('[data-toast-color]')].map((node) => node.textContent)
 const expectToast = (text) => waitFor(() => expect(toastTexts().some((value) => value.includes(text))).toBe(true))
 const wrap = (node) => renderUi(node, { route: '/products' })
-// the footer's confirmation once armed: it ignores a click for a moment after it appears
-async function clickArmed(button) {
-  await waitFor(() => expect(button).toBeEnabled())
-  fireEvent.click(button)
-}
 
 beforeEach(() => {
   printed.length = 0
@@ -438,6 +434,7 @@ describe('StockTab: the lots of the mill', () => {
     expect(within(flyout).queryByTestId('mill-lot-save')).toBeNull()
     const confirm = within(flyout).getByTestId('mill-lot-confirm')
     expect(confirm).toBeDisabled()
+    expectNoSubmit(confirm)
     fireEvent.click(confirm) // the second half of a double-click on «Registra il lotto»
     const kg = within(flyout).getByTestId('mill-lot-kg')
     kg.focus()
