@@ -160,7 +160,7 @@ def _payment_body(customer, credit, amount):
 # the first lock of a payment: the customer; of the generation and the RT void: the customer now,
 # before the fix the credits (after the partite, and the original's payments: free here)
 PAYMENT_LOCKS = ((credits, "lock_customer"),)
-CUSTOMER_LOCKS = ((credits, "lock_customer"), (credits, "_locked_credits"))
+CUSTOMER_LOCKS = ((credits, "lock_customer"), (credits, "locked_credits"))
 REFUSALS = (credits.CreditError, EInvoiceError)
 
 
@@ -340,7 +340,7 @@ def test_a_byproduct_sale_racing_the_void_of_its_document_never_deadlocks(monkey
 
 # the first lock of a link: its partite, then their credits (with the credits alone, the link that
 # cites the partita takes it FOR KEY SHARE at its commit); of the queue: the partita
-LINK_LOCKS = ((credits, "_locked_credits"),)
+LINK_LOCKS = ((credits, "locked_credits"),)
 
 
 def _undo_pickup(ticket):

@@ -89,12 +89,12 @@ def _retail_customer_id(data):
     return RetailSale.objects.filter(pk=sale_id).values_list("customer_id", flat=True).first()
 
 
-def _locked_original(document_id):
+def locked_original(document_id):
     """The original of a void or a return, locked in the order of §1.4 after its customers: its payments, the
     partite of its links, the credits it links by id, then the document, as credits.void_document takes them."""
     credits.lock_document_payments(document_id)
-    credits._locked_credits(FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False)
-                            .values_list("credit_id", flat=True), ticket_ids=credits._document_partite(document_id))
+    credits.locked_credits(FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False)
+                           .values_list("credit_id", flat=True), ticket_ids=credits.document_partite(document_id))
     return FiscalDocument.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=document_id).first()
 
 
@@ -225,7 +225,7 @@ class ManualRtAdapter(RtAdapter):
                     raise EInvoiceError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
             original = None
             if original_id is not None:
-                original = _locked_original(original_id)
+                original = locked_original(original_id)
                 if original is None or original.kind != FiscalDocument.KIND_COMMERCIAL or original.rt_document_kind not in (
                         "", FiscalDocument.RT_SALE):
                     raise EInvoiceError(400, "rt_original_invalid", "Il documento originale è un documento commerciale di "
