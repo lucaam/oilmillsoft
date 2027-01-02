@@ -1,9 +1,9 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { objectStore } from '../../offline/db'
 import { loadSessionSnapshot, saveSessionSnapshot } from '../../offline/readCache'
 import { offerUpdateFor } from '../../pwa/register'
-import useCurrentUser from '../useCurrentUser'
+import useCurrentUser, { markVersionSeen } from '../useCurrentUser'
 
 vi.mock('../../pwa/register', () => ({ offerUpdateFor: vi.fn() }))
 
@@ -106,5 +106,25 @@ describe('useCurrentUser', () => {
     await online.result.current.refreshUser()
     await waitFor(() => expect(online.result.current.user).toBeNull())
     expect(online.result.current.app).toBeNull()
+  })
+
+  it('takes a version seen in this tab at once, until the server tells its own again', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(answer({ authenticated: true, has_users: true, user: USER, app: { ...APP, seen_version: '0.3.0' } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { result } = renderHook(() => useCurrentUser())
+    await waitFor(() => expect(result.current.app?.seen_version).toBe('0.3.0'))
+    act(() => markVersionSeen('0.3.1'))
+    expect(result.current.app).toEqual({ ...APP, seen_version: '0.3.1' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    await act(() => result.current.refreshUser())
+    expect(result.current.app.seen_version).toBe('0.3.0')
+  })
+
+  it('has no release to mark without a signed-in user', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ authenticated: false, has_users: true })))
+    const { result } = renderHook(() => useCurrentUser())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    act(() => markVersionSeen('0.3.1'))
+    expect(result.current.app).toBeNull()
   })
 })

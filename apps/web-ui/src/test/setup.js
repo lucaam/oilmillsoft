@@ -12,6 +12,7 @@ import undoStore from '../lib/undoStore'
 import { resetReadCacheForTests } from '../offline/readCache'
 import { resetRuntimeForTests } from '../offline/runtime'
 import { clearSessionCache } from '../offline/sessionCache'
+import { resetNewsForTests } from '../features/novita/news'
 
 // getByTestId reads the project's test attribute (data-test-subj); findBy/waitFor wait up
 // to 5 s: the default 1 s fails at random on a machine busy with builds and E2E stacks
@@ -37,6 +38,7 @@ afterEach(async () => {
   clearSessionCache()
   resetNetworkForTests()
   undoStore.resetForTests() // an action of one test left on its way never holds the next one's undo
+  resetNewsForTests() // /novita.json is read once per page load: every test is one
   await resetDbForTests()
   globalThis.indexedDB = new IDBFactory()
 })

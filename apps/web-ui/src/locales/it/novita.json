@@ -1,0 +1,12 @@
+{
+  "novita": {
+    "banner": "Novità della versione {{version}}",
+    "open": "Vedi",
+    "title": "Novità",
+    "version": "Versione {{version}}",
+    "published": "Pubblicata il {{date}}",
+    "all": "Tutte le novità",
+    "close": "Chiudi",
+    "menu": "Novità"
+  }
+}

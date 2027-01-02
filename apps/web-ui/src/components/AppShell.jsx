@@ -15,6 +15,8 @@ import SyncIndicator from '../offline/SyncIndicator'
 import InstallMenuItem, { InstallHelpModal } from '../features/pwa/InstallMenuItem'
 import PushPrompt from '../features/pwa/PushPrompt'
 import UpdateBanner from '../features/pwa/UpdateBanner'
+import NovitaBanner from '../features/novita/NovitaBanner'
+import useNovita from '../features/novita/useNovita'
 import useLayoutMode, { TOUCH_MODES, isCompact, useBreakpoint, useTouchModePreference } from '../hooks/useLayoutMode'
 import ErrorAlert from '../ui/ErrorAlert'
 import { appVersion } from '../lib/appVersion'
@@ -53,7 +55,8 @@ function AppVersion({ app }) {
   )
 }
 
-function UserMenu({ user, app, colorMode, toggleColorMode, onLanguageChange, onLogout }) {
+// onOpenNews: the dialog of the latest news, null when there are none
+function UserMenu({ user, app, colorMode, toggleColorMode, onLanguageChange, onLogout, onOpenNews }) {
   const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   const [touchMode, setTouchMode] = useTouchModePreference()
@@ -98,7 +101,23 @@ function UserMenu({ user, app, colorMode, toggleColorMode, onLanguageChange, onL
             <Group gap={6} wrap="nowrap"><IconHelpCircle size={16} />{t('ui.help')}</Group>
           </Anchor>
           <Button variant="default" fullWidth leftSection={<IconLogout size={16} />} data-test-subj="shell-logout" onClick={onLogout}>{t('logout')}</Button>
-          <AppVersion app={app} />
+          <Group justify="center" gap="xs">
+            <AppVersion app={app} />
+            {onOpenNews && (
+              <Anchor
+                component="button"
+                type="button"
+                size="xs"
+                data-test-subj="shell-novita"
+                onClick={() => {
+                  setOpen(false)
+                  onOpenNews()
+                }}
+              >
+                {t('novita.menu')}
+              </Anchor>
+            )}
+          </Group>
         </Stack>
       </Popover.Dropdown>
     </Popover>
@@ -128,6 +147,7 @@ export default function AppShell({
   const [sidebarChoice, setSidebarChoice] = useState(null)
   const sidebarOpen = sidebarChoice ?? !(touch && SIDEBAR_CLOSED_IN_TOUCH_ROLES.includes(user?.role))
   const showNav = compact ? navOpen : sidebarOpen
+  const novita = useNovita(app)
 
   return (
     <Shell
@@ -172,7 +192,15 @@ export default function AppShell({
                 <IconBell size={20} />
               </ActionIcon>
             </Indicator>
-            <UserMenu user={user} app={app} colorMode={colorMode} toggleColorMode={toggleColorMode} onLanguageChange={onLanguageChange} onLogout={handleLogout} />
+            <UserMenu
+              user={user}
+              app={app}
+              colorMode={colorMode}
+              toggleColorMode={toggleColorMode}
+              onLanguageChange={onLanguageChange}
+              onLogout={handleLogout}
+              onOpenNews={novita.latest.length > 0 ? novita.openLatest : null}
+            />
           </Group>
         </Group>
       </Shell.Header>
@@ -186,6 +214,7 @@ export default function AppShell({
       <Shell.Main id={MAIN_ID} tabIndex={-1} className={classes.main} style={{ background: 'var(--app-page)', '--app-header-height': `${HEADER_HEIGHT}px` }}>
         <SyncBanner />
         <UpdateBanner />
+        <NovitaBanner novita={novita} />
         <PushPrompt user={user} />
         {error && <Box px={{ base: 'md', md: 'xl' }} pt="md"><ErrorAlert error={error} /></Box>}
         <Suspense fallback={<Center py="xl"><Loader /></Center>}>
