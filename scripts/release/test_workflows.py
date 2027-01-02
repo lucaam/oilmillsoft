@@ -242,6 +242,76 @@ def test_the_chart_pins_the_signed_indexes_of_its_release():
     assert 'image="$image@${!digest_var}"' in run
 
 
+# --- The signer, and the provenance of the release assets (Scorecard: Signed-Releases) ----------
+
+SIGNER = "${{ github.server_url }}/${{ github.repository }}/.github/workflows/release.yml@refs/heads/main"
+# the subject that the users (RELEASE.md) and Flux (docs/deploy/kubernetes.md) verify
+SIGNER_REGEXP = r"^https://github\.com/lucaam/oilmillsoft/\.github/workflows/release\.yml@refs/heads/main$"
+PROVENANCE_SCRIPT = "scripts/release/provenance-asset.sh"
+
+
+def test_the_signer_is_the_identity_that_the_users_and_flux_verify():
+    assert RELEASE["env"]["SIGNER_IDENTITY"] == DRY_RUN["env"]["SIGNER_IDENTITY"] == SIGNER
+    assert (WORKFLOWS / "release.yml").is_file()
+    assert re.fullmatch(SIGNER_REGEXP, "https://github.com/lucaam/oilmillsoft/.github/workflows/release.yml@refs/heads/main")
+    release_md = (ROOT / "RELEASE.md").read_text(encoding="utf-8")
+    kubernetes_md = (ROOT / "docs/deploy/kubernetes.md").read_text(encoding="utf-8")
+    assert f"--certificate-identity-regexp '{SIGNER_REGEXP}'" in release_md
+    assert f"subject: {SIGNER_REGEXP}" in kubernetes_md
+
+
+def test_only_the_jobs_that_sign_get_an_oidc_token():
+    signers = {name for name, job in RELEASE["jobs"].items() if (job.get("permissions") or {}).get("id-token") == "write"}
+    attesters = {name for name, job in RELEASE["jobs"].items() if (job.get("permissions") or {}).get("attestations") == "write"}
+
+    # docs: deploy-pages authenticates with it
+    assert signers == {"index", "chart", "publish", "docs"}
+    assert attesters == {"index", "chart", "publish"}
+    assert RELEASE["jobs"]["chart"]["permissions"] == {"contents": "read", "id-token": "write", "attestations": "write"}
+
+
+def test_the_chart_archive_is_released_with_its_verified_provenance():
+    chart = RELEASE["jobs"]["chart"]
+    names = [s["name"] for s in chart["steps"]]
+    attest = step(chart, "Attest the provenance of the chart archive")
+    provenance = step(chart, "The provenance of the chart archive, as a release asset")
+    kept = step(chart, "Keep the chart archive for publish")
+
+    assert attest["uses"].startswith("actions/attest@")
+    assert attest["with"] == {"subject-path": "${{ steps.package.outputs.tgz }}"}
+    # the bundle of that attestation, nothing signed again, verified with the signer identity
+    assert provenance["env"] == {"BUNDLE": "${{ steps.attest.outputs.bundle-path }}", "TGZ": "${{ steps.package.outputs.tgz }}"}
+    scripts = chart["steps"][0]["with"]["path"]
+    assert provenance["run"] == f'{scripts}/{PROVENANCE_SCRIPT} "$BUNDLE" "$TGZ" "$SIGNER_IDENTITY"'
+    installer = step(chart, "Install cosign")
+    assert installer["uses"] == step(RELEASE["jobs"]["publish"], "Install cosign")["uses"]
+    assert names.index(attest["name"]) < names.index(installer["name"]) < names.index(provenance["name"]) < names.index(kept["name"])
+    # *.intoto.jsonl: the name Scorecard reads as provenance (a signature alone scores 8 of 10)
+    assert kept["with"]["path"].splitlines() == ["${{ steps.package.outputs.tgz }}", "${{ steps.package.outputs.tgz }}.intoto.jsonl"]
+    assert kept["with"]["if-no-files-found"] == "error"
+
+    release = step(RELEASE["jobs"]["publish"], "Create the tag and the release")["run"]
+    assets = '"$RUNNER_TEMP/chart/$CHART_NAME-$VERSION.tgz" "$RUNNER_TEMP/chart/$CHART_NAME-$VERSION.tgz.intoto.jsonl"'
+    assert f"assets=({assets})" in release
+    assert 'gh release create "$TAG" "${assets[@]}"' in release
+    assert release.index("assets=(") < release.index('if [ ! -s "$asset" ]') < release.index("gh release create")
+
+
+def test_the_dry_run_rehearses_the_provenance_asset_on_the_latest_release():
+    plan = DRY_RUN["jobs"]["plan"]
+    names = [s["name"] for s in plan["steps"]]
+    rehearsal = step(plan, "The provenance asset of the chart archive (latest release)")
+    run = rehearsal["run"]
+
+    # no OIDC token: read-only, the bundle of a published release instead of a new one
+    assert plan["permissions"] == {"contents": "read", "attestations": "read"}
+    assert step(plan, "Install cosign")["uses"] == step(RELEASE["jobs"]["chart"], "Install cosign")["uses"]
+    assert names.index("Install cosign") < names.index(rehearsal["name"])
+    assert 'helm pull "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/$CHART_NAME"' in run
+    assert "attestations/sha256:$sha256?predicate_type=provenance" in run
+    assert f'{PROVENANCE_SCRIPT} "$latest/bundle.json" "$tgz" "$SIGNER_IDENTITY"' in run
+
+
 # --- Binaries downloaded from GitHub releases --------------------------------------------------
 
 DOWNLOAD = re.compile(r"releases/download/|\bwget\b|\bgh release download\b")

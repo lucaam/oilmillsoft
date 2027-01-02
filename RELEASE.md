@@ -10,9 +10,9 @@ Una sola versione per tutto il monorepo. Ogni rilascio `vX.Y.Z` pubblica:
 | immagine | `ghcr.io/lucaam/oilmillsoft-web:X.Y.Z` | nginx con la SPA e i manuali su `/manuale/` |
 | immagine | `ghcr.io/lucaam/oilmillsoft-ingestion:X.Y.Z` | il daemon dei log del muletto Extrim K54 |
 | chart Helm | `oci://ghcr.io/lucaam/charts/oilmillsoft`, versione `X.Y.Z` | installa le immagini della stessa versione, fissate per digest (`charts/oilmillsoft`, guida in [docs/deploy/kubernetes.md](docs/deploy/kubernetes.md)) |
-| tag e release | `vX.Y.Z` su GitHub | le novità in italiano, le note per tipo di modifica, i digest degli artefatti, il `.tgz` del chart allegato |
+| tag e release | `vX.Y.Z` su GitHub | le novità in italiano, le note per tipo di modifica, i digest degli artefatti, il `.tgz` del chart allegato con la sua provenienza firmata (`oilmillsoft-X.Y.Z.tgz.intoto.jsonl`) |
 
-Le immagini sono per `linux/amd64` e `linux/arm64`, con i tag `X.Y.Z`, `X.Y`, `X` (da 1.0.0), `latest` e `sha-<commit>`. Immagini e chart sono firmati con cosign keyless e attestati (provenienza SLSA, SBOM SPDX nelle immagini). Nel cluster si installano sempre come `tag@digest`.
+Le immagini sono per `linux/amd64` e `linux/arm64`, con i tag `X.Y.Z`, `X.Y`, `X` (da 1.0.0), `latest` e `sha-<commit>`. Immagini e chart sono firmati con cosign keyless e attestati (provenienza SLSA, SBOM SPDX nelle immagini); il `.tgz` allegato alla release ha accanto la sua provenienza firmata. Nel cluster si installano sempre come `tag@digest`.
 
 ## Come si calcola la versione
 
@@ -79,11 +79,11 @@ gate (ci.yml) ──► version ──► image (3 componenti × amd64, arm64) �
 2. **version**: calcola la versione e, una volta per tutti i job, tag, etichette e annotazioni OCI di ogni immagine, più le novità delle versioni per l'immagine web (vedi *Le novità delle versioni*). Senza commit rilasciabili il workflow si ferma qui: niente immagini di sviluppo, solo rilasci. Si ferma anche, senza pubblicare nulla, se il commit è già in un rilascio più recente o se un tag fuori dalla storia del commit è uguale o maggiore della versione successiva.
 3. **image**: una build per componente e piattaforma, ognuna sul runner nativo (`ubuntu-24.04` e `ubuntu-24.04-arm`, nessuna emulazione), **da zero**: nessuna cache di build, che altri run potrebbero aver scritto. BuildKit e il generatore di SBOM sono fissati per digest; provenance `mode=max`. La build non pubblica nulla, e un suo errore ferma il job senza nuovi tentativi. Poi ogni immagine va su GHCR **solo per digest**, esportata di nuovo dalla cache del BuildKit del job (pochi secondi): se GHCR rifiuta il push (`denied`, `blob unknown to registry`), il workflow riprova fino a tre volte in tutto, dopo 30 e 90 secondi, e da lì in avanti vale il digest del push riuscito. Poi l'immagine passa lo smoke test (`scripts/release/smoke-test-image.sh`: utente non root, root filesystem in sola lettura, comandi del chart presenti, nginx su 8080).
 4. **index**: per ogni componente l'indice delle due piattaforme, anche lui solo per digest, con l'attestazione di provenienza di GitHub e la firma cosign keyless.
-5. **chart** (dopo gli indici): scrive i digest degli indici firmati in `images.<componente>.releaseDigest` di `values.yaml` (`scripts/release/pin_chart_images.py`), poi `helm package` con la versione, il controllo che il chart installi proprio quelle immagini (`repository:X.Y.Z@digest`), l'attestazione del `.tgz`. Così un chart pubblicato installa le immagini provate e firmate anche se il tag `X.Y.Z` si sposta dopo. Il chart di un rilascio più vecchio di questo meccanismo, se ripubblicato, si impacchetta come allora, con le immagini per tag.
+5. **chart** (dopo gli indici): scrive i digest degli indici firmati in `images.<componente>.releaseDigest` di `values.yaml` (`scripts/release/pin_chart_images.py`), poi `helm package` con la versione, il controllo che il chart installi proprio quelle immagini (`repository:X.Y.Z@digest`), l'attestazione del `.tgz`. Il bundle di quell'attestazione (la provenienza SLSA, firmata keyless con il token OIDC del job) diventa l'allegato `oilmillsoft-X.Y.Z.tgz.intoto.jsonl`: `scripts/release/provenance-asset.sh` (provato da `scripts/release/test_provenance_asset.py`) controlla che sia la provenienza proprio di quel file, per nome e sha256, e la verifica con cosign come nella [verifica](#verifica-di-firme-e-provenienza); se un controllo fallisce non si pubblica nulla. Così un chart pubblicato installa le immagini provate e firmate anche se il tag `X.Y.Z` si sposta dopo. Il chart di un rilascio più vecchio di questo meccanismo, se ripubblicato, si impacchetta come allora, con le immagini per tag.
 6. **publish**, l'unico job che rende pubblico qualcosa, e solo se tutti gli altri sono riusciti:
    - i tag su ogni indice firmato (il workflow controlla che nominino proprio quel digest);
    - il chart su `oci://ghcr.io/lucaam/charts/oilmillsoft`, attestato e firmato (dopo le immagini, così un chart pubblicato ha sempre le sue immagini);
-   - per ultimi il tag `vX.Y.Z` e la release GitHub, con le novità, le note per tipo, i riferimenti `tag@digest` degli artefatti e il `.tgz` allegato.
+   - per ultimi il tag `vX.Y.Z` e la release GitHub, con le novità, le note per tipo, i riferimenti `tag@digest` degli artefatti e, allegati, il `.tgz` e la sua provenienza.
 7. **docs**, solo per un rilascio nuovo: `docs-deploy.yml` chiamato con `workflow_call`, con i soli permessi dei suoi due job (`contents: read`, `pages: write`, `id-token: write`). Ricostruisce le Pages con il tag appena creato. Se fallisce, il rilascio resta com'è: *Re-run failed jobs* rifà solo il sito.
 
 Se qualcosa fallisce prima di *publish* restano solo digest senza tag, con le loro firme e attestazioni: nessun tag di immagine, nessun chart, nessun tag Git. Il tag si crea per ultimo, quindi dopo un fallimento *Re-run failed jobs* sullo stesso run pubblica di nuovo quella versione, oppure la rilasciano il push successivo o il run notturno, con i loro commit.
@@ -96,7 +96,7 @@ Ogni notte alle 03:29 UTC (GitHub può avviarlo con ore di ritardo) *Release* pa
 
 ### La prova prima del merge
 
-`.github/workflows/release-dry-run.yml` prova il rilascio di ogni pull request che tocca le immagini o il rilascio (`apps/`, `services/`, `docs/manuale/`, `charts/`, `scripts/release/`, i lockfile npm, i due workflow): il piano sul merge con `main` e i suoi test, il chart impacchettato e caricato come fa il rilascio, le tre immagini per le due piattaforme con gli stessi input di `release.yml`, lo smoke test, SBOM e provenance, tutto su un registry interno al job. Non pubblica e non firma nulla. Il controllo riassuntivo *Release dry run* passa anche quando la prova è saltata, quindi può essere un controllo richiesto.
+`.github/workflows/release-dry-run.yml` prova il rilascio di ogni pull request che tocca le immagini o il rilascio (`apps/`, `services/`, `docs/manuale/`, `charts/`, `scripts/release/`, i lockfile npm, i due workflow): il piano sul merge con `main` e i suoi test, il chart impacchettato e caricato come fa il rilascio, le tre immagini per le due piattaforme con gli stessi input di `release.yml`, lo smoke test, SBOM e provenance, tutto su un registry interno al job. Non pubblica e non firma nulla: senza il token OIDC di un rilascio non si può firmare. L'allegato della provenienza lo prova sul chart dell'ultima release: lo stesso `.tgz` (il layer del chart OCI), il bundle della sua provenienza dall'API delle attestazioni e lo stesso `provenance-asset.sh`, con la verifica cosign e l'identità del firmatario. Il controllo riassuntivo *Release dry run* passa anche quando la prova è saltata, quindi può essere un controllo richiesto.
 
 ## Esecuzioni manuali
 
@@ -110,7 +110,7 @@ gh workflow run release.yml --ref main -f bump=patch
 gh workflow run release.yml --ref main -f tag=v0.1.0
 ```
 
-Immagini e chart ripubblicati si ricostruiscono dal commit del tag: hanno digest nuovi, di nuovo firmati e attestati, e i tag `X.Y.Z` si spostano su di loro (il chart ripubblicato fissa i digest nuovi). La sezione *Artifacts* della release GitHub resta quella della prima pubblicazione: i digest nuovi sono nel riepilogo del run (job *Publish*), e da lì vanno presi per il repository Flux.
+Immagini e chart ripubblicati si ricostruiscono dal commit del tag: hanno digest nuovi, di nuovo firmati e attestati, e i tag `X.Y.Z` si spostano su di loro (il chart ripubblicato fissa i digest nuovi). La sezione *Artifacts* della release GitHub resta quella della prima pubblicazione, e così i suoi allegati (il `.tgz` e la provenienza della prima build): i digest nuovi sono nel riepilogo del run (job *Publish*), e da lì vanno presi per il repository Flux.
 
 ### Più merge in un solo rilascio
 
@@ -177,6 +177,25 @@ gh attestation verify oilmillsoft-0.1.0.tgz --repo lucaam/oilmillsoft    # il .t
 ```
 
 L'SBOM di un'immagine: `docker buildx imagetools inspect ghcr.io/lucaam/oilmillsoft-backend:0.1.0 --format '{{ json .SBOM }}'`. Flux verifica il chart da solo (`spec.verify` dell'`OCIRepository`, in [docs/deploy/kubernetes.md](docs/deploy/kubernetes.md)).
+
+### Gli allegati della release
+
+Accanto a `oilmillsoft-X.Y.Z.tgz` c'è `oilmillsoft-X.Y.Z.tgz.intoto.jsonl`: il bundle Sigstore della provenienza SLSA del `.tgz`, su una riga, firmato keyless dalla stessa identità. È l'attestazione di GitHub che `gh attestation verify` trova online, in un file: si verifica anche senza l'API delle attestazioni di GitHub.
+
+```bash
+gh release download vX.Y.Z --repo lucaam/oilmillsoft
+cosign verify-blob-attestation oilmillsoft-X.Y.Z.tgz \
+  --bundle oilmillsoft-X.Y.Z.tgz.intoto.jsonl --type slsaprovenance1 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/lucaam/oilmillsoft/\.github/workflows/release\.yml@refs/heads/main$'
+gh attestation verify oilmillsoft-X.Y.Z.tgz --repo lucaam/oilmillsoft \
+  --bundle oilmillsoft-X.Y.Z.tgz.intoto.jsonl \
+  --signer-workflow lucaam/oilmillsoft/.github/workflows/release.yml --source-ref refs/heads/main
+```
+
+Tutti e due rispondono con errore se il `.tgz` non è quello della provenienza (sha256 diverso) o se l'ha firmata un altro workflow o un altro branch. Le release pubblicate prima di questo allegato hanno solo il `.tgz` e la sua attestazione online: per loro vale il `gh attestation verify` senza `--bundle` del blocco precedente.
+
+Il nome `*.intoto.jsonl` è quello che OpenSSF Scorecard legge come provenienza (controllo *Signed-Releases*, sulle ultime 5 release con allegati: 10 su 10 quando tutte l'hanno, 8 con la sola firma). Il cluster non cambia: Flux scarica il chart da GHCR, non dalla release, e ne verifica la firma cosign (`spec.verify` dell'`OCIRepository`, la stessa identità); il chart installa le immagini per `tag@digest`, i digest degli indici firmati.
 
 ## Problemi
 

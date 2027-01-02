@@ -16,10 +16,12 @@ name: Release
 #   index    one image index of both platforms per component, pushed by digest, attested
 #            and signed;
 #   chart    packaged with the release version and the digests of the signed indexes (it
-#            deploys the images of that version as tag@digest), the archive attested;
+#            deploys the images of that version as tag@digest), the archive attested, and the
+#            bundle of that attestation verified and kept as its provenance asset
+#            (oilmillsoft-X.Y.Z.tgz.intoto.jsonl);
 #   publish  the only job that makes anything public, once every other one succeeded: the
 #            image tags (on the signed indexes), the OCI chart (attested and signed), then the
-#            tag and the GitHub release;
+#            tag and the GitHub release, with the chart archive and its provenance attached;
 #   docs     the Pages site built again (docs-deploy.yml), so the manual's "Novità" page has the
 #            new release.
 #
@@ -94,6 +96,10 @@ env:
   CHART_PATH: charts/oilmillsoft
   CHART_NAME: oilmillsoft
   DOCS_URL: https://lucaam.github.io/oilmillsoft/
+  # Who signs everything (the subject of the keyless certificates): this workflow on main. The
+  # users verify it (RELEASE.md), and so does Flux for the chart (docs/deploy/kubernetes.md):
+  # renaming or moving this file, or releasing from another branch, breaks their verification.
+  SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/release.yml@refs/heads/main
 
 jobs:
   gate:
@@ -696,15 +702,32 @@ jobs:
           echo "tgz=$tgz" >> "$GITHUB_OUTPUT"
 
       - name: Attest the provenance of the chart archive (release asset)
+        id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: ${{ steps.package.outputs.tgz }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # The bundle of that attestation (SLSA provenance, signed keyless with the OIDC token of
+      # this job) goes next to the archive on the GitHub release, as <archive>.intoto.jsonl: the
+      # provenance that OpenSSF Scorecard looks for (Signed-Releases). Nothing new is signed. The
+      # script checks that it is the provenance of this archive and verifies it with cosign, as
+      # the users will (RELEASE.md); release-dry-run.yml runs it on the latest release.
+      - name: The provenance of the chart archive, as a release asset (verified)
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          TGZ: ${{ steps.package.outputs.tgz }}
+        run: release-scripts/scripts/release/provenance-asset.sh "$BUNDLE" "$TGZ" "$SIGNER_IDENTITY"
 
       - name: Keep the chart archive for publish
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chart
-          path: ${{ steps.package.outputs.tgz }}
+          path: |
+            ${{ steps.package.outputs.tgz }}
+            ${{ steps.package.outputs.tgz }}.intoto.jsonl
           if-no-files-found: error
           retention-days: 7
 
@@ -878,15 +901,25 @@ jobs:
             echo "- \`$PREFIX-web:$VERSION@$DIGEST_WEB\`"
             echo "- \`$PREFIX-ingestion:$VERSION@$DIGEST_INGESTION\`"
             echo
-            echo "Chart \`$CHART\` $VERSION (\`$CHART_DIGEST\`), also attached below."
+            echo "Chart \`$CHART\` $VERSION (\`$CHART_DIGEST\`), also attached below with its SLSA" \
+              "provenance (\`$CHART_NAME-$VERSION.tgz.intoto.jsonl\`)."
             echo
             echo "All signed with cosign (keyless) and attested:" \
               "[how to verify them]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$SHA/RELEASE.md#verifica-di-firme-e-provenienza)."
           } >> "$notes"
+          # The chart archive and its provenance (job chart): a release without them is never
+          # created.
+          assets=("$RUNNER_TEMP/chart/$CHART_NAME-$VERSION.tgz" "$RUNNER_TEMP/chart/$CHART_NAME-$VERSION.tgz.intoto.jsonl")
+          for asset in "${assets[@]}"; do
+            if [ ! -s "$asset" ]; then
+              echo "::error::no release asset $asset"
+              exit 1
+            fi
+          done
           # gh uploads the assets to a draft and then publishes it, which creates the tag on
           # $SHA (compatible with immutable releases). The guard made sure that the tag does
           # not exist: gh would ignore --target for an existing one.
-          gh release create "$TAG" "$RUNNER_TEMP/chart/$CHART_NAME-$VERSION.tgz" \
+          gh release create "$TAG" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "$TAG" \
             --notes-file "$notes" --latest="$LATEST"
           echo "### Released [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG)" >> "$GITHUB_STEP_SUMMARY"

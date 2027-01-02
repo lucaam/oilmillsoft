@@ -5,7 +5,9 @@ name: Release dry run
 # chart packaged and pushed as the release does, and the three images built for both platforms
 # with the inputs of release.yml, smoke-tested, with their SBOM and provenance, pushed to a
 # registry inside the job. Read-only token, no signature (that needs the OIDC token of a
-# release). Pull requests that touch neither an image nor the release skip the rehearsal;
+# release): the provenance asset of the release is rehearsed on the chart of the latest release
+# instead, verified as the users verify it. Pull requests that touch neither an image nor the
+# release skip the rehearsal;
 # "Release dry run" sums it up and passes then, so it can be a required check.
 on:
   pull_request:
@@ -32,6 +34,8 @@ env:
   SBOM_GENERATOR: docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
   CHART_PATH: charts/oilmillsoft
   CHART_NAME: oilmillsoft
+  # The signer of release.yml (keep the same value).
+  SIGNER_IDENTITY: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/release.yml@refs/heads/main
   # Version of the dry run (never published), and its commit for the build-args of the images.
   DRY_RUN_VERSION: 0.0.1-dryrun
   DRY_RUN_COMMIT: dryrun
@@ -80,6 +84,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      attestations: read # the provenance of the latest release's chart
     services:
       registry:
         image: registry:3.1.2@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
@@ -146,6 +151,35 @@ jobs:
           fi
           helm show chart "oci://localhost:5000/charts/$CHART_NAME" \
             --version "$DRY_RUN_VERSION" --plain-http
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # The release's provenance asset (job chart of release.yml), made by the same script from
+      # a bundle of the same kind: no OIDC token here to attest a new archive, so the archive of
+      # the latest release (the very bytes of its release asset: the layer of the OCI chart) and
+      # the bundle of its provenance from the attestations API. It proves the script, the cosign
+      # pin and the signer identity that the users verify.
+      - name: The provenance asset of the chart archive (latest release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags="$(git tag --list 'v*')"
+          tag="$(sed -En '/^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/p' <<< "$tags" | sort -V | tail -n 1)"
+          if [ -z "$tag" ]; then
+            echo "::notice::no release yet: no provenance asset to rehearse"
+            exit 0
+          fi
+          version="${tag#v}"
+          latest="$RUNNER_TEMP/latest-release"
+          mkdir -p "$latest"
+          helm pull "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/$CHART_NAME" \
+            --version "$version" --destination "$latest"
+          tgz="$latest/$CHART_NAME-$version.tgz"
+          sha256="$(sha256sum "$tgz" | cut -d ' ' -f 1)"
+          gh api "repos/$GITHUB_REPOSITORY/attestations/sha256:$sha256?predicate_type=provenance" \
+            --jq '.attestations[0].bundle' > "$latest/bundle.json"
+          scripts/release/provenance-asset.sh "$latest/bundle.json" "$tgz" "$SIGNER_IDENTITY"
 
   images:
     name: Release dry run (${{ matrix.component }}, ${{ matrix.platform }})
