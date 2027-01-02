@@ -265,6 +265,7 @@
     "sian.exported",
     "sian.file_downloaded",
     "sian.manual_recorded",
+    "sian.manual_withdrawn",
     "sian.outcome_imported",
     "sian.outcome_recorded",
     "sian.rebuilt",

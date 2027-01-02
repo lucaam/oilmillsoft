@@ -38,6 +38,7 @@
       "sian_unconfirmed": "SIAN confirmation withdrawn",
       "sian_discarded": "SIAN draft discarded",
       "sian_manual_recorded": "SIAN line recorded by hand",
+      "sian_manual_withdrawn": "Pending manual entry withdrawn",
       "sian_rebuilt": "SIAN drafts rebuilt",
       "sian_exported": "SIAN file generated",
       "sian_file_downloaded": "SIAN file downloaded",

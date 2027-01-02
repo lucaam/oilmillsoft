@@ -45,7 +45,7 @@ export const AUDIT_EVENT_TYPES = [
   'byproduct.sale_recorded', 'byproduct.sale_voided', 'byproduct.document_linked',
   'sian.draft_created', 'sian.draft_updated', 'sian.draft_cancelled', 'sian.draft_deleted', 'sian.draft_edited',
   'sian.confirmation_invalidated', 'sian.rettifica_created', 'sian.confirmed', 'sian.second_confirmed', 'sian.unconfirmed',
-  'sian.discarded', 'sian.manual_recorded', 'sian.rebuilt', 'sian.exported', 'sian.file_downloaded', 'sian.uploaded',
+  'sian.discarded', 'sian.manual_recorded', 'sian.manual_withdrawn', 'sian.rebuilt', 'sian.exported', 'sian.file_downloaded', 'sian.uploaded',
   'sian.outcome_recorded', 'sian.outcome_imported', 'sian.code_changed', 'customer.sian_subject_changed',
   'sian.classification_recorded', 'sian.classification_reversed',
   'sian.certification_recorded', 'sian.certification_voided', 'product_article.logo_attached', 'labels.lot_data_updated',
