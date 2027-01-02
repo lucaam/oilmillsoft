@@ -64,6 +64,8 @@ ricrea anche Caddy, il lettore della bilancia e il daemon del muletto.
   `caddy`, che risultano `Up`.
 - Da un PC della LAN: accesso, una pagina con dati (**Pesate**, **Coda**), un salvataggio.
   nginx non lascia in cache `index.html`: una pagina ricaricata prende subito la versione nuova.
+  L'ultima riga del **Menu utente** dice la versione in uso, per esempio "Versione 0.5.4
+  (1a2b3c4)". Le pagine rimaste aperte mostrano **Nuova versione disponibile** con **Aggiorna**.
 - Nella **Dashboard**, riquadro **Dispositivi**: **Bilancia** e **Muletto** visti da pochi minuti.
 - I log di `worker` e `beat` senza errori:
   ```sh

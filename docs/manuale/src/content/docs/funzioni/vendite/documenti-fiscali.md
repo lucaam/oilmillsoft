@@ -475,6 +475,10 @@ banco**. Da lì annulla la vendita, o registra il reso, nel
 Nello storno con **Annullamento fiscale** la data del documento rettificativo è prima di quella
 del documento. Correggi la data.
 
+**"Il documento è cambiato nel frattempo: riprova."**
+Mentre confermavi lo storno qualcuno ha registrato un incasso o un collegamento sul documento. Il
+programma non ha stornato niente. Premi di nuovo **Storna**: il nuovo storno comprende anche quelli.
+
 **Ho sbagliato l'importo di un documento.**
 Non si modifica. Chiedi a un amministratore di stornarlo con **Errore di inserimento**, registra
 il documento giusto e ricollega gli incassi.

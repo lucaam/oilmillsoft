@@ -1,13 +1,13 @@
 ---
 title: Prenotazioni
-description: Calendari delle linee, slot e chiusure, prenotazioni dell'ufficio e dei clienti, conferma e annullamento, arrivo del cliente che diventa partita.
+description: Calendari delle linee, fasce orarie e chiusure, prenotazioni dell'ufficio e dei clienti, conferma e annullamento, arrivo del cliente che diventa partita.
 sidebar:
   order: 4
 ---
 <!-- uc: UC-CON-05, UC-CON-06 -->
 
 
-La prenotazione assegna a un cliente uno slot di molitura su una linea, con i kg di olive che
+La prenotazione assegna a un cliente una fascia oraria di molitura su una linea, con i kg di olive che
 pensa di portare. All'arrivo il **Tablet** o l'ufficio registrano l'arrivo e la prenotazione
 diventa la partita del cliente in coda. La prenotazione online, cioè la pagina pubblica dove i
 clienti prenotano da soli, è spenta finché un amministratore non la accende: anche da spenta
@@ -21,9 +21,9 @@ Il titolo della pagina porta lo stato della prenotazione online:
   inviato al contatto**, **dell'ufficio** o **automatica**);
 - **N da confermare**, quando ci sono prenotazioni che aspettano la conferma dell'ufficio.
 
-<!-- screenshot: bookings-giorno | /bookings | office | Scheda Giorno con gli slot della linea e le prenotazioni del giorno -->
+<!-- screenshot: bookings-giorno | /bookings | office | Scheda Giorno con le fasce orarie della linea e le prenotazioni del giorno -->
 
-![Scheda Giorno con gli slot della linea e le prenotazioni del giorno](../../../../assets/screenshot/bookings-giorno.png)
+![Scheda Giorno con le fasce orarie della linea e le prenotazioni del giorno](../../../../assets/screenshot/bookings-giorno.png)
 
 ## Chi può fare cosa
 
@@ -49,19 +49,19 @@ Ogni linea di molitura ha il suo calendario. La linea deve avere la sua capacit�
 ogni 8 ore, che si indica nella scheda della linea (vedi [Qualità](/manuale/funzioni/molitura/qualita/)).
 
 1. Apri la scheda **Calendari**. **Calendari delle linee** elenca le linee con **Capacità**,
-   **Slot**, **Orari** e **Stato**.
+   **Fascia oraria**, **Orari** e **Stato**.
 2. Premi **Crea calendario** sulla linea (o **Modifica** se c'è già).
 3. Compila:
-   - **Durata dello slot (minuti)**: 60 se non scegli altro;
+   - **Durata della fascia oraria (minuti)**: 60 se non scegli altro;
    - **Kg minimi** e **Kg massimi** di una prenotazione;
    - **Orari**: per ogni giorno le fasce, per esempio `08:00-12:00, 14:00-18:00`; un giorno vuoto è
      chiuso;
    - **Aperto dal** e **Aperto fino al**, se il calendario vale solo per un periodo;
-   - **Attivo**: lascialo acceso perché la linea offra i suoi slot. Nell'elenco un calendario
+   - **Attivo**: lascialo acceso perché la linea offra le sue fasce orarie. Nell'elenco un calendario
      spento risulta **Spento**.
 4. Premi **Salva il calendario**.
 
-La capienza di ogni slot la calcola il programma: vedi [Regole e controlli](#regole-e-controlli).
+La capienza di ogni fascia oraria la calcola il programma: vedi [Regole e controlli](#regole-e-controlli).
 
 ## Le chiusure
 
@@ -93,9 +93,9 @@ letto la versione in vigore in quel momento, e la prenotazione ricorda quale.
 
 Per il giorno e la linea scelti (**Tutte le linee**, oppure una linea) la scheda mostra:
 
-- **Slot**: per ogni slot **Chiuso**, oppure i kg confermati sul massimo (**N confermati su M**) e
-  quelli ancora **in attesa**;
-- **Prenotazioni del giorno**, in ordine di slot: codice, ora, linea, kg, nome, stato, avvisi e,
+- **Fasce orarie**: per ogni fascia oraria **Chiuso**, oppure i kg confermati sul massimo (**N
+  confermati su M**) e quelli ancora **in attesa**;
+- **Prenotazioni del giorno**, in ordine di fascia oraria: codice, ora, linea, kg, nome, stato, avvisi e,
   se c'è, il numero della partita.
 
 **Giorno precedente**, **Giorno successivo**, il campo **Giorno** e **Oggi** cambiano giorno. La
@@ -111,7 +111,7 @@ pulsanti delle azioni.
 Per un cliente che prenota al telefono o allo sportello.
 
 1. Nella scheda **Giorno** premi **Nuova prenotazione**.
-2. Scegli **Linea**, **Giorno** e **Slot**: ogni slot mostra i kg ancora liberi (**liberi N kg**).
+2. Scegli **Linea**, **Giorno** e **Fascia oraria**: ogni fascia mostra i kg ancora liberi (**liberi N kg**).
 3. Scrivi le **Olive stimate (kg)**.
 4. Accendi **Biologico** e scegli **DOP/IGP**, se servono: una partita non mescola olive di
    provenienza diversa, e l'ufficio ne tiene conto.
@@ -124,8 +124,8 @@ Per un cliente che prenota al telefono o allo sportello.
 8. Premi **Registra la prenotazione**. Compare **Prenotazione PR-XXXX registrata.** con il link di
    gestione per il cliente: è mostrato solo ora, copialo se il cliente lo vuole.
 
-L'ufficio può prenotare anche fuori dalla finestra e dal preavviso della pagina pubblica, purché lo
-slot non sia già finito. Se lo slot è pieno vedi [Superare la capienza](#superare-la-capienza).
+L'ufficio può prenotare anche fuori dalla finestra e dal preavviso della pagina pubblica, purché la
+fascia oraria non sia già finita. Se la fascia oraria è piena vedi [Superare la capienza](#superare-la-capienza).
 
 ## Confermare una prenotazione
 
@@ -145,13 +145,13 @@ ha anche **Registra arrivo**: registra l'arrivo come per le altre (vedi
 
 ### Superare la capienza
 
-Se lo slot non ha più posto compare **Slot pieno: N confermati su M. Per confermare comunque serve
-un motivo.**
+Se la fascia oraria non ha più posto compare **Fascia oraria piena: N confermati su M. Per
+confermare comunque serve un motivo.**
 
 1. Scrivi il **Motivo**.
 2. Premi **Conferma oltre la capienza**.
 
-La prenotazione porta l'avviso **Confermata oltre la capienza dello slot, con un motivo.**
+La prenotazione porta l'avviso **Confermata oltre la capienza della fascia oraria, con un motivo.**
 
 ## Annullare una prenotazione
 
@@ -159,7 +159,7 @@ La prenotazione porta l'avviso **Confermata oltre la capienza dello slot, con un
 2. Scrivi il **Motivo**: resta sulla prenotazione per l'ufficio.
 3. Premi **Annulla la prenotazione**.
 
-La prenotazione diventa **Annullata dal frantoio** e lo slot torna libero. Il contatto riceve
+La prenotazione diventa **Annullata dal frantoio** e la fascia oraria torna libera. Il contatto riceve
 l'avviso dell'annullamento solo se la prenotazione era stata confermata, oppure se era trattenuta
 per l'ufficio e la sua pagina la mostrava confermata. Una prenotazione
 **Diventata partita** non si annulla: si toglie la partita dalla coda.
@@ -207,15 +207,15 @@ torna **Arrivata**.
 
 Un cliente segnato **Assente** che arriva in ritardo si registra allo stesso modo.
 
-All'avvio della molitura una partita prenotata va sulla linea dello slot, se quella linea è ancora
+All'avvio della molitura una partita prenotata va sulla linea della fascia oraria, se quella linea è ancora
 attiva: con più linee attive la finestra della linea propone **Quella della prenotazione**, già
 scelta (vedi
-[Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)). Se la linea dello
-slot è stata disattivata dopo la prenotazione, la finestra non propone **Quella della
+[Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura)). Se la linea della
+fascia oraria è stata disattivata dopo la prenotazione, la finestra non propone **Quella della
 prenotazione**: resta **Non indicata**, nessuna opzione è già scelta e sotto **Linea** compare "La
 linea della prenotazione non è più attiva: scegli la linea.".
 
-Anche con **Avanza…** una partita prenotata va sulla linea dello slot, se è ancora attiva,
+Anche con **Avanza…** una partita prenotata va sulla linea della fascia oraria, se è ancora attiva,
 qualunque linea lasci libera la molitura completata e qualunque **Linea** sia scelta nella
 finestra. Su una linea disattivata va come una partita senza prenotazione. Quando la finestra chiede
 la linea è spiegato in
@@ -231,7 +231,7 @@ la linea è spiegato in
 | **Confermata** | confermata dal codice, dall'ufficio o in automatico | **Registra arrivo**, **Annulla prenotazione** |
 | **Arrivata** | arrivo registrato, partita non ancora collegata | **Registra arrivo**, **Annulla prenotazione** |
 | **Diventata partita** | collegata alla partita del cliente | — |
-| **Assente** | confermata, o trattenuta per l'ufficio con la conferma **Automatica**, ma nessun arrivo entro due ore dalla fine dello slot | **Registra arrivo** |
+| **Assente** | confermata, o trattenuta per l'ufficio con la conferma **Automatica**, ma nessun arrivo entro due ore dalla fine della fascia oraria | **Registra arrivo** |
 | **Annullata dal cliente** | annullata dal link di gestione | — |
 | **Annullata dal frantoio** | annullata dall'ufficio con un motivo | — |
 
@@ -247,19 +247,20 @@ installa il programma (vedi [Coda pubblica](/manuale/installazione/coda-pubblica
 
 1. Sceglie la **Linea** e il **Giorno**: la pagina dice fino a quanti giorni avanti si prenota e con
    quante ore di preavviso.
-2. Sceglie lo **Slot**. Di ogni slot vede solo **Disponibile**, **Pochi posti** o **Completo**, mai i
-   kg o i nomi degli altri.
+2. Sceglie la **Fascia oraria**. Di ogni fascia vede solo **Disponibile**, **Pochi posti** o
+   **Completo**, mai i kg o i nomi degli altri. Se le fasce del giorno non si leggono compare
+   **Impossibile leggere le fasce orarie del giorno.** con **Riprova**.
 3. Scrive le **Olive stimate (kg)** nei limiti della linea, la provenienza e la **Destinazione
    dell'olio**. Sotto il campo la pagina scrive i limiti della linea: «Da … a … kg.» con il minimo
    e il massimo, «Fino a … kg.» con il solo massimo, «Almeno … kg.» con il solo minimo. Per una
    linea senza limiti non scrive nulla. Con **Vendita** la pagina avvisa: «Se vendi l'olio, può servire il fascicolo
    aziendale prima della molitura: portalo all'arrivo.»
-4. Scrive **Nome** e **Telefono** o **Email**. Codice fiscale e partita IVA non si chiedono: li
-   raccoglie l'ufficio all'arrivo.
-5. Spunta **Ho letto l'informativa sulla privacy (versione N)** e preme **Prenota**.
+4. Scrive il **Nome** e, in **Telefono o email**, il **Telefono** o l'**Email**. Codice fiscale e
+   partita IVA non si chiedono: li raccoglie l'ufficio all'arrivo.
+5. Spunta **Ho letto l'informativa sulla privacy (versione N)** e preme **Prenota la molitura**.
 
 Si apre la pagina **La tua prenotazione**, con il **Codice da dare all'arrivo** (per esempio
-`PR-7K3Q`), lo stato, lo slot e il contatto mascherato. Secondo le regole:
+`PR-7K3Q`), lo stato, la fascia oraria e il contatto mascherato. Secondo le regole:
 
 - **Codice al contatto**: il cliente riceve un codice di 6 cifre, lo scrive entro 10 minuti e preme
   **Conferma**; se non arriva, **Invia un nuovo codice**;
@@ -268,19 +269,34 @@ Si apre la pagina **La tua prenotazione**, con il **Codice da dare all'arrivo** 
 
 Dalla stessa pagina il cliente annulla con **Annulla la prenotazione** fino al limite indicato in
 **Annullabile da qui fino al**. Dopo l'arrivo la pagina mostra la partita e il suo stato. Il link di
-questa pagina è l'unico accesso del cliente alla prenotazione: deve conservarlo.
+questa pagina è l'unico accesso del cliente alla prenotazione: deve conservarlo. Se la pagina non
+si legge, per esempio senza rete, compare "Impossibile caricare la prenotazione." con **Riprova**.
+Un link incompleto o di una prenotazione che non esiste dice "Prenotazione non trovata.", senza
+**Riprova**.
 
-<!-- screenshot: public-booking | /public/booking | anonimo | Pagina pubblica di prenotazione con linea, giorno e slot -->
+Nella pagina di prenotazione il pulsante **Prenota la molitura** è sempre attivo. Se manca qualcosa la richiesta non parte: sotto
+ogni campo incompleto compare cosa manca, per esempio **Scegli una fascia oraria.** o **Indica un
+telefono o un'email.**, e il cursore va sul primo. Se nel giorno non resta una fascia libera, sotto
+il giorno compare **Scegli un giorno con fasce orarie libere.** Se le fasce si stanno ancora
+caricando, la pagina lo dice: **Le fasce orarie del giorno si stanno caricando.** Un rifiuto del
+frantoio che riguarda un campo, per esempio **La fascia oraria non ha più posto per questa
+quantità.**, compare sotto quel campo.
 
-![Pagina pubblica di prenotazione con linea, giorno e slot](../../../../assets/screenshot/public-booking.png)
+Se la pagina di prenotazione non si apre compare **Impossibile caricare la pagina di prenotazione.** con
+**Riprova**. Con la prenotazione online spenta la pagina dice **La prenotazione online non è attiva:
+contatta il frantoio.**
+
+<!-- screenshot: public-booking | /public/booking | anonimo | Pagina pubblica di prenotazione con linea, giorno e fascia oraria -->
+
+![Pagina pubblica di prenotazione con linea, giorno e fascia oraria](../../../../assets/screenshot/public-booking.png)
 
 ## Regole e controlli
 
-**Capienza dello slot.** Il programma la calcola così: capacità della linea in t/8 h × 1000 / 8 ×
-ore dello slot × **Quota della capienza offerta alle prenotazioni**. La quota parte da 0,80: il
-resto resta a chi arriva senza prenotare. Esempio: linea da 8,00 t/8 h, slot di 60 minuti, quota
-0,80 → 800 kg per slot. Con 500 kg confermati entra ancora una prenotazione da 300 kg, una da 301
-kg è rifiutata con **Lo slot non ha più posto per questa quantità.** Contano i kg delle
+**Capienza della fascia oraria.** Il programma la calcola così: capacità della linea in t/8 h ×
+1000 / 8 × ore della fascia × **Quota della capienza offerta alle prenotazioni**. La quota parte da
+0,80: il resto resta a chi arriva senza prenotare. Esempio: linea da 8,00 t/8 h, fascia di 60
+minuti, quota 0,80 → 800 kg per fascia. Con 500 kg confermati entra ancora una prenotazione da 300
+kg, una da 301 kg è rifiutata con **La fascia oraria non ha più posto per questa quantità.** Contano i kg delle
 prenotazioni confermate, arrivate e diventate partita, e di quelle trattenute per l'ufficio con la
 conferma **Automatica** (vedi le assenze, più sotto). La capienza si controlla anche quando due
 clienti prenotano gli ultimi kg nello stesso istante: uno dei due è rifiutato.
@@ -294,11 +310,11 @@ oltre solo con un motivo.
 | Regola | Valore iniziale | Effetto |
 |---|---|---|
 | **Finestra prenotabile (giorni)** | 14 | quanti giorni avanti si prenota |
-| **Preavviso minimo (ore)** | 12 | slot più vicini non si prenotano online |
+| **Preavviso minimo (ore)** | 12 | le fasce orarie più vicine non si prenotano online |
 | **Annullamento dal link fino a (ore prima)** | 6 | dopo, il cliente annulla solo chiamando il frantoio |
 | **Assenze dopo cui conferma l'ufficio** | 2 | assenze nella campagna con lo stesso contatto |
-| **Priorità in coda** | **Ordine di arrivo** | con **Ordine degli slot** la partita prenotata prende il posto della prima partita in coda arrivata dopo l'inizio del suo slot, che scala di un posto con le seguenti |
-| **Conservazione (giorni dopo lo slot)** | 90 | poi le prenotazioni non diventate partita perdono nome e contatto |
+| **Priorità in coda** | **Ordine di arrivo** | con **Ordine delle fasce orarie** la partita prenotata prende il posto della prima partita in coda arrivata dopo l'inizio della sua fascia, che scala di un posto con le seguenti |
+| **Conservazione (giorni dopo la fascia oraria)** | 90 | poi le prenotazioni non diventate partita perdono nome e contatto |
 
 Le regole si cambiano nelle [Regole amministrative](/manuale/amministrazione/regole-amministrative/).
 La prenotazione online si accende solo dopo aver pubblicato l'informativa.
@@ -309,7 +325,7 @@ programma ne conserva solo un'impronta. Ogni giorno partono al massimo 300 codic
 lo stesso contatto: oltre, la prenotazione aspetta la conferma dell'ufficio. Un contatto ha al
 massimo tre prenotazioni attive.
 
-**Assenze.** Due ore dopo la fine dello slot, una prenotazione confermata senza arrivo diventa
+**Assenze.** Due ore dopo la fine della fascia oraria, una prenotazione confermata senza arrivo diventa
 **Assente**. Un contatto con troppe assenze nella campagna (regola **Assenze dopo cui conferma
 l'ufficio**) passa alla conferma dell'ufficio, che vede l'avviso **Questo contatto è risultato
 assente N volte in questa campagna.** Cosa vede il cliente dipende dal modo di conferma:
@@ -317,7 +333,7 @@ assente N volte in questa campagna.** Cosa vede il cliente dipende dal modo di c
 - in modalità **Automatica** non si accorge di nulla. La pagina gli mostra la prenotazione
   confermata, riceve come gli altri il messaggio di conferma alla richiesta e il promemoria del
   giorno prima, e senza arrivo la prenotazione diventa **Assente**. Per l'ufficio la prenotazione resta
-  **In attesa di conferma**, e i suoi kg occupano già lo slot. Se il cliente arriva, l'arrivo si
+  **In attesa di conferma**, e i suoi kg occupano già la fascia oraria. Se il cliente arriva, l'arrivo si
   registra come per le altre, anche dal **Tablet**;
 - con **Codice al contatto**, dopo il codice giusto la pagina dice che la richiesta aspetta il
   frantoio, mentre per gli altri la prenotazione risulta subito confermata.

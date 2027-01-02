@@ -65,7 +65,7 @@ Tetto di autoconsumo, avvio della molitura senza fascicolo, resa prudente della 
 |---|---|---|
 | **Tetto del frantoio** | vuoto | Il fascicolo aziendale serve oltre 350 kg di olio per produttore e campagna (L. 9/2013). Il tetto del frantoio può solo abbassare questa soglia. Vuoto = soglia di legge. |
 | **Preavviso** | 0,80 | Frazione della soglia da cui avvisare, da 0,50 a 0,99. |
-| **Oltre la soglia, all'avvio della molitura** | **Chiedi un motivo, che va nell'audit** | Oppure **Avvisa e lascia partire** o **Blocca**. Vale anche per la molenda di un produttore senza fascicolo. |
+| **Oltre la soglia, all'avvio della molitura** | **Chiedi un motivo, che resta nel Registro attività** | Oppure **Avvisa e lascia partire** o **Blocca**. Vale anche per la molenda di un produttore senza fascicolo. |
 | **Modalità** (resa prudente) | **Dallo storico (la resa più alta)** | Oppure **Valore manuale**. La resa prudente serve solo alla previsione e non va mai al SIAN. |
 | **Resa manuale** | vuoto | Usata quando manca lo storico, o sempre con la modalità manuale. Il controllo all'avvio della molitura non usa mai una resa più bassa dello storico; se la scrivi più bassa, il salvataggio avvisa «Resa sotto lo storico». |
 | **Resa di ripiego** | 20,00 % | Usata quando mancano sia lo storico sia la resa manuale. |
@@ -158,8 +158,8 @@ Chi conferma le registrazioni, i quattro occhi, le scadenze, la tolleranza dell'
 | Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Chi conferma** | **Amministratori** | Vedi [I ruoli configurabili](#i-ruoli-configurabili). |
-| **Quattro occhi su ogni riga: un secondo utente conferma** | spento | Acceso, una riga confermata attende la conferma di un secondo utente diverso. |
-| **Quattro occhi sulle rettifiche di righe già inviate** | acceso | |
+| **Quattro occhi su ogni riga: un secondo utente conferma** | spento | Acceso, una riga confermata o registrata a mano attende la conferma di un secondo utente diverso. Acceso, lo spegne solo il Superuser. |
+| **Quattro occhi sulle rettifiche di righe già inviate** | acceso | Acceso, una rettifica di una riga già inviata, anche registrata a mano, attende un secondo utente. Lo spegne solo il Superuser. |
 | **Giorni di preavviso** | 2 | Da 0 a 30: le righe che scadono entro questi giorni sono «in scadenza». Il termine di registrazione è quello della soglia di legge (6 giorni, o 7 senza banda larga). |
 | **Inizio del registro** | vuoto | Nessuna bozza per i fatti precedenti. Vuoto: tutti. |
 | **Tolleranza** (riquadro **Olio misurato**) | 0 % | Da 0 a 100, al massimo 2 decimali. Dopo una correzione dell'olio la riga del registro mostra **misurato ≠ registrato** se lo scostamento dall'olio misurato supera la tolleranza. Con 0 ogni correzione mostra il segnale. Serve solo a segnalare: non blocca la conferma né il file. Vedi [Olio misurato e olio registrato](/manuale/funzioni/sian/registro/#olio-misurato-e-olio-registrato). |
@@ -328,12 +328,12 @@ La prenotazione online è spenta per impostazione predefinita. Funzione: [Prenot
 | **Conferma** | **Codice al contatto** | Con il codice serve un canale SMS o email attivo; senza, conferma l'ufficio. Oppure **Ufficio** o **Automatica**. |
 | **Quota della capienza offerta alle prenotazioni** | 0,80 | Il resto resta a chi arriva senza prenotare. |
 | **Finestra prenotabile (giorni)** | 14 | |
-| **Preavviso minimo (ore)** | 12 | Quante ore prima dello slot si chiude la prenotazione online. |
+| **Preavviso minimo (ore)** | 12 | Quante ore prima della fascia oraria si chiude la prenotazione online. |
 | **Annullamento dal link fino a (ore prima)** | 6 | Dopo, il cliente annulla solo contattando il frantoio. |
 | **Assenze dopo cui conferma l'ufficio** | 2 | Contate nella campagna con lo stesso contatto. |
-| **Priorità in coda** | **Ordine di arrivo** | Oppure **Ordine degli slot**: la partita prenotata passa davanti a chi è arrivato dopo l'inizio del suo slot. |
+| **Priorità in coda** | **Ordine di arrivo** | Oppure **Ordine delle fasce orarie**: la partita prenotata passa davanti a chi è arrivato dopo l'inizio della sua fascia. |
 | **Sovraprenotazione ammessa** | 1,00 | Mai oltre la capienza; l'ufficio la supera solo con un motivo. |
-| **Conservazione (giorni dopo lo slot)** | 90 | Dopo, le prenotazioni non diventate partita perdono nome e contatto; restano stato e kg. |
+| **Conservazione (giorni dopo la fascia oraria)** | 90 | Dopo, le prenotazioni non diventate partita perdono nome e contatto; restano stato e kg. |
 
 ## Etichette
 

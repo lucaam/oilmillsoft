@@ -201,7 +201,7 @@ lettura. Per correggerlo chiedi a chi ha il ruolo per farlo.
 
 ## Annullare l'ultima operazione
 
-Il pulsante **Annulla** riporta indietro l'ultimo salvataggio della provenienza
+Il pulsante **Annulla ultima azione** della barra in alto riporta indietro l'ultimo salvataggio della provenienza
 (**Ripristina la provenienza della pesata N**) e del DDT del cliente (**Ripristina il DDT della
 pesata n. N**), se nessuno ha cambiato la pesata nel frattempo. La stampa della ricevuta e la rigenerazione del link non si annullano: il numero resta
 assegnato e il PIN è già sulla carta.

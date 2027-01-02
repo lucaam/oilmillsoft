@@ -42,8 +42,9 @@ se il dispositivo può installarla e l'app non è già installata. Vedi
    abbia scelto di far decidere sempre l'operatore. Compare **Pesata
    aggiunta alla partita n. N** oppure **Pesata inserita in coda**. Funziona solo con la rete. Vedi
    [Mettere una pesata in coda](/manuale/funzioni/conferimento/pesate/#mettere-una-pesata-in-coda).
-6. Se hai sbagliato una pesata o una validazione, chiama l'ufficio: per il Mulettista
-   **Annulla** vale solo per la provenienza, non per pesate, validazioni e messa in coda.
+6. Se hai sbagliato una pesata o una validazione, chiama l'ufficio: per il Mulettista il pulsante
+   **Annulla ultima azione** della barra in alto (sul telefono **Annulla**) vale solo per la
+   provenienza, non per pesate, validazioni e messa in coda.
 
 ## Se cade la rete
 

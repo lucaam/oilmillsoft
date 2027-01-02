@@ -34,7 +34,7 @@ configurazione che ti dà il tecnico: vedi
 Poi, nell'ordine:
 
 1. inserisci nome, logo e colori del frantoio (in [Configurazione](/manuale/amministrazione/configurazione/)
-   o in [Impostazioni](/manuale/amministrazione/impostazioni/#branding-del-frantoio)) e, se servono,
+   o in [Impostazioni](/manuale/amministrazione/impostazioni/#marchio-del-frantoio)) e, se servono,
    bilancia, SSO e canali email e SMS in Configurazione;
 2. compila le [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/): i dati legali e
    fiscali del frantoio (senza quelli non si emettono DDT e fatture elettroniche), la tara dei

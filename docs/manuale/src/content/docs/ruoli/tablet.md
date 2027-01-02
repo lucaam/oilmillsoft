@@ -46,7 +46,7 @@ nel **Menu** delle viste a schermo intero, come la **Vista tablet**. Vedi
    **Capienza piena N/M**. Vedi [Avviare la molitura](/manuale/funzioni/conferimento/coda/#avviare-la-molitura).
 5. A fine molitura completa la partita con i litri prodotti e scegli dove va l'olio. Vedi
    [Molitura](/manuale/funzioni/molitura/molitura/).
-6. Se hai sbagliato, usa **Annulla** subito: vedi
+6. Se hai sbagliato, usa subito **Annulla ultima azione**, nella barra in alto: vedi
    [Annullare l'ultima azione](/manuale/per-iniziare/interfaccia/#annullare-lultima-azione).
 7. A fine turno esci (**Menu utente** → **Esci**).
 

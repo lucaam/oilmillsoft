@@ -9,7 +9,7 @@ sidebar:
 
 La pagina **Configurazione** contiene la configurazione di sistema riservata al **Superuser**: nome, logo e colori del frantoio, collegamento della bilancia, accesso SSO e canali email e SMS. Bilancia, SSO e canali toccano la sicurezza e i collegamenti con l'esterno, per questo nemmeno l'**Amministratore** vede la pagina.
 
-Dal menu, in **Sistema**, apri **Configurazione**. La pagina è `/administration` e ha quattro schede: **Branding**, **Configurazione bilancia**, **Impostazioni SSO**, **Notifiche cliente**.
+Dal menu, in **Sistema**, apri **Configurazione**. La pagina è `/administration` e ha quattro schede: **Marchio**, **Configurazione bilancia**, **Impostazioni SSO**, **Notifiche cliente**.
 
 <!-- screenshot: admin-configurazione | /administration | superuser | Le quattro schede della pagina di configurazione -->
 
@@ -23,13 +23,13 @@ Chi apre la pagina senza essere superuser vede **Accesso riservato** con "Questa
 |---|---|---|---|
 | Aprire la pagina e modificare ogni scheda | sì | no | no |
 
-Il server riserva al superuser ogni campo dell'SSO e dei canali email e SMS, e la configurazione della bilancia. Nome, logo e colori del frantoio li modifica anche un amministratore, dalla sezione **Branding del frantoio** di [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
+Il server riserva al superuser ogni campo dell'SSO e dei canali email e SMS, e la configurazione della bilancia. Nome, logo e colori del frantoio li modifica anche un amministratore, dalla sezione **Marchio del frantoio** di [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#marchio-del-frantoio).
 
 Ogni scheda ha il suo pulsante di salvataggio e salva solo i propri campi. Nessuna scheda funziona senza rete. Ogni scheda mostra il modulo solo dopo aver letto i valori salvati: fino ad allora compare un caricamento. Così un salvataggio non può scrivere i valori predefiniti al posto di quelli veri.
 
-## Branding
+## Marchio
 
-Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; il nome entra anche negli avvisi ai clienti con il segnaposto `{mill_name}`, e nome, logo e colori danno l'aspetto alle email ai clienti (vedi [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/#email-con-il-marchio-del-frantoio)). I colori sono accenti: le pagine, la barra in alto e il menu restano su superfici neutre. Gli amministratori trovano la stessa sezione in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio).
+Nome, logo e colori del frantoio. Nome e logo compaiono nella barra in alto, nella pagina di accesso, nelle viste pubbliche e nella dashboard; il nome entra anche negli avvisi ai clienti con il segnaposto `{mill_name}`, e nome, logo e colori danno l'aspetto alle email ai clienti (vedi [Modelli di notifica](/manuale/amministrazione/modelli-di-notifica/#email-con-il-marchio-del-frantoio)). I colori sono accenti: le pagine, la barra in alto e il menu restano su superfici neutre. Gli amministratori trovano la stessa sezione in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#marchio-del-frantoio).
 
 | Campo | Predefinito | Note |
 |---|---|---|
@@ -47,11 +47,11 @@ Dove compare ciascun colore:
 | **Evidenza** | il fondo della riga selezionata, molto schiarito |
 | **Testo** | il testo |
 
-Errori, avvisi, conferme e informazioni hanno colori propri, che il branding non cambia, e si riconoscono anche dall'icona e dal testo.
+Errori, avvisi, conferme e informazioni hanno colori propri, che il marchio non cambia, e si riconoscono anche dall'icona e dal testo.
 
 Con un logo caricato compare il **Logo attuale**; **Rimuovi logo** lo toglie al salvataggio. L'**Anteprima** mostra testo, pulsante ed etichetta con i colori scritti. Il programma tiene leggibili i pulsanti qualunque colore tu scelga: se il **Primario** non si legge sul bianco, l'anteprima dice "Per la leggibilità i pulsanti usano il primario scurito, #….". Se il **Primario** somiglia al colore di uno stato compare "Il primario somiglia al colore di …: un'azione si confonde con lo stato. Scegline uno di tinta diversa.". Sono avvisi: il salvataggio non è bloccato.
 
-Salva con **Salva branding**: compare "Branding del frantoio aggiornato." e la barra si aggiorna subito.
+Salva con **Salva il marchio**: compare "Marchio del frantoio aggiornato." e la barra si aggiorna subito.
 
 Ragione sociale, partita IVA e dati fiscali del frantoio non sono qui: sono in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#dati-del-frantoio-mittente-dei-ddt).
 
@@ -169,7 +169,7 @@ Salva con **Salva notifiche cliente**. Un canale è attivo solo se è abilitato 
 
 **La Discovery non riesce.** L'URL non è l'issuer del provider, il provider non usa https o il server non lo raggiunge.
 
-**Le schede Branding, Impostazioni SSO e Notifiche cliente non mostrano il modulo, e in cima alla pagina c'è un errore, per esempio "Impossibile caricare le impostazioni.".** Il programma non è riuscito a leggere i valori salvati, e senza quelli non mostra il modulo. Premi **Riprova** sotto l'errore. Per **Configurazione bilancia** l'errore, per esempio "Impossibile caricare la configurazione bilancia.", compare dentro la scheda, con il suo **Riprova**.
+**Le schede Marchio, Impostazioni SSO e Notifiche cliente non mostrano il modulo, e in cima alla pagina c'è un errore, per esempio "Impossibile caricare le impostazioni.".** Il programma non è riuscito a leggere i valori salvati, e senza quelli non mostra il modulo. Premi **Riprova** sotto l'errore. Per **Configurazione bilancia** l'errore, per esempio "Impossibile caricare la configurazione bilancia.", compare dentro la scheda, con il suo **Riprova**.
 
 ## Vedi anche
 

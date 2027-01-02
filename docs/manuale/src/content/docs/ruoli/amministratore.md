@@ -64,4 +64,4 @@ Prima di farlo considera che queste operazioni cambiano dati già usati in regis
 
 La pagina **Configurazione** (bilancia, SSO, canali email e SMS), la gestione degli altri superuser
 e i codici SIAN. Nome, logo e colori del frantoio li cambi anche tu, in
-[Impostazioni](/manuale/amministrazione/impostazioni/#branding-del-frantoio). Vedi la [guida del superuser](/manuale/ruoli/superuser/).
+[Impostazioni](/manuale/amministrazione/impostazioni/#marchio-del-frantoio). Vedi la [guida del superuser](/manuale/ruoli/superuser/).

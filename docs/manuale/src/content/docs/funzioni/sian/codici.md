@@ -105,8 +105,8 @@ Ogni modifica resta nel Registro attività.
 | Regola | Predefinito | Effetto |
 |---|---|---|
 | **Chi conferma** | **Amministratori** | Chi conferma, ritira, scarta, rettifica ed esporta le registrazioni. **Amministratori e ufficio** lo estende al ruolo Ufficio |
-| **Quattro occhi su ogni riga: un secondo utente conferma** | Spenta | Ogni riga confermata attende la conferma di un secondo utente |
-| **Quattro occhi sulle rettifiche di righe già inviate** | Attiva | Le rettifiche di righe già inviate chiedono due utenti |
+| **Quattro occhi su ogni riga: un secondo utente conferma** | Spenta | Ogni riga confermata o registrata a mano attende la conferma di un secondo utente. Accesa, la spegne solo il Superuser |
+| **Quattro occhi sulle rettifiche di righe già inviate** | Attiva | Le rettifiche di righe già inviate, anche registrate a mano, chiedono due utenti. Accesa, la spegne solo il Superuser |
 | **Giorni di preavviso** | 2 | Da 0 a 30: le righe che scadono entro questi giorni sono "in scadenza" |
 | **Inizio del registro** | Vuota | Nessuna bozza per i fatti precedenti. Vuota: tutti i fatti |
 | **Tolleranza** (riquadro **Olio misurato**) | 0 % | Da 0 a 100, al massimo 2 decimali. Dopo una correzione dell'olio la riga mostra **misurato ≠ registrato** se lo scostamento dall'olio misurato la supera. Con 0 ogni correzione mostra il badge (vedi [Olio misurato e olio registrato](/manuale/funzioni/sian/registro/#olio-misurato-e-olio-registrato)) |

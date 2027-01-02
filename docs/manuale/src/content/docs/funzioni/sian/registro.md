@@ -74,16 +74,24 @@ ai ruoli delle regole SIAN."
 ## Come nascono le bozze
 
 Ogni fatto del programma che va nel registro crea una bozza con il suo codice. Il fatto è la
-**Sorgente** della riga: dal dettaglio della riga puoi aprirlo con **Apri**. Per un lotto del
+**Sorgente** della riga: nel pannello della riga, sezione **Dettaglio della riga**, lo apri con
+**Apri**. Per un lotto del
 frantoio (righe L, L1, L2) e le vendite con DDT del suo olio (S1-S3) **Apri** porta a **Prodotto
 finito**, scheda **Magazzino**; per il lotto di un cliente (TL, TL1, TL2) apre in
 **Confezionamento** la richiesta di confezionamento del lotto, oppure l'elenco delle richieste se
 il lotto non ne ha una.
 
-Sotto la **Sorgente** il dettaglio mostra la **Chiave della sorgente**, per esempio batch:12:T0A,
-con **Copia**. È la chiave da scrivere in **Registra a mano**, con **Su un fatto del gestionale**.
-Le righe registrate senza un fatto del gestionale non mostrano la chiave:
-vedi [Registrare una riga inserita a mano sul portale](/manuale/funzioni/sian/invio/#su-un-fatto-del-gestionale).
+Il **Dettaglio della riga** raccoglie i campi che vengono dal fatto, in sola lettura, e la
+**Sorgente**. Per una bozza che puoi modificare il pannello mostra prima **Campi modificabili** e
+tiene chiuso il **Dettaglio della riga**: aprilo quando ti serve. Per le altre righe è già aperto.
+
+In fondo al **Dettaglio della riga**, a chi può confermare il registro, compare la **Chiave della
+sorgente**, per esempio batch:12:T0A, con **Copia**. Le righe registrate senza un fatto del gestionale
+non la mostrano. **Registra a mano** non chiede la chiave: con **Su un fatto del gestionale** il fatto
+si cerca per codice, cliente, botte, lotto o partita (vedi
+[Registrare una riga inserita a mano sul portale](/manuale/funzioni/sian/invio/#su-un-fatto-del-gestionale)).
+I fatti che non hanno una riga sono nella scheda
+[Fatti senza riga](/manuale/funzioni/sian/invio/#fatti-senza-riga).
 
 | Fatto | Codice della bozza |
 |---|---|
@@ -146,11 +154,12 @@ Gli stati di una riga sono: **Bozza**, **Attende la seconda conferma**, **Confer
 
 Le schede **Da rivedere**, **Confermate**, **Inviate** e **Tutte** mostrano le righe in una tabella,
 25 per pagina: per vederne di più cambia **Righe per pagina**. **Apri**, alla fine di ogni riga, apre
-il dettaglio della riga.
+il pannello della riga. Sul telefono, e in modalità touch sotto i 992 px, ogni riga è una scheda con
+il soggetto per titolo e il codice in un riquadro: toccala per aprirla.
 
 | Colonna | Cosa mostra | All'apertura |
 |---|---|---|
-| **Scadenza** | il termine della riga, colorato secondo lo stato (vedi [Le scadenze](#le-scadenze)) | visibile |
+| **Scadenza** | il termine della riga, con un'icona, una parola e la data, per esempio "Scaduta 05/12/26" (vedi [Le scadenze](#le-scadenze)) | visibile |
 | **Data** | la data dell'operazione | visibile solo in **Inviate** |
 | **Codice** | il codice dell'operazione; passa con il mouse sopra il codice per leggerne la descrizione | sempre visibile |
 | **Soggetto** | il numero e il nome del cliente, oppure il frantoio | visibile |
@@ -185,7 +194,8 @@ Se il programma non trova più la partita, il filtro compare come "Partita (id �
 ## Rivedere e completare una bozza
 
 1. Dal menu, in **Amministrazione**, apri **Registro SIAN**. Si apre la scheda **Da rivedere**.
-2. Apri la riga. Trovi i campi che vengono dal fatto, in sola lettura, e la **Sorgente**.
+2. Apri la riga. In alto trovi **Campi modificabili**. I campi che vengono dal fatto, in sola
+   lettura, e la **Sorgente** sono nel **Dettaglio della riga**, chiuso: aprilo se ti servono.
 3. In **Campi modificabili** completa quello che serve:
    - **Tipo di documento**, **Numero del documento** e **Data del documento**: il giustificativo
      dell'operazione. Con **Vedasi note** scrivi il riferimento nelle **Note**;
@@ -277,7 +287,7 @@ rifiutato e sotto il campo compare:
   riga non ha più analisi.
 
 Quando salvi una categoria che un'analisi dimostra, la riga tiene il riferimento a quell'analisi.
-Nel dettaglio della riga, dopo la **Categoria**, compare **Analisi della categoria** con il
+Nel **Dettaglio della riga**, dopo la **Categoria**, compare **Analisi della categoria** con il
 rapporto di prova: "Rapporto … del …", oppure "Analisi (id …)" se il programma non riesce a
 leggere il rapporto. **Apri le analisi** apre la scheda **Analisi** della pagina **Qualità**. Se il
 fatto cambia la categoria della riga, il riferimento all'analisi si toglie.
@@ -305,11 +315,11 @@ l'olio corretto; una riga già inviata tiene il suo olio, e la rettifica porta q
 hanno poi riportato l'olio al valore misurato: in quel caso lo scostamento è 0. Compare in due
 punti:
 
-- nel dettaglio della riga, **Olio misurato** dice i kg misurati e lo scostamento dell'olio della
+- nel **Dettaglio della riga**, **Olio misurato** dice i kg misurati e lo scostamento dell'olio della
   riga, in kg e in percentuale;
 - nell'elenco, sotto l'**Olio**, compare il badge **misurato ≠ registrato** quando lo scostamento
   supera la **Tolleranza** delle regole. Passa con il mouse sopra il badge per leggere l'olio
-  misurato, quello registrato, lo scostamento e la tolleranza. Il badge compare anche nel dettaglio,
+  misurato, quello registrato, lo scostamento e la tolleranza. Il badge compare anche nel **Dettaglio della riga**,
   accanto a **Olio misurato**.
 
 La **Tolleranza** è una percentuale, da 0 a 100 con al massimo 2 decimali. Il valore predefinito è 0:
@@ -359,6 +369,9 @@ Con la regola **Quattro occhi su ogni riga: un secondo utente conferma**, la pri
 porta la riga a **Attende la seconda conferma**. Un secondo utente, diverso dal primo, la
 conferma di nuovo dalla scheda **Da rivedere**. Chi ha dato la prima conferma legge "Hai dato la
 prima conferma (...): la seconda la dà un altro utente." Per impostazione predefinita la regola è spenta.
+Con la regola accesa aspetta un secondo utente anche una registrazione a mano (vedi
+[Invio ed esiti](/manuale/funzioni/sian/invio/#con-i-quattro-occhi)). Le regole dei quattro occhi,
+una volta accese, le spegne solo il **Superuser**.
 
 Le rettifiche di righe già inviate chiedono sempre due utenti, finché è attiva la regola
 **Quattro occhi sulle rettifiche di righe già inviate** (attiva per impostazione predefinita).
@@ -403,17 +416,18 @@ cambiano; quelle scartate non tornano.
 
 ## Le scadenze
 
-Nell'elenco del registro la colonna **Scadenza** mostra il termine di ogni riga. Passa con il mouse
-sopra la data per leggere lo stato:
+Nell'elenco del registro la colonna **Scadenza** mostra il termine di ogni riga: un'icona, una
+parola e la data, per esempio "Scaduta 05/12/26". Passa con il mouse sopra la scadenza per leggere
+lo stato per intero:
 
-| Riga | Testo |
-|---|---|
-| Non ancora inviata, termine passato | "Scaduta: il termine di registrazione è passato." |
-| Non ancora inviata, termine entro i giorni di preavviso | "In scadenza entro i giorni di preavviso." |
-| Esportata in un file non ancora segnato **Caricato sul portale**, termine entro i giorni di preavviso | "In scadenza: il file è esportato ma non ancora caricato sul portale." |
-| Esportata in un file non ancora segnato **Caricato sul portale**, termine passato | "Scaduta: il file è esportato ma non ancora caricato sul portale." |
-| Termine oltre i giorni di preavviso, oppure file caricato nei termini e in attesa d'esito | "Nei termini." |
-| File caricato dopo il termine | "Caricata dopo il termine." |
+| Riga | Nella colonna | Passando con il mouse |
+|---|---|---|
+| Non ancora inviata, termine passato | "Scaduta …" | "Scaduta: il termine di registrazione è passato." |
+| Non ancora inviata, termine entro i giorni di preavviso | "In scadenza …" | "In scadenza entro i giorni di preavviso." |
+| Esportata in un file non ancora segnato **Caricato sul portale**, termine entro i giorni di preavviso | "In scadenza …" | "In scadenza: il file è esportato ma non ancora caricato sul portale." |
+| Esportata in un file non ancora segnato **Caricato sul portale**, termine passato | "Scaduta …" | "Scaduta: il file è esportato ma non ancora caricato sul portale." |
+| Termine oltre i giorni di preavviso, oppure file caricato nei termini e in attesa d'esito | "Nei termini …" | "Nei termini." |
+| File caricato dopo il termine | "In ritardo …" | "Caricata dopo il termine." |
 
 Una riga acquisita nei termini, respinta o annullata non ha più un termine: la colonna mostra "—".
 Una riga esportata conta nelle scadenze come una riga non inviata finché il suo file non è segnato

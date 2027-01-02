@@ -42,7 +42,7 @@ Nessuna di queste pagine permette modifiche senza rete.
 
 Il tecnico ha installato il server e creato il primo superuser con il codice del primo avvio ([Prima installazione](/manuale/installazione/prima-installazione/)). Prima che l'ufficio cominci, il titolare o chi per lui completa questa lista.
 
-1. Nome, logo e colori: in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#branding-del-frantoio), sezione **Branding del frantoio**, oppure per il superuser in [Configurazione](/manuale/amministrazione/configurazione/#branding), scheda **Branding**.
+1. Nome, logo e colori: in [Impostazioni del frantoio](/manuale/amministrazione/impostazioni/#marchio-del-frantoio), sezione **Marchio del frantoio**, oppure per il superuser in [Configurazione](/manuale/amministrazione/configurazione/#marchio), scheda **Marchio**.
 2. Bilancia: in [Configurazione](/manuale/amministrazione/configurazione/#configurazione-bilancia), con il tecnico, poi il riavvio del lettore.
 3. Canali email e SMS, se si mandano avvisi ai clienti: in [Configurazione](/manuale/amministrazione/configurazione/#notifiche-cliente).
 4. SSO, solo se il frantoio usa un provider di identità: in [Configurazione](/manuale/amministrazione/configurazione/#impostazioni-sso).

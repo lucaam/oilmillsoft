@@ -15,7 +15,9 @@ lo stato di bilancia e muletto, le previsioni della coda e il riempimento delle 
 La pagina si aggiorna da sola quando cambiano pesate, partite o clienti, e comunque ogni minuto.
 In testa c'è la campagna mostrata, per esempio "Campagna 2026/27, in corso", con l'ora
 dell'ultimo aggiornamento ("aggiornata alle …"). Se un aggiornamento non riesce, i numeri restano
-quelli di prima con l'avviso "Dati delle …, non aggiornati.".
+quelli di prima con l'errore, l'avviso "Dati delle …, non aggiornati." e **Riprova**. Se la pagina
+non ha ancora i numeri della campagna e del periodo scelti, per esempio alla prima apertura, mostra
+solo l'errore con **Riprova**, senza riquadri a zero.
 
 <!-- screenshot: dashboard | /dashboard | office | Dashboard operativa con i riquadri e le scadenze SIAN -->
 
@@ -157,8 +159,10 @@ Con meno di 3 misure valgono i tempi delle
 [impostazioni](/manuale/amministrazione/impostazioni/#molitura-e-tempi-attesi) del frantoio (i
 valori predefiniti sono 15, 25 e 50 minuti).
 
-Sotto, "Prossimo avvio molitura previsto tra N minuti" e la tabella delle prime 8 partite in
-molitura e in coda, con **Attesa stimata**, **Inizio stimato** e **Fine stimata**:
+Sotto, "Prossimo avvio molitura previsto tra N minuti". Senza minuti di attesa la riga dice "La
+prossima partita in coda può entrare in molitura subito.", oppure "Nessuna partita in coda da
+avviare." se la coda è vuota. Segue la tabella delle prime 8 partite in molitura e in coda, con
+**Attesa stimata**, **Inizio stimato** e **Fine stimata**:
 
 - prima le partite in molitura: **Attesa stimata** "—", **Inizio stimato** "In molitura dalle …"
   con l'ora di avvio vera, **Fine stimata** all'avvio più la **Durata molitura**. Se la molitura
@@ -221,8 +225,9 @@ sezione **Notifiche**.
 
 ## Problemi frequenti
 
-**"Impossibile caricare la dashboard."** Il server non risponde. I numeri sullo schermo sono quelli
-dell'ora indicata; la pagina riprova da sola ogni minuto.
+**"Impossibile caricare la dashboard."** Il server non risponde. I numeri sullo schermo, se ci
+sono, sono quelli dell'ora indicata in "Dati delle …, non aggiornati.". Premi **Riprova**, oppure
+aspetta: la pagina riprova da sola ogni minuto.
 
 **Un dispositivo è fermo da più di 12 minuti.** La bilancia o il muletto non si fanno sentire da più di 12 minuti.
 Controlla che siano accesi e in rete; vedi [Bilancia](/manuale/installazione/bilancia/) e

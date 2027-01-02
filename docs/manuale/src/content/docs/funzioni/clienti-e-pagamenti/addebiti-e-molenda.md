@@ -65,8 +65,8 @@ addebiti sono aperti le righe automatiche si ricalcolano: una pesata aggiunta ca
 3. Scrivi la **Quantità** nell'unità della voce (per esempio 3 per tre latte).
 4. Se serve, scrivi la **Nota (facoltativa)**, poi premi **Aggiungi**. Compare "Riga aggiunta".
 
-Esempio: 3 latte a 4,00 € l'una fanno una riga di 12,00 €. **Annulla** (l'annullamento dell'ultima
-azione) elimina la riga appena aggiunta.
+Esempio: 3 latte a 4,00 € l'una fanno una riga di 12,00 €. Il pulsante **Annulla ultima azione**
+della barra in alto elimina la riga appena aggiunta.
 
 Per eliminare una riga a mano usa **Elimina riga** sulla riga. Le righe automatiche non si
 eliminano.

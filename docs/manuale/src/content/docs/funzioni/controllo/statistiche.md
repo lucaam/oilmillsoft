@@ -37,9 +37,9 @@ niente.
 - **Kg moliti**: i kg di olive delle moliture concluse quel giorno;
 - **Litri prodotti**: i litri di olio di quelle moliture.
 
-**Coda e previsioni** dice quante partite sono **In coda**, quante **In molitura** e quanti **Slot
-liberi** restano: le linee di molitura delle [impostazioni](/manuale/amministrazione/impostazioni/)
-meno quelle occupate.
+**Coda e previsioni** dice quante partite sono **In coda**, quante **In molitura** e quanti **Posti
+liberi** restano: le **Moliture contemporanee** delle [impostazioni](/manuale/amministrazione/impostazioni/)
+meno le moliture in corso.
 
 **Kg / ora (reale)** e **Litri / ora (reale)** contano tutte le moliture concluse. **Tempo medio
 molitura (min)** è sempre la media misurata, delle ultime 20 moliture concluse, anche quando sono

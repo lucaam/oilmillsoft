@@ -108,7 +108,7 @@ Ogni azione ha un nome tecnico (la "capability"), lo stesso nel programma e nel 
 | `queue.manage` | Inserire in coda, cambiare stato, rimuovere, registrare i litri, scegliere la linea all'avvio e in **Avanza…**, con più linee attive | ufficio e Tablet |
 | `milling.destination` | Destinazione dell'olio a fine molitura (T0A o T0B, botte) | ufficio e Tablet |
 | `queue.notify_customer` | Avvisi email e SMS al cliente («olio pronto») | personale d'ufficio |
-| `booking.read` | Vedere calendari, slot e prenotazioni | ufficio e Tablet |
+| `booking.read` | Vedere calendari, fasce orarie e prenotazioni | ufficio e Tablet |
 | `booking.manage` | Calendari, chiusure, confermare o annullare una prenotazione, nuovo link | personale d'ufficio |
 | `booking.checkin` | Accettare all'arrivo una prenotazione, che diventa partita | ufficio e Tablet; creare un nuovo cliente o registrare il consenso all'accettazione: personale d'ufficio |
 | `booking.policy` | Regole delle prenotazioni | amministratori |
@@ -263,7 +263,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 
 ### Pesate validate e non validate
 - Una pesata non validata la modificano ufficio e Mulettista; il Mulettista non tocca il prezzo. La elimina il personale d'ufficio.
-- Una pesata validata la modificano o eliminano solo gli amministratori: gli altri ricevono "Pesata validata: solo un amministratore può modificarla.". Il cliente di una pesata validata non si cambia.
+- Una pesata validata la modificano o eliminano solo gli amministratori: gli altri ricevono "Pesata validata: solo un amministratore può modificarla." o, per l'eliminazione, "Solo gli amministratori possono eliminare una pesata validata.". Il cliente di una pesata validata non si cambia.
 - Una pesata del conto proprio con un'assunzione di olive non si elimina: si invalida.
 - La validazione si annulla dall'ufficio entro 15 minuti dalla validazione; dopo, solo gli amministratori: "Annullare una validazione dopo 15 minuti spetta a un amministratore.". Una validazione senza ora registrata è solo degli amministratori.
 - Il Mulettista valida le pesate e le mette in coda. Se il cliente ha una partita in coda che può ricevere la pesata, sceglie lui la partita o una partita nuova: la partita dello stesso giorno è già scelta, salvo che le Impostazioni dicano di chiedere all'operatore.
@@ -271,7 +271,7 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 
 ### Provenienza e documento del cliente
 - Prima della validazione: ufficio e Mulettista.
-- Pesata validata: solo il personale d'ufficio.
+- Pesata validata: solo il personale d'ufficio; gli altri ricevono "Pesata validata: la provenienza la corregge l'ufficio." o "Pesata validata: il documento del cliente lo corregge l'ufficio.".
 - Partita in molitura, pronta o ritirata: solo gli amministratori; gli altri ricevono "La partita è già in molitura: ... la corregge un amministratore.".
 - Quando il tuo ruolo non può più correggere il documento del cliente, la pesata non offre l'azione.
 
@@ -283,9 +283,9 @@ Oltre al ruolo, il server guarda lo stato del dato. Queste regole valgono anche 
 - Il suggerimento degli indirizzi (**Cerca indirizzo** nella scheda cliente) è solo del personale d'ufficio: il server rifiuta la ricerca di Tablet, Mulettista e Visualizzatore.
 
 ### Coda e ritiro
-- Il Tablet fa tutte le operazioni della coda, compresi la rimozione e l'annullamento.
+- Il Tablet fa tutte le operazioni della coda, compresi **Togli dalla coda** e l'annullamento.
 - Nella pagina **Coda**, con più linee attive, la linea la scelgono il personale d'ufficio e il Tablet, all'avvio e in **Avanza…**. Con **Avanza…** una partita prenotata resta sulla linea della sua prenotazione, se è ancora attiva; la linea liberata dalla molitura completata va alla prima delle altre, se è ancora libera; le successive vanno sulla linea scelta, oppure restano senza linea con **Non indicata: nessuna linea registrata**. Una molitura senza linea la prende dalla prima lettura di temperatura a mano, che registra il personale d'ufficio.
-- Una partita si rimuove dalla coda solo prima della molitura.
+- Una partita si toglie dalla coda solo prima della molitura.
 - Con **Ritiro con saldo aperto** su **Blocca il tablet**, il Tablet non segna ritirata una partita con un importo da saldare; l'ufficio sì, con l'avviso.
 - Una partita già consegnata non torna da ritirata a pronta: si annulla prima la consegna.
 - Una partita con gli addebiti chiusi non si rimette in coda finché un amministratore non li riapre.

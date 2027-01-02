@@ -93,7 +93,7 @@ Quando una pesata validata entra in una partita del cliente non ancora in molitu
 
 Il programma toglie dalla partita solo le pesate di quell'evento. La partita tiene il suo numero, il suo posto in coda e le altre pesate, e i suoi kg diventano quelli delle pesate rimaste; le pesate tolte restano validate, fuori da ogni partita, e si possono accodare di nuovo. Nel registro compare **Aggiunta di pesate annullata**, con "Tolte dalla partita n. … le … pesate aggiunte".
 
-L'aggiunta si annulla finché la partita non è in molitura, i suoi addebiti non sono chiusi e le restano altre pesate oltre a quelle aggiunte. Subito dopo l'accodamento la annulli anche con il pulsante **Annulla** della barra in alto: vedi [Annullare l'ultima azione](/manuale/per-iniziare/interfaccia/#annullare-lultima-azione).
+L'aggiunta si annulla finché la partita non è in molitura, i suoi addebiti non sono chiusi e le restano altre pesate oltre a quelle aggiunte. Subito dopo l'accodamento la annulli anche con il pulsante **Annulla ultima azione** della barra in alto: vedi [Annullare l'ultima azione](/manuale/per-iniziare/interfaccia/#annullare-lultima-azione).
 
 ## Conservazione
 

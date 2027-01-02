@@ -57,6 +57,9 @@ Il cliente, senza account:
   stimata (**Fine prevista alle …**, oppure **Fine prevista a momenti**), e le partite **Pronte**
   con kg, litri di olio e **pronta dalle**, dalla prima finita.
 
+Sulla TV **Molitura e ritiro** e **Stato della molitura** stanno affiancati. Aperta su un telefono,
+la vista li mette in una colonna sola, uno sotto l'altro, e la pagina scorre.
+
 Le partite ancora in coda non hanno una scheda: la TV le conta in **In attesa**. La loro posizione
 e l'inizio stimato il cliente li vede dalla pagina del QR della sua ricevuta. Le partite del
 frantoio compaiono come **Conto proprio**, senza QR. Senza partite in molitura o pronte la TV
@@ -169,13 +172,17 @@ La pagina mostra:
   partita (**In attesa**, **In molitura**, **Pronto**, **Ritirato**). Il numero della pesata non
   compare;
 - **Numero in coda**, cioè il numero della partita;
-- **Netto** e **Tara**;
+- **Netto di questa pesata** e **Tara di questa pesata**: i pesi di questa pesata, non dell'intera
+  partita;
 - il **Cliente** mascherato, oppure **Non associato**;
 - in **Dettagli**: **Data e ora** e **Codice cliente**. Mentre la partita è in coda,
   anche **Inizio stimato** e **Fine prevista**. Mentre è in molitura, **In molitura** con l'ora in
   cui la molitura è partita («dalle …») e **Fine prevista**;
 - **Mostra il nome del cliente**, per lo sblocco del nome;
 - l'**Area cliente**, con il campo del PIN.
+
+Se la pagina non si legge compare l'errore con **Riprova**, tranne per un link che non esiste,
+scaduto o revocato.
 
 Il link vale finché l'olio non è ritirato, poi altri 30 giorni. Per una pesata che non entra in
 nessuna partita vale 60 giorni. Un link scaduto dà «Link scaduto o revocato». Il QR di una copia
@@ -253,7 +260,7 @@ telefono tiene solo un accesso valido 30 minuti.
   nello sblocco del nome, **PIN non corretto. Troppi tentativi: l'accesso è bloccato per un'ora.**
   nell'area cliente;
 - dopo 15 tentativi errati in tutto, sblocco e area cliente non funzionano più: «Sblocco non più
-  disponibile per questo ticket: rivolgiti all'ufficio.» e **Accesso bloccato per questa ricevuta:
+  disponibile per questa ricevuta: rivolgiti all'ufficio.» e **Accesso bloccato per questa ricevuta:
   rivolgiti all'ufficio per una nuova ricevuta.**;
 - un tentativo riuscito non azzera i contatori: li azzerano solo una nuova copia cliente (nuovo
   PIN) o la rigenerazione del link.

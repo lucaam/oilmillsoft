@@ -815,7 +815,28 @@
         "press": "Tab"
       },
       {
-        "press": "Enter"
+        "press": "Tab"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "press": "Tab"
+      },
+      {
+        "digita": "Nord"
+      },
+      {
+        "attendi": "data-table-search-clear"
+      },
+      {
+        "click": "tanks-detail-open"
       },
       {
         "attendi": "tanks-detail-T001"
@@ -2292,6 +2313,9 @@
   },
   "sian-invii": {
     "attendi": "sian-submission-uploaded"
+  },
+  "sian-fatti-senza-riga": {
+    "attendi": "sian-facts-table"
   },
   "autoconsumo-avvio": {
     "viewport": "tablet",

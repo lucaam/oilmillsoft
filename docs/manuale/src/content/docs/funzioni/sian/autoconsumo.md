@@ -31,7 +31,7 @@ molitura; il mulettista può indicare il DDT del cliente sulle pesate.
 | Vedere la vista **Autoconsumo** ed esportare il CSV | Sì | Sì | Sì | No | No |
 | Vedere e modificare il profilo di conformità di un cliente | Sì | Sì | Sì | No | No |
 | Vedere i badge di conformità su pesate e coda | Sì | Sì | Sì | No | No |
-| Avviare una molitura oltre la soglia con un motivo (regola **Chiedi un motivo, che va nell'audit**) | Sì | Sì | Sì | Sì | No |
+| Avviare una molitura oltre la soglia con un motivo (regola **Chiedi un motivo, che resta nel Registro attività**) | Sì | Sì | Sì | Sì | No |
 | Indicare il DDT del cliente su una pesata non validata | Sì | Sì | Sì | No | Sì |
 | Correggere il DDT del cliente dopo la validazione | Sì | Sì | Sì | No | No |
 | Correggere il DDT del cliente con la partita già in molitura | Sì | Sì | No | No | No |
@@ -168,10 +168,10 @@ all'avvio della molitura**:
 | Regola | Cosa succede |
 |---|---|
 | **Avvisa e lascia partire** | La molitura parte con l'avviso |
-| **Chiedi un motivo, che va nell'audit** (predefinita) | Si apre **Fascicolo richiesto prima della molitura**. Senza motivo la molitura non parte |
+| **Chiedi un motivo, che resta nel Registro attività** (predefinita) | Si apre **Fascicolo richiesto prima della molitura**. Senza motivo la molitura non parte |
 | **Blocca** | Compare **Molitura bloccata**: la molitura non parte, nemmeno con un motivo |
 
-Con **Chiedi un motivo, che va nell'audit** scegli il **Motivo** e premi **Avvia con il motivo**:
+Con **Chiedi un motivo, che resta nel Registro attività** scegli il **Motivo** e premi **Avvia con il motivo**:
 
 - **Fascicolo in costituzione presso il CAA**, con la **Data della richiesta al CAA** (non futura,
   non più vecchia di un anno);
@@ -183,7 +183,7 @@ il profilo del cliente. **Avanza la molitura** non avvia mai una partita fermata
 la lascia in coda. I dettagli della coda sono in [Coda](/manuale/funzioni/conferimento/coda/).
 
 Il controllo usa la resa più alta tra quella manuale e quella storica. Se la soglia di legge non
-è configurata, con **Chiedi un motivo, che va nell'audit** la molitura parte solo con un motivo e con **Blocca** non
+è configurata, con **Chiedi un motivo, che resta nel Registro attività** la molitura parte solo con un motivo e con **Blocca** non
 parte, finché un amministratore non la registra.
 
 Le partite del conto proprio del frantoio non hanno questo controllo: il fascicolo dei fornitori
@@ -220,9 +220,9 @@ il documento (**DDT del cliente**) della T0A o T0B della partita nel
 [registro SIAN](/manuale/funzioni/sian/registro/).
 
 Chi può cambiarlo dipende dallo stato della pesata: il mulettista e l'ufficio prima della
-validazione, l'ufficio dopo ("Pesata validata: il documento lo corregge l'ufficio."), solo gli
-amministratori con la partita in molitura ("La partita è già in molitura: il documento lo
-corregge un amministratore."). Quando il tuo ruolo non può più cambiarlo, la pesata non offre
+validazione, l'ufficio dopo ("Pesata validata: il documento del cliente lo corregge l'ufficio."),
+solo gli amministratori con la partita in molitura ("La partita è già in molitura: il documento del
+cliente lo corregge un amministratore."). Quando il tuo ruolo non può più cambiarlo, la pesata non offre
 **DDT del cliente**: se il DDT è registrato, lo leggi nella scheda della pesata, che apri con **Apri
 la pesata**. Lì **DDT del cliente** riporta numero e data, in sola lettura.
 
