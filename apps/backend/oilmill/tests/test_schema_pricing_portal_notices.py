@@ -4,6 +4,7 @@ feature packages build on, the wipe order, and the migrations back to Phase 1 an
 
 import importlib
 import json
+import re
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -60,6 +61,9 @@ pytestmark = pytest.mark.django_db
 
 SEEDED_CULTIVARS = 22
 
+
+
+TIME_OF_DAY = re.compile(r"\d{2}:\d{2}:\d{2}\.\d+")
 
 def _as(client, role):
     user = UserFactory(role=role)
@@ -239,7 +243,8 @@ def test_a_weighing_shows_its_provenance_receipt_and_public_token_to_staff_only(
     # never on the public page of the link: neither the token field nor the parcels
     public = client.__class__().get(f"/api/v1/public/links/{link.token}/")
     assert public.status_code == 200
-    text = public.content.decode()
+    # a timestamp's microseconds or a link's random token can read as a parcel number: they are never one
+    text = re.sub(r"t=[\w-]+", "t=<token>", TIME_OF_DAY.sub("hh:mm:ss", public.content.decode()))
     assert "public_token" not in text and "345" not in text and "parcels" not in text and "Coratina" not in text
 
     link.revoked_at = timezone.now()

@@ -232,7 +232,9 @@ def test_the_digest_events_carry_counts_only(sent, django_capture_on_commit_call
         assert credit.customer.full_name not in dump and credit.customer.customer_number not in dump
     for _group, payload in sent:
         assert set(payload) <= ALLOWED_KEYS
-    assert "228" not in dump and "55.00" not in dump
+    # the ids are allowed and are sequences that can read as an amount: the amounts are looked for without them
+    amounts = json.dumps([(group, {key: value for key, value in payload.items() if key != "id"}) for group, payload in sent])
+    assert "228" not in amounts and "55.00" not in amounts
 
 
 # --- publish and the filtered push -------------------------------------------------------------
