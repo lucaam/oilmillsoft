@@ -261,3 +261,7 @@ apps/backend/media/
 
 # worktrees of the Claude Code agents (one per Phase 2 work package)
 .claude/worktrees/
+
+# the news of the versions, written by the release into the web image (scripts/release/version.py
+# novita, .github/workflows/release.yml): never versioned
+apps/web-ui/public/novita.json

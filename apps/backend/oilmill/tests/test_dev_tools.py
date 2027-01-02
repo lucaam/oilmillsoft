@@ -115,3 +115,26 @@ def test_the_debug_endpoints_are_for_the_superuser_and_say_why_they_refuse(clien
     settings.ENABLE_DEBUG_ENDPOINTS = False  # switched off they do not exist, for anybody
     assert {client.post(url).status_code for url in DEBUG_URLS} == {404}
     assert Customer.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_the_client_ip_endpoint_says_what_the_rate_limits_see(client, settings):
+    """The E2E proves the proxy chain with it (tests/e2e/pwa/client-ip.spec.js)."""
+    from oilmill.models import UserProfile
+    from oilmill.tests.factories import UserFactory
+
+    url = "/api/v1/debug/client-ip/"
+    settings.ENABLE_DEBUG_ENDPOINTS = True
+    client.force_login(UserFactory(role=UserProfile.ROLE_SUPERUSER))
+    forged = {"HTTP_X_FORWARDED_FOR": "6.6.6.6", "REMOTE_ADDR": "10.0.0.9"}
+    # no proxy counted (the default): the peer, whatever the client wrote
+    assert client.get(url, **forged).json() == {"ip": "10.0.0.9", "remote_addr": "10.0.0.9", "forwarded_for": "6.6.6.6"}
+    settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, "NUM_PROXIES": 2}
+    # Caddy then nginx: nginx appends the peer it sees (Caddy), the client is the one before
+    chain = {"HTTP_X_FORWARDED_FOR": "192.168.1.50, 172.18.0.4", "REMOTE_ADDR": "172.18.0.5"}
+    assert client.get(url, **chain).json()["ip"] == "192.168.1.50"
+    client.force_login(UserFactory(role=UserProfile.ROLE_ADMIN))
+    assert client.get(url).status_code == 403
+    settings.ENABLE_DEBUG_ENDPOINTS = False
+    assert client.get(url).status_code == 404
+

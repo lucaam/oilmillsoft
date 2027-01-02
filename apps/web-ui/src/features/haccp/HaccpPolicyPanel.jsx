@@ -6,7 +6,7 @@ import { can } from '../../capabilities'
 import { ApiError, apiFetch, describeError } from '../../lib/api'
 import { formatDate, formatDateTime } from '../../lib/format'
 import OnlineOnly, { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DataTable, DecimalInput, ErrorAlert, StatusBadge, notify } from '../../ui'
+import { DataTable, DecimalInput, ErrorAlert, StatusBadge, notify, useConfirmation } from '../../ui'
 import { POLICY_PATH, RETENTION_PATH, errorText, loadRegisters, parseCelsius, registerPath } from './haccpApi'
 
 const FIELDS = Object.freeze(['haccp_retention_years', 'haccp_expiry_warning_days', 'haccp_storage_min_celsius', 'haccp_storage_max_celsius'])
@@ -172,6 +172,8 @@ function Registers({ canWrite }) {
   const [rowErrors, setRowErrors] = useState({})
   const [busy, setBusy] = useState(null)
   const [confirming, setConfirming] = useState(null) // the register whose obligation goes off
+  // its «Disattiva» ignores a click for a moment: the second half of a double-click on «Salva»
+  const confirmation = useConfirmation(confirming)
   const mounted = useRef(true)
 
   const load = useCallback(async () => {
@@ -281,7 +283,8 @@ function Registers({ canWrite }) {
             <Group justify="flex-end" gap="sm">
               <Button variant="default" data-autofocus onClick={() => setConfirming(null)} data-test-subj="policy-haccp-confirm-cancel">{t('haccp.cancel')}</Button>
               <OnlineOnly>
-                <Button variant="filled" color="red" loading={busy === confirming.code} onClick={() => save(confirming, true)} data-test-subj="policy-haccp-confirm">
+                <Button variant="filled" color="red" loading={busy === confirming.code} disabled={!confirmation.armed} onClick={() => save(confirming, true)}
+                  data-test-subj="policy-haccp-confirm">
                   {t('haccp.policy.confirm_off')}
                 </Button>
               </OnlineOnly>

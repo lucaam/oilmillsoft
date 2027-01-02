@@ -4,6 +4,9 @@ name: Deploy Docs to GitHub Pages
 # under manuale/, the user manual (docs/manuale), both built by scripts/build-docs-site.sh.
 # Deploys from main only. On pull requests the same build is the required check "Docs site" of
 # ci.yml, whose docs filter lists these paths: keep the two lists equal.
+# The "Novità" page of the manual is written here, over its placeholder, from the release tags
+# (scripts/release/version.py novita): release.yml calls this workflow after every release, so
+# the page follows it.
 on:
   push:
     branches: [main]
@@ -20,6 +23,8 @@ on:
       - 'scripts/test_mkdocs_hooks.py'
       - '.github/workflows/docs-deploy.yml'
   workflow_dispatch:
+  # release.yml, after publishing a release (with the permissions of the two jobs below)
+  workflow_call:
 
 permissions: {}
 
@@ -49,9 +54,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout
+      # every commit and tag: the news of the versions come from them
+      - name: Checkout (every commit and tag)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Python
@@ -67,6 +74,13 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: docs/manuale/package-lock.json
+
+      # The manual's "Novità" page: the news of every release, newest first ("## Novità" of the
+      # pull requests), over the placeholder of the repository.
+      - name: The news of the versions (manual page)
+        run: |
+          python scripts/release/version.py novita --format md \
+            --output docs/manuale/src/content/docs/novita.md
 
       - name: Build the documentation and the manual
         run: scripts/build-docs-site.sh site
