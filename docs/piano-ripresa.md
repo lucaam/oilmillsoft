@@ -1,4 +1,4 @@
-# Piano di ripresa (aggiornato all'1/1/2027, v0.5.4)
+# Piano di ripresa (aggiornato al 2/1/2027, v0.8.1)
 
 Questo documento serve a riprendere il lavoro su un altro PC, con o senza Claude Code. È scritto per il titolare e per le sessioni di Claude che riprendono il lavoro. Raccoglie:
 - lo stato del progetto;
@@ -32,25 +32,26 @@ Gli altri documenti di riferimento:
 - [.claude/README.md](../.claude/README.md): agenti e skill di Claude Code;
 - [specs/](specs/): specifiche e pareri di dominio.
 
-## 1. Stato all'1/1/2027 sera
+## 1. Stato al 2/1/2027
 
 ### Repository e versioni
-- Il repository `lucaam/oilmillsoft` su GitHub è **pubblico** dal 30/12. `main` è a `fe49ea6d`, cioè la release **v0.5.4**. Il branch di integrazione `release/produzione` si è fermato al primo push (`ef943bde`) e non si usa più.
+- Il repository `lucaam/oilmillsoft` su GitHub è **pubblico** dal 30/12. `main` è a `5e2da14f`, cioè la release **v0.8.1**. Il branch di integrazione `release/produzione` si è fermato al primo push (`ef943bde`) e non si usa più.
 - **Regole di `main`** (ruleset di GitHub):
   - si entra solo con una PR unita con squash, con storia lineare;
   - 21 controlli obbligatori, più la regola del code scanning: una PR non passa con errori di CodeQL, Semgrep, Trivy o Hadolint, né con avvisi di sicurezza high o superiori.
 - I tag `v*` sono immutabili (ruleset «release tags»).
 - **Release automatiche** ([RELEASE.md](../RELEASE.md)):
-  - ogni PR fusa con un titolo `fix` o `feat` produce una versione: dalla v0.1.0 alla v0.1.9 il 30/12, poi 34 versioni dalla v0.1.10 alla v0.5.4, tra il 30/12 sera e l'1/1;
-  - le minori vengono dai `feat`: v0.2.0 le email HTML (#105), v0.3.0 lo svuotamento di un lotto lampante (#112), v0.4.0 la versione nelle immagini (#127), v0.5.0 la versione nel menu utente (#135);
-  - ogni versione pubblica tre immagini su GHCR (backend, web, ingestion; amd64 e arm64), firmate con cosign e attestate, e il chart Helm OCI con la stessa versione. Dalla v0.4.0 le immagini conoscono la propria versione e il commit.
-- **Documentazione online** (GitHub Pages): <https://lucaam.github.io/oilmillsoft/> e il manuale su <https://lucaam.github.io/oilmillsoft/manuale/>.
+  - ogni PR fusa con un titolo `fix` o `feat` produce una versione: dalla v0.1.0 alla v0.1.9 il 30/12, poi 34 versioni dalla v0.1.10 alla v0.5.4, tra il 30/12 sera e l'1/1, e altre 5 il 2/1, dalla v0.5.5 alla v0.8.1;
+  - le minori vengono dai `feat`: v0.2.0 le email HTML (#105), v0.3.0 lo svuotamento di un lotto lampante (#112), v0.4.0 la versione nelle immagini (#127), v0.5.0 la versione nel menu utente (#135), v0.6.0 le novità di ogni versione (#161, #163), v0.7.0 il banner «Novità» (#174), v0.8.0 i «Fatti senza riga» del SIAN e i quattro occhi sulle registrazioni a mano (#167);
+  - ogni versione pubblica tre immagini su GHCR (backend, web, ingestion; amd64 e arm64), firmate con cosign e attestate, e il chart Helm OCI con la stessa versione. Dalla v0.4.0 le immagini conoscono la propria versione e il commit;
+  - dalla v0.6.0 le note della release si aprono con le «Novità», l'immagine web serve `/novita.json` e ogni release ripubblica la documentazione online (#161).
+- **Documentazione online** (GitHub Pages): <https://lucaam.github.io/oilmillsoft/> e il manuale su <https://lucaam.github.io/oilmillsoft/manuale/>, con la pagina «Novità» rigenerata a ogni release (#159, #161).
 - **Licenza**: PolyForm Noncommercial 1.0.0 ([LICENSE.md](../LICENSE.md)).
-- **Renovate** è installato. React 19, Mantine 9, Vite 8 ed ESLint 10 sono arrivati il 31/12 (#69). I major del runtime (Django, Python, Postgres, Node, Redis) restano upgrade pianificati: Renovate non li propone.
+- **Renovate** è installato. React 19, Mantine 9, Vite 8 ed ESLint 10 sono arrivati il 31/12 (#69); dal 2/1 la regola che tiene fuori i major di React e Mantine nomina i prossimi, React 20 e Mantine 10 (#150). I major del runtime (Django, Python, Postgres, Node, Redis) restano upgrade pianificati: Renovate non li propone.
 - **Analisi statica** su ogni PR: CodeQL, Semgrep CE, Trivy, Hadolint, Dependency review; OpenSSF Scorecard su `main`. Le segnalazioni di sicurezza seguono [SECURITY.md](../SECURITY.md).
 - **UAT** nel cluster Kubernetes del titolare, gestito con Flux da un'altra sessione («Upgrade versioni app e Immich»):
   - indirizzo `https://oilmillsoft.${DOMAIN}`: il dominio vero non si scrive nel repository pubblico;
-  - versione v0.4.3, verificata l'1/1: pod pronti, nessuna migrazione nuova (lo schema si ferma alla `0159`), la versione non si vede da anonimi. Alla sessione Flux è stato chiesto il deploy della v0.5.4;
+  - versione v0.5.4, verificata l'1/1 in tarda serata (lo schema si ferma alla `0159`). Alla sessione Flux è stata mandata la v0.8.1, con la migrazione `0160`: il suo resoconto è in attesa;
   - accesso con Authentik (OIDC): il primo accesso, con il primo utente, è fatto;
   - database CNPG con Postgres 16, HSTS;
   - nessun server SMTP: le email degli avvisi non partono (§8.3, n. 81);
@@ -58,23 +59,21 @@ Gli altri documenti di riferimento:
 
 | Branch | Contenuto | Stato |
 |---|---|---|
-| `main` su GitHub | tutto il lavoro, v0.5.4 | `fe49ea6d` |
-| `docs/piano-ripresa-2027-01-01` | questo aggiornamento | PR da aprire (sessione principale) |
-| `docs/pwa-version-update` | la specifica della PWA dopo la #135 | PR #136 aperta, controlli verdi, senza auto-merge |
-| `fix/web-ui-confirm-guard-everywhere` | sessione dell'interfaccia (§5) | in locale, in corso |
-| i branch delle PR già unite | uno per PR, sul remoto | contenuti in `main` |
+| `main` su GitHub | tutto il lavoro, v0.8.1 | `5e2da14f` |
+| `docs/piano-ripresa-2027-01-02` | questo aggiornamento | PR da aprire (sessione principale) |
+| i branch delle PR già unite | uno per PR, sul remoto | contenuti in `main`; nessuna PR aperta al 2/1 |
 | i branch locali storici (`fase-*`, `refactor/*`, `feat/*`, `fix/*`, `docs/*`, `release/produzione`, `dev`…) | storici dei pacchetti | il loro lavoro è in `main` |
 
 La storia è stata riscritta e pubblicata con un force push il 25/11, con un solo autore e senza l'indirizzo di lavoro precedente. Un clone fatto prima del 25/11 va rifatto.
 
 Indirizzo email nei commit:
 - i commit fatti in locale usano l'indirizzo anonimo di GitHub (§3);
-- gli squash con cui GitHub unisce le PR hanno invece come autore l'indirizzo personale del titolare, come la storia precedente. Oggi lo hanno tutti i commit di `main` tranne uno (#12, di Renovate);
+- gli squash con cui GitHub unisce le PR hanno invece come autore l'indirizzo personale del titolare, come la storia precedente. Oggi lo hanno tutti i commit di `main` tranne uno (#12, di Renovate), compresi i 33 squash dopo la v0.5.4;
 - finché il titolare non attiva «Keep my email addresses private», l'API di GitHub rifiuta l'indirizzo anonimo come autore del merge (§8.3, n. 80);
 - toglierlo dai commit già pubblicati vuol dire riscrivere la storia con un force push: si fa solo con un suo OK esplicito.
 
 ### Stack di sviluppo del titolare
-- È lo stack locale (`docker compose` senza `-p`), non la UAT. Il backend gira ancora con il codice del 29/12 (`1ac3c400`, container creati il 29/12), senza le migrazioni `0147`-`0159`.
+- È lo stack locale (`docker compose` senza `-p`), non la UAT. Il backend gira ancora con il codice del 29/12 (`1ac3c400`, container creati il 29/12), senza le migrazioni `0147`-`0160`.
 - Il 29/12 la sessione dell'interfaccia l'ha ricostruito su richiesta del titolare (`22deafea`), poi l'ha riavviato su `1ac3c400` senza un nuovo OK. Da allora nessuno lo tocca.
 - Non è più il riferimento: lo è la UAT. Lo riallinea l'integratore alla fine del lavoro in corso (§3, decisione sulla domanda 63), con cura per i suoi dati:
   - prima un dump del database (§2);
@@ -117,7 +116,7 @@ Indirizzo email nei commit:
   - revisione di sicurezza e privacy: 10 rilievi, nessuno bloccante, tutti corretti nei seguiti 57-64;
   - revisione delle correzioni dell'analisi: nessun rilievo critico o alto, i medi e i bassi corretti;
   - revisione UX della palette: 7 rilievi maggiori e 11 minori, corretti.
-- **Manuale utente** in `docs/manuale/` (Astro Starlight, solo italiano), allineato al checkpoint 11 (poi alle PR dell'1/1, sotto) e pubblicato anche sulle Pages. nginx lo serve su `/manuale/` e l'interfaccia lo apre dal link «Guida». Gli screenshot usano dati di prova propri, con nomi inventati (`seed_e2e --manuale`).
+- **Manuale utente** in `docs/manuale/` (Astro Starlight, solo italiano), allineato al checkpoint 11 (poi alle PR dell'1/1 e del 2/1, sotto) e pubblicato anche sulle Pages. nginx lo serve su `/manuale/` e l'interfaccia lo apre dal link «Guida». Gli screenshot usano dati di prova propri, con nomi inventati (`seed_e2e --manuale`).
 - **Analisi funzionale** in `docs/analisi-funzionale/`: 72 casi d'uso con regole, domande e scelte provvisorie, e fascicoli HTML per ruolo da far rivedere al personale. La [sintesi delle differenze](analisi-funzionale/sintesi-differenze.md) ordina i 39 problemi principali per gravità. Il 30/12 i casi d'uso erano allineati al checkpoint 11 (`main` `7181a8d7`); dall'1/1 lo sono a `30246f49` (sotto).
 - **Agenti e skill di Claude Code** in `.claude/`: 17 agenti e 16 skill, compresi quelli per CI, release e Renovate e la skill `flusso-pr`, più una guardia dei comandi.
 - **Pubblicazione e UAT** (30/12, su richiesta del titolare):
@@ -184,28 +183,80 @@ Indirizzo email nei commit:
   - i casi d'uso dopo `7181a8d7` (#49, #103, #118, #133);
   - le etichette tagliate sulle card della coda: la revisione UX dell'1/1 trova a posto la coda al tablet.
 
+**Il 2/1** (da v0.5.5 a v0.8.1, PR #148-#178): le richieste del titolare del 2/1 e l'ondata che ne è seguita, con le sue revisioni. Per tema:
+- **Richieste del titolare**:
+  - «aggiorna»: la riga dello stack in CLAUDE.md e nel README dice React 19, Vite 8 e Mantine 9 (#149); la tabella degli agenti descrive `refactor-frontend` senza la migrazione da Elastic UI (#153); agenti e skill seguono lo stack nuovo (#152);
+  - «continua a migliorare con nuove ondate di agenti»: l'ondata del 2/1, nei punti sotto;
+  - il pulsante «Apri l'area cliente» delle email, spiegato e migliorato senza un accesso del cliente (#156, manuale #159; scelta 88):
+    - apre la pagina pubblica della partita, la stessa del QR della ricevuta. Senza PIN mostra lo stato in coda, i pesi, l'ora prevista e il nome mascherato; con il PIN a 6 cifre della ricevuta anche olio, addebiti e ricevuta;
+    - ora si chiama «Vedi la tua partita», con una riga sul PIN sotto;
+    - nell'anteprima con i dati d'esempio non porta più a «Link non trovato»;
+  - le novità di ogni versione in un banner, oltre al registro delle modifiche nella documentazione:
+    - la specifica, [specs/novita-versioni.md](specs/novita-versioni.md) (#154);
+    - la sezione `## Novità` del corpo delle PR diventa le note della release, `/novita.json` e la pagina «Novità» del manuale (#161, #159). La regola della sezione è nel flusso delle PR (#155);
+    - ogni utente registra l'ultima versione di cui ha visto le novità (`seen_version`, migrazione `0160`, #163);
+    - la shell mostra il banner «Novità della versione X», e «Novità» nel menu utente le riapre (#174);
+    - le righe delle novità non si tagliano più a 72 caratteri (#178). Le note della v0.6.0-v0.8.0 su GitHub restano tagliate; `/novita.json` e il manuale si rigenerano giusti.
+- **Registro SIAN** (#167, v0.8.0), dopo tre giri di correzioni (una revisione del codice, una di dominio e due nuove revisioni), con la sua interfaccia:
+  - «Fatti senza riga» (D5 di UC-SIA-04), solo il backend: `GET /api/v1/sian/facts-without-line/` per lo STAFF, con filtri e i quattro motivi, e la ricostruzione della riga di un fatto (ADMINS). La vista dell'interfaccia manca ancora (§5);
+  - un lotto «in attesa» riclassificato insieme alla sua botte ha la sua riga O0 (T10 per il lotto di un cliente) in litri: i due test `xfail` ora passano;
+  - tre rilievi della revisione di sicurezza del 2/1:
+    - la registrazione a mano passa dai quattro occhi e dai controlli bloccanti (medio);
+    - la conferma tiene un'impronta sha256 di CUAA, codici soggetto e codici delle botti, non i valori in chiaro, e un cambio dopo i quattro occhi blocca il file (409 `export_check_failed`; basso);
+    - solo il superuser spegne i quattro occhi (403 `superuser_required`; basso);
+  - una registrazione a mano in ritardo chiede il motivo del ritardo; l'interfaccia mostra la registrazione in attesa del secondo utente e il badge «A mano: n. X».
+- **Prodotto confezionato**: rotture e omaggi seguono «Possono rettificare», come le perdite degli altri magazzini. Di default li registra l'amministrazione, non più l'ufficio (#168, rilievo medio della revisione di sicurezza; manuale #169).
+- **HTTPS con Caddy** (#162): il Caddyfile ha `trusted_proxies static {$OILMILL_TRUSTED_PROXIES}`, vuoto per default, cioè nessun proxy fidato. Il `trusted_proxies none` consigliato dal piano dell'1/1 non esiste in Caddy 2.11 e avrebbe rotto la configurazione. Un E2E prova che, con `OILMILL_NUM_PROXIES=2`, il backend vede l'IP vero del dispositivo anche con un header falsificato. [go-live.md](go-live.md) §2 spiega i casi di un NAT e di un proxy davanti a Caddy.
+- **Interfaccia**:
+  - R5-A, i seguiti del design system dopo la revisione UX dell'1/1: il selettore dei clienti non copre più il suo errore, un'azione disattivata dice perché, le card del SIAN al telefono sono bottoni, bersagli da 48 px anche per il selettore L/kg (#148);
+  - la guardia contro il doppio clic su ogni avviso da confermare, non più solo sui lotti (un doppio clic su «Travasa» poteva togliere il BIO o il DOP a una botte), e un solo helper che porta il focus sul primo campo non valido (#165);
+  - l'editor dei modelli degli avvisi dice quando non legge le partite, con «Riprova» (#158).
+- **Pulizie del backend**, a contratto invariato:
+  - `PushError` sul nucleo comune degli errori; le fixture comuni al posto delle copie locali in 39 file di test; quattro harness a thread su `run_concurrently`. La corsa nell'helper `interleave` rendeva instabile il test a thread del conto proprio (#170);
+  - un solo lock dei clienti per crediti, banco, registratore e cooperativa, e helper dei lock pubblici (#171).
+- **Test**:
+  - le bombe di data e di fuso orario di vitest, che dal 2/1 facevano rosso il job dell'interfaccia: i giorni si contano dall'«oggi» del frantoio, e vitest gira nel fuso di Kiritimati (UTC+14), così un helper sbagliato fallisce nella PR che lo porta (#157, #166);
+  - un test senza rete resta senza rete: la causa vera dell'errore intermittente della tara (#172, #175);
+  - la corsa D8b dell'E2E del tabellone della coda, e il suo controllo della coda di invio, che non poteva fallire (#176);
+  - un E2E del lotto DOP, da una botte certificata (#164);
+  - il seed E2E rimette i quattro occhi del SIAN ai default (#173);
+  - i test della privacy non leggono più un orario, un token o un id come un dato trapelato (#177, come la #144).
+- **Parere di dominio** sui limiti di novembre del §6 (#160, [specs/limiti-novembre-pareri.md](specs/limiti-novembre-pareri.md)): per ogni limite un verdetto con le fonti, una priorità e una specifica con criteri di accettazione. L'ordine di lavoro è nel §5.
+- **CI e strumenti**: la regola di Renovate sui major di React e Mantine (#150); gli avvisi high di CodeQL dello strumento dei fascicoli, chiusi con l'escape di ogni valore nelle regex (#151).
+- **Punti del piano dell'1/1 chiusi** e verificati su `main`:
+  - la vista «Fatti senza riga» lato backend e la riga propria del lotto riclassificato (#167);
+  - la guardia delle conferme, l'helper del focus, i commenti con la storia e `percentText` (#165); R5-A (#148); la corsa D8b (#176); la PR #136, fusa l'1/1 sera;
+  - l'anteprima dei modelli che non diceva della lettura fallita (#158);
+  - `PushError`, le copie locali delle fixture e il test a thread instabile di `test_races_own_account_booking.py` (#170);
+  - `trusted_proxies` di Caddy e l'IP vero dietro Caddy (#162);
+  - la regola di Renovate (#150); gli avvisi di CodeQL di `fascicolo.mjs` (#151); l'E2E del lotto DOP (#164);
+  - la riga dello stack in CLAUDE.md (domanda 83; #149);
+  - l'errore dei toast della #146 non è ricomparso nei gate delle release fino alla v0.8.1;
+  - dal parere (#160): il confezionamento memorizza già il flag «a freddo» (`BottlingRun.cold_extraction`, 7c), e la C7 in kg è giusta (5c). Tutti e due escono dal §6.
+
 ### Verifica
 - **Ogni PR** passa i 21 controlli obbligatori di GitHub prima del merge: backend (ruff, migrazioni, pytest su Postgres in 2 parti parallele, più i test di migrazione in un job a parte quando servono), ingestion, simulatori, interfaccia (lint, vitest, build), manuale, sito della documentazione, chart Helm, stack di produzione, smoke E2E, lint dei workflow, scansione dei segreti, titolo della PR, prova della release, analisi statica.
-- **Release**: verdi da v0.1.0 a v0.5.4. Ogni release ripete gli stessi controlli prima di pubblicare.
+- **Release**: verdi da v0.1.0 a v0.8.1. Ogni release ripete gli stessi controlli prima di pubblicare.
   - Un run in coda sostituito dal successivo risulta «annullato» e non perde commit: il run dopo pubblica tutto quello che è entrato dall'ultimo tag.
-  - Dal 30/12 sera 9 run sono falliti (test instabili, un push su GHCR rifiutato); ogni volta il run successivo ha pubblicato.
+  - Dal 30/12 sera 12 run sono falliti: test instabili, un push su GHCR rifiutato e, nella notte tra l'1 e il 2/1, tre volte la bomba di data di vitest corretta dalla #157. Ogni volta il run successivo ha pubblicato.
   - Ogni notte, alle 03:29 UTC, un giro di sicurezza pubblica i fix rimasti indietro (#80).
-- **E2E completo**: gira ogni notte su GitHub (`e2e.yml`, alle 01:41 UTC, ma GitHub può partire più tardi), in cinque job paralleli (#81), e su richiesta. Il primo notturno dopo la #132 è quello del 2/1.
+- **E2E completo**: gira ogni notte su GitHub (`e2e.yml`, alle 01:41 UTC, ma GitHub può partire più tardi), in cinque job paralleli (#81), e su richiesta. Il notturno del 2/1, il primo dopo la #132, non era ancora partito quando è stato scritto questo piano: i due precedenti sono partiti tra le 9:30 e le 10, ora di Roma.
 - **Ultimi conteggi**, letti dai log dei run di GitHub:
 
 | Controllo | Esito | Da dove |
 |---|---|---|
-| Backend, senza i test di migrazione | 4348 passati (2174 per shard); 2 saltati, i test con gli XSD ufficiali di FatturaPA 1.2.3 e 1.2.4, che non sono nel repository; 2 «xfail» attesi, i lotti riclassificati con la botte (§5) | gate della release v0.5.4, `fe49ea6d` |
+| Backend, senza i test di migrazione | 4527 passati (2263 e 2264 nei due shard); 2 saltati, i test con gli XSD ufficiali di FatturaPA 1.2.3 e 1.2.4, che non sono nel repository; nessun «xfail»: i due dei lotti riclassificati passano dalla #167 | gate della release v0.8.1, `5e2da14f` |
 | Backend, test di migrazione | 32 passati (17 e 15 nei due shard) | stesso run |
-| Interfaccia: vitest | 2872 passati, in 172 file | stesso run |
+| Interfaccia: vitest | 2963 passati, in 177 file | stesso run |
 | Ingestion; simulatori | 106 passati; 462 passati | stesso run |
 | Smoke E2E | 37 passati | stesso run |
 | E2E completo su GitHub | chromium 327, tablet 20, phone 14, database vuoto 1, PWA 33: tutti passati | notturno dell'1/1 su `e527f9fc` (#113) |
 | E2E completo in locale | 347 su 347 | PR #132 (`30246f49`) |
-| Audit della PWA | 23 su 23 sullo stack HTTPS locale; sulla UAT 22 su 23 alla prima installazione (v0.1.0), con i punti girati alla sessione Flux | PR #135; v0.1.0 |
+| Audit ed E2E della PWA | audit 23 su 23 sullo stack HTTPS locale; sulla UAT 22 su 23 alla prima installazione (v0.1.0), con i punti girati alla sessione Flux. E2E della PWA 34 su 34 in locale, compreso l'IP vero dietro Caddy | PR #135; v0.1.0; PR #162 |
 
 ### Migrazioni
-- Sono lineari da `0001` a `0159`. La prossima è la `0160`. Dal 30/12 non ne sono nate altre: la v0.5.4 ha lo stesso schema della v0.1.9.
+- Sono lineari da `0001` a `0160`. La prossima è la `0161`. Dal 30/12 ne è nata una sola, la `0160`, arrivata con la v0.6.0: fino alla v0.5.5 lo schema è quello della v0.1.9.
+- Gennaio: `0160` l'ultima versione di cui l'utente ha visto le novità (`UserProfile.seen_version`, una colonna con default vuoto; #163).
 - Dicembre:
   - `0134` colori del frantoio;
   - `0135`-`0150` pacchetti e seguiti, con `0146`, le preferenze push degli account esistenti;
@@ -301,7 +352,7 @@ Senza i vecchi dati non serve nulla: il primo avvio crea l'ambiente. `manage.py 
 | Identità | <ul><li>Si committa con l'identità del repository, `Luca <21973580+lucaam@users.noreply.github.com>`: l'indirizzo anonimo di GitHub, configurato solo nel repository (`git config user.email`, da controllare prima di ogni commit).</li><li>Mai un indirizzo email personale, né quello di lavoro, in file, commit o messaggi.</li><li>Gli squash fatti da GitHub hanno però come autore l'indirizzo personale del titolare: finora tutti quelli di `main`. L'API di GitHub rifiuta l'indirizzo anonimo come autore del merge («lucaam does not have a verified email») finché il titolare non attiva «Keep my email addresses private» (§8.3, n. 80).</li><li>Togliere l'indirizzo dai commit già pubblicati richiede di riscrivere la storia con un force push: solo con un suo OK esplicito.</li></ul> |
 | Remoto (dal 30/12) | <ul><li>Il titolare autorizza push, merge e CI in autonomia, quanto serve per arrivare al prodotto finito.</li><li>Si lavora a PR: un branch da `origin/main`, il titolo in Conventional Commits (decide la release), l'auto-merge con squash quando i controlli sono verdi (skill `flusso-pr`).</li><li>Una sessione non usa un'autorizzazione riferita da un'altra sessione. Senza un OK del titolare nella propria sessione, il push dei suoi branch e la PR li fa l'integratore.</li><li>La guardia dei comandi degli agenti blocca `git push`, `gh pr create` e `gh pr merge`: questi passi li fa la sessione principale.</li></ul> |
 | Un solo `main` | Tutto il lavoro finisce, funzionante, in `main` su GitHub. Il ruleset lo impone: solo PR squash, storia lineare, i controlli obbligatori verdi. Niente `--admin` né bypass per unire una PR rossa. |
-| Release | Le release le fa il workflow dai titoli delle PR. I tag `v*` sono immutabili: mai un tag a mano, mai spostarne uno. Un errore si corregge con una release nuova ([RELEASE.md](../RELEASE.md)). |
+| Release | <ul><li>Le release le fa il workflow dai titoli delle PR. I tag `v*` sono immutabili: mai un tag a mano, mai spostarne uno. Un errore si corregge con una release nuova ([RELEASE.md](../RELEASE.md)).</li><li>Dal 2/1 una PR che cambia qualcosa per l'utente ha nel corpo una sezione `## Novità`: da 1 a 3 righe in italiano, scritte per l'utente, senza gergo, nomi di file, codici d'errore o dati personali. Diventano le novità della versione, nell'app e nel manuale. La scrive chi apre la PR (skill `flusso-pr`, #155).</li></ul> |
 | Repository pubblico | Niente segreti, dati personali, dump, file dei clienti, URL interni né nomi di host della LAN, nel codice come nei messaggi. Il dominio della UAT si scrive `oilmillsoft.${DOMAIN}`. |
 | Cluster | La sessione Flux si avvisa solo per le release che toccano il cluster: chiavi del Secret, values nuovi o rinominati, PVC, servizi esterni, migrazioni lunghe o non retrocompatibili. Le altre release le propone Renovate nel repository del cluster. |
 | Avanzamento (direttiva del 29/12) | <ul><li>Si lavora senza attendere il consenso del titolare finché il prodotto non è giusto.</li><li>I punti aperti si decidono con la migliore pratica, come **scelte provvisorie** (§4.2).</li><li>Le domande restano per la fine (§8). Il titolare risponde, poi si cambia quello che serve.</li><li>Dal 30/12 sera le domande aperte di sua competenza si risolvono subito nel modo migliore: risposte «tra una settimana» non gli vanno bene (§4.1).</li><li>Mai lavori lasciati a metà.</li><li>Già dal 13/11 si procedeva senza attendere conferme tra un blocco di lavoro e l'altro, con un resoconto a ogni chiusura.</li><li>Restano le regole su remoto e stack di sviluppo di questa tabella.</li></ul> |
@@ -338,7 +389,7 @@ Requisiti raccolti dal personale amministrativo, dettagli in [specs/amministrazi
   - Gli incassi senza documento fiscale non sono una categoria normale: restano punti aperti finché non vengono risolti.
 - **Autoconsumo**: limite T0A/T0B per cliente e per CUAA nella campagna, con avviso, conferma o blocco configurabili.
 
-#### Dicembre
+#### Dicembre e gennaio
 - **28/12, rilascio**: togliere lo slop dal backend e dall'interfaccia, completare i pezzi mancanti e chiudere tutto su un unico branch pronto per la produzione.
 - **28/12, interfaccia**:
   - Mantine al posto di Elastic UI, dopo una valutazione (scartati Ant Design e shadcn). Elastic UI è uscita del tutto con il checkpoint 3; React 19 con Mantine 9 è arrivato il 31/12 (#69).
@@ -374,6 +425,9 @@ Requisiti raccolti dal personale amministrativo, dettagli in [specs/amministrazi
   - si continua con i limiti noti e gli altri punti tecnici aperti (§5, §6).
 - **31/12, email**: le email ai clienti con il marchio del frantoio, e l'anteprima dei modelli dall'elenco (#105). I dettagli sono la scelta 86.
 - **1/1, versione**: vedere nell'interfaccia la versione in uso (#127, #135). I dettagli sono la scelta 87.
+- **2/1, CLAUDE.md**: «aggiorna». La riga dello stack dice React 19, Vite 8 e Mantine 9 (domanda 83; #149, #153).
+- **2/1, novità delle versioni**: annunciare ogni versione nuova nell'app con un banner, perché tutti sappiano cosa cambia, oltre al registro delle modifiche nella documentazione ([specs/novita-versioni.md](specs/novita-versioni.md), #154). I dettagli sono le scelte 89 e 90.
+- **2/1, lavoro**: continuare a migliorare il prodotto con nuove ondate di agenti (§1, §5).
 
 ### 4.2 Scelte dell'integratore e delle sessioni
 **Non sono decisioni del titolare.** Le hanno prese le sessioni di sviluppo con la migliore pratica, perché il lavoro non si fermasse. Ognuna ha una domanda nei casi d'uso ([analisi-funzionale/scelte-provvisorie.md](analisi-funzionale/scelte-provvisorie.md)); le principali sono nel §4.3 e nel §8.
@@ -531,8 +585,20 @@ Le altre decisioni dell'integratore di questi giorni stanno nei casi d'uso ([ana
     - un deadlock o un conflitto di serializzazione, che il database ha già annullato, è 503 `database_conflict` con `Retry-After: 1`, e la coda offline riprova.
 
     (integratore su delega del titolare, PR #67, #85, #143)
-86. Email ai clienti: un layout HTML intorno al testo del modello, con il logo, il pulsante «Apri l'area cliente» e un piè di pagina con ragione sociale, indirizzo dello stabilimento (se manca, quello della sede legale) e P.IVA. Se il layout fallisce, l'email parte con il solo testo. (la richiesta è del titolare, i dettagli dell'integratore; PR #105, #109)
+86. Email ai clienti: un layout HTML intorno al testo del modello, con il logo, il pulsante «Apri l'area cliente» (dal 2/1 «Vedi la tua partita», scelta 88) e un piè di pagina con ragione sociale, indirizzo dello stabilimento (se manca, quello della sede legale) e P.IVA. Se il layout fallisce, l'email parte con il solo testo. (la richiesta è del titolare, i dettagli dell'integratore; PR #105, #109)
 87. Versione dell'app: la vedono solo gli utenti autenticati, nel menu utente e in `/api/v1/auth/state/`; mai nella risposta anonima, in `/healthz` o negli header. Una pagina più vecchia del server propone l'aggiornamento e non ricarica mai senza un clic. (la richiesta è del titolare, i dettagli dell'integratore e della sessione dell'interfaccia; PR #127, #135)
+
+#### Scelte del 2/1 (88-95)
+Vengono dalle richieste del titolare del 2/1 e dai pacchetti dell'ondata. Entrano nei casi d'uso con il prossimo allineamento dell'analisi (§5).
+
+88. Pulsante delle email ai clienti: si chiama «Vedi la tua partita», con sotto la riga «Con il PIN a 6 cifre della ricevuta vedi anche olio, addebiti e ricevuta.». Apre la pagina pubblica della partita, la stessa del QR della ricevuta, senza un accesso del cliente. Nell'anteprima con i dati d'esempio pulsante e link sono solo testo. La pagina del portale resta «Area cliente». (la domanda è del titolare, i dettagli dell'integratore; PR #156, #159)
+89. Novità delle versioni: un banner nell'app e la pagina «Novità» del manuale, non una notifica push. Il banner mostra le versioni non ancora viste, fino a 5; a chi non ha ancora visto nessuna versione, solo quella in uso. «Chiudi» lo toglie per sempre, «Novità» nel menu utente le riapre. (la richiesta è del titolare, i dettagli dell'integratore e della sessione dell'interfaccia; PR #154, #174)
+90. Il tastierino del mulettista non mostra il banner delle novità, come la TV e la coda pubblica: il mulettista le vede nelle pagine con il menu. (sessione dell'interfaccia, PR #174)
+91. Rotture e omaggi del prodotto confezionato seguono «Possono rettificare» (`stock_adjustment_roles`), come le perdite degli altri magazzini: di default li registra l'amministrazione. Uscite al punto vendita, svuotamenti e resi restano all'ufficio. (agente della sicurezza, PR #168)
+92. Con i quattro occhi accesi, una registrazione SIAN fatta a mano aspetta la conferma di un altro utente: chi l'ha scritta può riscriverla, mai chiuderla. (pacchetto del SIAN, PR #167)
+93. La scadenza di una registrazione a mano è sempre un avviso, con il motivo del ritardo, anche quando la politica blocca le scadenze: l'operazione è già sul portale SIAN, e il gestionale deve poterla registrare. (pacchetto del SIAN, PR #167)
+94. Solo il superuser spegne i quattro occhi del registro SIAN (`sian_four_eyes`, `sian_rettifica_four_eyes`); un amministratore può solo accenderli. (pacchetto del SIAN, dopo la revisione di sicurezza; PR #167)
+95. Nessun motivo preselezionato per una registrazione in ritardo: chi registra lo sceglie ogni volta. (sessione dell'interfaccia, PR #167)
 
 ### 4.3 Domande decise o risolte dal 30/12
 Il titolare ha chiesto di risolvere le domande aperte nel modo migliore. Queste le ha decise l'integratore, con la migliore pratica; il titolare può sempre cambiarle. I numeri sono quelli del §8 dei giorni prima, citati anche altrove. Le domande ancora aperte sono nel §8.
@@ -589,34 +655,38 @@ Il titolare ha chiesto di risolvere le domande aperte nel modo migliore. Queste 
 | 75 | Gruppi di Authentik | Risolta: il primo accesso, con il primo utente, è fatto; gli altri utenti entrano nei gruppi quando servono | — |
 | 76 | Cache Rule di Cloudflare per l'host della UAT | Risolta nella sessione PWA (30/12 sera). Il nonce della CSP è tolto: con `no-transform` Cloudflare non inietta script, e il rilevamento dei bot resta acceso (#53). Lo stato sulla UAT si ricontrolla con l'audit della PWA (skill `/pwa`) | — |
 | 77 | Email del titolare nel piano | Risolta: tolta. Resta come autore degli squash di GitHub (§3, azione 80) | — |
+| 83 | Riga dello stack in CLAUDE.md | Risolta il 2/1: il titolare ha detto «aggiorna». CLAUDE.md, README, agenti e skill dicono React 19, Vite 8 e Mantine 9 (#149, #152, #153) | — |
 
 ## 5. Prossimo lavoro
 
-L'ondata «limiti noti» è chiusa (§1): la v0.5.4 è pubblicata, e la UAT passa dalla v0.4.3 alla v0.5.4. Resta il lavoro qui sotto.
+L'ondata del 2/1 è chiusa (§1): la v0.8.1 è pubblicata, e la UAT passa dalla v0.5.4 alla v0.8.1. Resta il lavoro qui sotto.
 
-### In corso (1/1 sera)
-- **Sessione dell'interfaccia**, sul branch `fix/web-ui-confirm-guard-everywhere`:
-  - la guardia contro il doppio clic sulle conferme degli avvisi, che oggi c'è solo per i lotti;
-  - un helper che porta il focus sul primo campo non valido;
-  - i commenti che raccontano la storia;
-  - il doppio avviso della pagina delle botti (`TanksPage`);
-  - `percentText` duplicato.
-
-  Ha in revisione anche R5-A, i seguiti del design system dopo la revisione UX dell'1/1, e un agente E2E sulla corsa D8b del tabellone della coda (`queue-board.spec.js`).
-- **Sessione della documentazione**: un giro UX del manuale. I testi sono fatti, gli screenshot no.
-- **Sessione dell'analisi**: allinea i casi d'uso alle PR fuse dopo `30246f49` (#134-#146).
-- **Sessione Flux**: le è stato chiesto il deploy della v0.5.4 sulla UAT. La v0.4.3 è verificata l'1/1: pod pronti, nessuna migrazione, la versione non si vede da anonimi.
-- **PR #136**: la specifica della PWA sull'aggiornamento legato alla release del server (#135). Aperta, con i controlli verdi, senza auto-merge.
+### In corso (2/1)
+- **Sessione Flux**: le è stata mandata la v0.8.1, con la migrazione `0160` (una colonna con un default, retrocompatibile). Il suo resoconto è in attesa. La v0.5.4 è verificata l'1/1 in tarda serata.
+- **Sessione della documentazione**: il giro UX del manuale (all'1/1 i testi erano fatti, gli screenshot no). Il 2/1 il manuale ha seguito le #156, #161 e #168 (#159, #169).
+- **Sessione dell'analisi**: i casi d'uso descrivono `main` a `30246f49`. Restano da allineare le PR fuse dopo, dalla #134 alla #178, e le scelte 88-95.
 - **Stack di sviluppo del titolare**: gira ancora con il codice vecchio (§1). Lo riallinea l'integratore alla fine, con cura per i suoi dati.
+
+### La prossima ondata
+Il titolare ha chiesto il 2/1 di continuare con nuove ondate di agenti (§4.1). Il lavoro pronto:
+- **Il parere di dominio sui limiti di novembre** ([specs/limiti-novembre-pareri.md](specs/limiti-novembre-pareri.md), #160), nel suo ordine:
+  - prima il §2, il registro SIAN con un'uscita e una classificazione nello stesso giorno (priorità ALTA). Le righe seguono il momento del fatto, non l'ordine di conferma (DM 23/12/2013 art. 5 c. 4); la classificazione ha un'ora, e per un giorno passato con delle uscite la chiede;
+  - poi 7a, il ricalcolo di «a freddo» anche sulle botti e sui lotti a valle della molitura, e 5a, l'olio certificato travasato che tiene la certificazione. Sono urgenti solo se il frantoio usa «a freddo» in etichetta o certifica DOP (domanda 12, §8.3);
+  - poi 6b e 6c (cooperativa: l'aliquota a ogni versamento, lo storno con la nota di credito), 1 (la modalità IVA e i crediti provvisori aperti) e 4 (la data predefinita della bozza di fattura);
+  - infine i punti a priorità bassa.
+
+  Il parere ha letto `b8f49f6a`, non `main`: ogni pacchetto ricontrolla prima le righe citate e scrive i test di caratterizzazione che il parere chiede.
+- **«Fatti senza riga», l'interfaccia** (sessione dell'interfaccia, da `main` dopo la #167): la vista della D5 di UC-SIA-04 sull'endpoint della #167, e in «Registra a mano» la scelta del fatto con una ricerca ([specs/sian-fatti-senza-riga.md](specs/sian-fatti-senza-riga.md), R-d). Fino ad allora, per segnare a mano un fatto senza riga si scrive la sua chiave interna.
+- **Le pulizie del backend rimaste** dal report dello slop del 2/1 (nelle note di lavoro, fuori dal repository):
+  - P-B, il parsing: i resti di `parse_day`, con cinque formulazioni e tre livelli di rigore per le date, e tre helper `acknowledged`. È un cambio del contratto (date più rigorose ovunque): lo approva prima la sessione dell'interfaccia (§3);
+  - P-D, i permessi «dispositivo o ruolo», scritti in tre forme: prima serve una revisione di sicurezza (`revisore-sicurezza`);
+  - il controllo del limite dei contanti, in quattro copie (crediti, banco, acquisti, sottoprodotti), che c'era già prima.
 
 ### Dopo il rilascio
 - **Risposte in sospeso** (§8): i consulenti e il commercialista (in pausa) e i dati del frantoio. Le risposte ai fascicoli vanno in `docs/analisi-funzionale/revisioni/`. Ogni regola da cambiare si riscrive e si corregge nel codice nello stesso commit, citando il suo ID (per esempio `UC-CON-01/R11`).
 - **Revisione dei fascicoli** con il personale del frantoio: due giri, prima le domande poi le regole ([analisi-funzionale/README.md](analisi-funzionale/README.md)).
 - **Upgrade pianificato del runtime**: Django, Python, Postgres, Node e Redis, oggi fermi alle versioni della scelta 80.
-- **Registro SIAN**:
-  - la D5 di UC-SIA-04, la vista «Fatti senza riga»: la specifica è scritta ([specs/sian-fatti-senza-riga.md](specs/sian-fatti-senza-riga.md), #49), il codice non c'è ancora. Oggi, per segnare come registrata a mano un'operazione di un fatto senza riga, si scrive la chiave interna del fatto;
-  - la classificazione del lotto ([specs/confezionato-lampante-e-attesa.md](specs/confezionato-lampante-e-attesa.md) §3): un lotto «in attesa» riclassificato insieme alla sua botte non riceve una riga propria in litri, e il registro resta incoerente. Lo dimostrano i due test `xfail` di `oilmill/tests/test_sian_reclassified_lots.py`.
-- **Interfaccia**: i seguiti della revisione UX dell'1/1 che restano dopo R5-A (per esempio il raggruppamento delle migliaia con `useGrouping: 'always'`). L'elenco è fuori dal repository, in `~/oilmillsoft-notes/ux/round5-followups.md`.
+- **Interfaccia**: i seguiti della revisione UX dell'1/1 rimasti dopo R5-A (#148) e R5-D (#165). Per esempio il raggruppamento delle migliaia con `useGrouping: 'always'`, il doppio avviso della pagina delle botti (`TanksPage`) e `aria-invalid` sugli altri Checkbox e Switch. L'elenco è fuori dal repository, in `~/oilmillsoft-notes/ux/round5-followups.md`.
 - **PWA**: il «fuori ambito» del §10 di [specs/pwa-notifiche.md](specs/pwa-notifiche.md), cioè matrice evento × canale, sincronizzazione ad app chiusa, manifest con nome e colori del frantoio, elenco dei dispositivi.
 - **Ciò che resta della [ROADMAP.md](ROADMAP.md)**, ciascuno con un parere di `esperto-frantoio` prima del codice:
   - integrazione con gli impianti (OPC-UA/Modbus, sola lettura), facoltativa;
@@ -626,7 +696,6 @@ L'ondata «limiti noti» è chiusa (§1): la v0.5.4 è pubblicata, e la UAT pass
 ### Limiti noti
 - **Pillow**: un avviso medium (GHSA-rr9w-vmjp-9cg9) senza una versione corretta. Su Dependabot è chiuso come «codice non usato» (30/12); Scorecard lo conta ancora tra le vulnerabilità note.
 - **OpenSSF Scorecard**: 5 voci aperte che dipendono da impostazioni e storia del repository: protezione dei branch, review del codice, fuzzing, badge CII, vulnerabilità note (Pillow). Il SAST è chiuso dal 31/12.
-- **CodeQL**: due avvisi high, una regex costruita da un argomento della riga di comando, in `docs/analisi-funzionale/strumenti/fascicolo.mjs`, lo strumento che genera i fascicoli. Il rischio pratico è basso: lo lancia in locale chi scrive il ruolo. Va corretto con un escape della regex, oppure chiuso con un motivo (sessione dell'analisi).
 - **Migrazione `0158`**: ricava il numero di una partita rimossa dagli altri eventi della stessa partita. Se non ce ne sono, l'evento resta senza numero.
 
 ### Verso la produzione vera
@@ -641,46 +710,43 @@ Vedi il §7: dati reali, prova della PWA sui dispositivi, registratore telematic
 
 ## 6. Punti aperti non bloccanti
 
-L'ondata «limiti noti» ha chiuso molti dei punti del piano del 30/12: sono nel §1, con la loro PR. Qui restano quelli aperti, ricontrollati su `main` all'1/1.
+Le ondate dell'1/1 e del 2/1 hanno chiuso molti dei punti dei piani precedenti: sono nel §1, con la loro PR. Qui restano quelli aperti, ricontrollati su `main` al 2/1 (`5e2da14f`).
+
+**Dall'ondata del 2/1**
+- **Registro SIAN**, i punti aperti delle revisioni della #167:
+  - O0 e T10 accettano un lotto in litri? È una domanda per l'ICQRF: oggi la riga propria del lotto riclassificato è in litri;
+  - il file deve seguire l'ordine cronologico dei fatti? È lo stesso dubbio sul tracciato ufficiale del §2 del parere di dominio: in attesa della risposta, il parere fa seguire al file il momento del fatto (R2.1, il primo pacchetto del §5);
+  - `bodies.source_body` dà il tipo `unknown` alle righe delle chiavi `intake`, `sale`, `retail`, `fg_movement` e `dop_cert`: quelle righe non portano il collegamento al fatto da cui vengono.
+- **Sicurezza**: con `sian_check_policies` un amministratore può ancora abbassare ad avviso i controlli bloccanti del SIAN che non sono fissi. È lo stesso schema «spegni, poi fai da solo» che la #167 ha chiuso per i quattro occhi: da decidere se anche questo spetti solo al superuser.
+- **Test**: in `test_stock` le fixture `office` e `admin` usano lo stesso client, che resta collegato come amministratore. Un test che le chiede tutte e due lavora quindi da amministratore (trovato dalla #170, non cambiato).
 
 **Dal rilascio di dicembre**
-- **Residuo dopo la pulizia finale** (report fuori dal repository, `~/oilmillsoft-notes/refactor/refactor-slop-finale-2026-12-29.md`):
-  - `PushError` (`push_notifications.py`) e `views/push.py` hanno ancora un'eccezione e un `handle_exception` propri, fuori dal nucleo comune degli errori (`errors.DomainError`);
-  - i file di test rinominati per area ma non fusi, perché mescolano aree; e le copie locali delle fixture, che il `conftest.py` comune (#122) non ha ancora sostituito.
-- **Sicurezza, da completare**:
-  - Caddy non fissa `trusted_proxies none` in `infra/https/Caddyfile` (consigliato, a costo zero);
-  - con Caddy (installazione compose) va provato che i limiti per IP vedano l'IP vero (`OILMILL_NUM_PROXIES=2` in `infra/https/compose.yml`), e che non ci sia un NAT davanti al server. Per il cluster la regola dei proxy è documentata (#63), e in UAT l'IP reale arriva già, attraverso Cloudflare e Traefik;
-  - la revisione del 30/12 sulle aree non ancora riviste ha dato i seguiti della #63: import, daemon del K54, permessi dell'ingest e del mulettista, loghi, proxy. Da ricontrollare se ha coperto anche il SIAN oltre il download del file, i permessi tra ruoli dello STAFF su botti, confezionamento, HACCP, etichette e banco, e l'interfaccia oltre storage, menu delle serie e CSP: nel repository non c'è un suo report.
+- **Residuo dopo la pulizia finale**: i file di test rinominati per area ma non fusi, perché mescolano aree. `PushError` e le copie locali delle fixture sono chiusi (#170); restano locali solo le fixture che si comportano in modo diverso.
+- **Sicurezza, da completare**: la revisione del 30/12 sulle aree non ancora riviste ha dato i seguiti della #63 (import, daemon del K54, permessi dell'ingest e del mulettista, loghi, proxy). Quella del 2/1 ha dato quattro rilievi, sul registro SIAN (#167) e sui movimenti del prodotto confezionato (#168). Nel repository non c'è un report di nessuna delle due: resta da ricontrollare se hanno coperto anche i permessi tra ruoli dello STAFF su botti, confezionamento, HACCP, etichette e banco, e l'interfaccia oltre storage, menu delle serie e CSP.
 - **TV**: il token della pagina della partita non scade nel tempo. Finisce con il ritiro e torna valido se il ritiro si annulla (sensibilità bassa).
-- **Test**:
-  - `test_races_own_account_booking.py::test_an_own_partita_extended_while_it_is_removed` è fallito una volta nel gate della release dell'1/1 su `0e5beb48`, e poi è passato: un test a thread forse instabile, da ricontrollare;
-  - la #146 corregge un errore dei toast che compare solo con il carico della CI: la prova sono i prossimi run.
-- **Renovate**: la regola che spegne i major di React e Mantine descrive ancora la migrazione a React 19 e Mantine 9, fatta con la #69. Da riscrivere per i major successivi (agente `renovate-deps`).
 
-**Dai blocchi di lavoro di novembre** (limiti noti: dal 30/12 nessuna PR li ha cambiati; quelli chiusi dall'ondata sono nel §1)
-- **Interfaccia**: se non legge le partite, l'anteprima dei modelli degli avvisi usa i valori d'esempio. Lo scrive («Dati di esempio, non di un cliente reale», #105), ma non dice che la lettura delle partite è fallita.
-- **IVA**: cambiare la modalità IVA non ricalcola i crediti provvisori già aperti; vale dal successivo cambio degli addebiti.
-- **Registro SIAN**: un'uscita registrata nello stesso giorno di una classificazione prende la nuova categoria, perché l'ordine nel giorno non conta: conviene confermare T0B e T10 prima del TL o del T6.
-- **Confezionamento**:
-  - i litri dell'etichettatura TL2 sono quelli del lotto meno quelli già restituiti con DDT precedenti (`labelling_liters`);
-  - la creazione di un lotto DOP non ha un E2E proprio: `products.spec.js` prova solo che una botte non certificata non offre le origini DOP e IGP.
+**Dai blocchi di lavoro di novembre** (limiti noti). Il parere di dominio del 2/1 (#160) li ha esaminati uno per uno: tra parentesi il numero del punto e la sua priorità. L'ordine di lavoro è nel §5, i punti chiusi sono nel §1.
+- **IVA**: cambiare la modalità IVA non ricalcola i crediti provvisori già aperti; vale dal successivo cambio degli addebiti (1, MEDIA).
+- **Registro SIAN**: un'uscita registrata nello stesso giorno di una classificazione prende la nuova categoria, perché l'ordine nel giorno non conta. Confermare T0B e T10 prima del TL o del T6 evita il blocco dei controlli, ma il registro resta sbagliato: con una T6 prima della classificazione restano kg «in attesa» che il cliente non ha più (2, ALTA, il primo lavoro della prossima ondata).
+- **Confezionamento**: i litri dell'etichettatura TL2 sono quelli del lotto meno quelli già restituiti con DDT precedenti (`labelling_liters`). Per il conto terzi è giusto, con un caso limite sui lotti del frantoio; l'etichettatura in più riprese manca (3, BASSA).
 - **Fatture**:
-  - la data di default di una bozza si calcola alla creazione: se dopo si numera una fattura più tarda della serie, compare `date_before_previous` e la data va corretta a mano;
+  - la data di default di una bozza si calcola alla creazione: se dopo si numera una fattura più tarda della serie, compare `date_before_previous` e la data va corretta a mano (4, MEDIA);
   - una ricevuta di un file firmato dall'ufficio (`.p7m`) è accettata anche con un hash diverso, con un avviso.
 - **Spandimento**:
   - un'ordinanza vale per tutto il comune, non per singoli terreni;
   - la destinazione di un'uscita G5 va nelle note del DDT.
-- **Qualità**: il ricalcolo di «a freddo» riguarda solo la botte T0B della molitura; un cambio di linea o di dichiarazione richiede «Ricalcola»; il confezionamento non memorizza il flag.
+- **Qualità**:
+  - il ricalcolo di «a freddo» riguarda solo la botte T0B della molitura, e la molenda legge lo stato di adesso della botte di partenza, non quello del carico (7a, MEDIA; ALTA se la dicitura va in etichetta);
+  - un cambio di linea o di dichiarazione richiede «Ricalcola» (7b, BASSA).
 - **Cooperativa**:
   - un conferimento entrato in un piano approvato non si corregge più;
-  - un versamento al socio con la fattura per conto già generata non si storna (manca la nota di credito dell'autofattura);
-  - più versamenti parziali scorporano l'IVA ciascuno, con un possibile centesimo di differenza;
-  - l'aliquota del socio si fissa al primo versamento;
+  - un versamento al socio con la fattura per conto già generata non si storna: manca la nota di credito dell'autofattura (6c, MEDIA);
+  - più versamenti parziali scorporano l'IVA ciascuno, con un possibile centesimo di differenza (6a, BASSA);
+  - l'aliquota del socio si fissa al primo versamento (6b, MEDIA);
   - nessuna IVA sui saldi negativi e sui ristorni dei soci del servizio (TD04 a mano).
 - **Etichette e SIAN**:
-  - l'olio certificato travasato in un'altra botte perde la certificazione;
-  - l'olio DOP dei clienti (T24) non è gestito;
-  - C7 resta solo in kg;
+  - l'olio certificato travasato in un'altra botte perde la certificazione (5a, MEDIA; ALTA se il frantoio certifica DOP);
+  - l'olio DOP dei clienti (T24) non è gestito, e il codice T24 non è seminato (5b, BASSA; MEDIA con olio DOP dei clienti in deposito);
   - la soglia delle cifre della quantità è unica per tutti i formati;
   - il logo biologico è alto 9 mm;
   - le origini 11 e 14 sono rifiutate sull'etichetta biologica.
@@ -692,7 +758,7 @@ La procedura di installazione, HTTPS, backup e aggiornamenti è in [go-live.md](
 1. **Azioni del titolare** (§8.3):
    - GitHub → Settings → Emails → «Keep my email addresses private»: finché manca, ogni squash fatto da GitHub pubblica il suo indirizzo personale (§3);
    - la prova della PWA su un dispositivo vero, sulla UAT;
-   - dopo il deploy della v0.5.4, la versione nel menu utente della UAT;
+   - dopo il deploy della v0.8.1, la versione nel menu utente della UAT e le «Novità»;
    - se vuole vedere le email HTML degli avvisi, un SMTP di prova per la UAT.
 2. **Accessi**: il primo accesso con Authentik è fatto. Gli altri utenti entrano nei gruppi `oilmill-*` quando servono; resta un superuser locale per le emergenze.
 3. **Notifiche push**: senza `OILMILL_VAPID_SUBJECT` il soggetto VAPID è l'origine https del sito, senza email (#48). Il `mailto` resta in sospeso (titolare, 30/12 sera).
@@ -717,7 +783,7 @@ Il 30/12 il titolare ha chiesto di risolvere le domande aperte nel modo migliore
 - (b) i **dati del frantoio**, che solo il titolare conosce;
 - (c) le **azioni del titolare**.
 
-I numeri non cambiano; la 81, la 82 e la 83 sono nuove, e la 76 è risolta (§4.3). Su 83: 44 decise, 6 risolte, 21 in pausa, 7 dati del frantoio, 5 azioni del titolare.
+I numeri non cambiano; la 84 e la 85 sono nuove, e la 83 è risolta (§4.3). Su 85: 44 decise, 7 risolte, 21 in pausa, 7 dati del frantoio, 6 azioni del titolare. La 12, un dato del frantoio, compare anche tra le azioni, perché ora decide l'ordine del lavoro di dominio (§5).
 
 Le domande regola per regola (oltre 300 per il titolare) sono nei fascicoli dell'analisi funzionale: [domande-aperte.md](analisi-funzionale/domande-aperte.md).
 
@@ -764,7 +830,7 @@ Solo il titolare li conosce. Fino alla risposta vale la colonna «Oggi».
 |---|---|---|---|---|
 | 3 | Quante linee avete, con quale sistema di estrazione e con quale capienza ciascuna? | Titolare, Molitura | una sola capienza; la linea viene dalla prenotazione, dalla prima lettura manuale o, con una sola linea attiva, da sola (76, 82) | linee, «estratto a freddo», stima delle acque di vegetazione |
 | 10 | Con quale laboratorio e quale panel fate le analisi? Le temperature per «a freddo» arrivano da sonde? | Titolare | laboratori e panel si inseriscono nella pagina Qualità; contano tutte le letture (16); un parametro mancante o un campione di una botte con altri carichi chiedono una conferma (14, 15) | qualità, lettore delle sonde |
-| 12 | Confezionate olio DOP, IGP o biologico (logo UE, organismo di controllo, certificati C9)? Usate i collarini? | Titolare | campi DOP solo avviso (11); senza etichetta vietato per DOP (7); origine DOP su botte non certificata rifiutata (52); l'olio DOP «atto a divenire» si confeziona con l'origine 13, ma la denominazione in etichetta si stampa solo per l'olio certificato | confezionamento, etichette, controlli SIAN |
+| 12 | Confezionate olio DOP, IGP o biologico (logo UE, organismo di controllo, certificati C9)? Usate i collarini? Tenete in deposito olio DOP dei clienti? Scrivete «estratto a freddo» o «prima spremitura a freddo» in etichetta? | Titolare | campi DOP solo avviso (11); senza etichetta vietato per DOP (7); origine DOP su botte non certificata rifiutata (52); l'olio DOP «atto a divenire» si confeziona con l'origine 13, ma la denominazione in etichetta si stampa solo per l'olio certificato | confezionamento, etichette, controlli SIAN; l'ordine del lavoro di dominio: con un «sì» i punti 5a e 7a del parere diventano urgenti (§5, §8.3) |
 | 19 | Di chi è di solito la sansa del conto terzi, quali clienti la tengono, e dove va (sansificio, biogas, terreni)? | Titolare | resta al frantoio, si cambia per partita; la ricevuta non lo dice | sansa, codici proposti, ricevuta |
 | 20 | La percentuale di sansa dichiarata al SIAN per lo stabilimento | Amministrazione | senza, la sansa non si registra | Regole della sansa |
 | 22 | Spandete acque o sanse, su terreni vostri o di terzi, e in quale regione? | Titolare, Amministrazione | senza regione lo spandimento è spento; senza relazione tecnica una conferma (20); regole di spandimento dagli ADMINS (61) | spandimento |
@@ -773,8 +839,10 @@ Solo il titolare li conosce. Fino alla risposta vale la colonna «Oggi».
 ### 8.3 Azioni del titolare
 | N. | Azione | Dove | Stato |
 |---|---|---|---|
+| 12 | Rispondere alla domanda 12 del §8.2: il frantoio certifica olio DOP o IGP, e scrive «a freddo» in etichetta? | risposta a una sessione | **da fare**: decide l'ordine del lavoro di dominio (§5). Con un «sì» i punti 5a (DOP) e 7a («a freddo») del parere diventano ALTA e vengono subito dopo il registro SIAN; con un «no» restano MEDIA, insieme alla cooperativa, all'IVA e alle fatture |
 | 64 | Provare la PWA su un dispositivo vero: Android, iPhone o iPad (app aggiunta alla schermata Home), Edge, con una notifica di prova | sulla UAT, che ha HTTPS pubblico, quando ha un dispositivo sotto mano | da fare: finora l'hanno provata solo gli E2E e l'audit |
-| 80 | Attivare «Keep my email addresses private», così anche gli squash fatti da GitHub usano l'indirizzo anonimo | GitHub → Settings → Emails | **da fare, urgente**. Finché manca, l'API di GitHub rifiuta l'indirizzo anonimo come autore del merge («lucaam does not have a verified email»), e ogni squash su `main` pubblica il suo indirizzo personale. Toglierlo dai commit già pubblicati richiede una riscrittura della storia con force push: solo con il suo OK esplicito |
+| 80 | Attivare «Keep my email addresses private», così anche gli squash fatti da GitHub usano l'indirizzo anonimo | GitHub → Settings → Emails | **da fare, urgente**, ancora aperta al 2/1. Finché manca, l'API di GitHub rifiuta l'indirizzo anonimo come autore del merge («lucaam does not have a verified email»), e ogni squash su `main` pubblica il suo indirizzo personale: lo hanno anche tutti gli squash del 2/1. Toglierlo dai commit già pubblicati richiede una riscrittura della storia con force push: solo con il suo OK esplicito |
 | 81 | Un server SMTP di prova per la UAT, se vuole vedere le email HTML degli avvisi (#105) | Secret della UAT, con la sessione Flux | facoltativo: sulla UAT non c'è un SMTP, quindi le email non partono |
-| 82 | Dopo l'accesso alla UAT, controllare la versione nel menu utente | menu utente della UAT | da fare dopo il deploy della v0.5.4. La riga c'è dalla v0.5.0, solo per gli utenti autenticati |
-| 83 | Dire se la riga dello stack in CLAUDE.md (React 18, Vite 7, Mantine 8) diventa React 19, Mantine 9, Vite 8, come la web-ui dalla #69 | risposta a una sessione | in attesa: CLAUDE.md non si cambia senza un suo OK |
+| 82 | Dopo l'accesso alla UAT, controllare la versione nel menu utente | menu utente della UAT | da fare, insieme alla 84, dopo il deploy della v0.8.1. La riga c'è dalla v0.5.0, solo per gli utenti autenticati |
+| 84 | Dopo il deploy della v0.8.1, controllare il banner «Novità» e la voce «Novità» del menu utente | UAT, dopo l'accesso | da fare dopo il resoconto della sessione Flux. «Novità» nel menu utente deve elencare le novità dalla v0.5.5 alla v0.8.0. Il banner compare dalla versione con la correzione della regola (chi non ha ancora visto novità vede le ultime versioni che ne hanno): alla v0.8.1 non compare ancora, perché la regola di allora mostrava solo le novità della versione in uso, e la v0.8.1 non ne ha (scelta 89), che la v0.8.1 non ha. Comparirà alla prima versione con delle novità |
+| 85 | Confermare o cambiare le scelte del 2/1 (§4.2, 88-95) | risposta a una sessione | da fare: valgono finché il titolare non le cambia |
