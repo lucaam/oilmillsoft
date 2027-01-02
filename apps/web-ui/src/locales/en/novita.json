@@ -1,0 +1,12 @@
+{
+  "novita": {
+    "banner": "What's new in version {{version}}",
+    "open": "View",
+    "title": "What's new",
+    "version": "Version {{version}}",
+    "published": "Released on {{date}}",
+    "all": "All the news",
+    "close": "Close",
+    "menu": "What's new"
+  }
+}

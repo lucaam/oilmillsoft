@@ -1,8 +1,8 @@
-import { Suspense, useState } from 'react'
+import { Suspense, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet } from 'react-router-dom'
 import {
-  ActionIcon, Anchor, AppShell as Shell, Avatar, Box, Button, Center, Divider, Group, Indicator, Loader, NativeSelect, Popover,
+  ActionIcon, Anchor, AppShell as Shell, Avatar, Box, Button, Center, Divider, Flex, Group, Indicator, Loader, NativeSelect, Popover,
   ScrollArea, Stack, Switch, Text,
 } from '@mantine/core'
 import { IconBell, IconHelpCircle, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLogout, IconMenu2, IconX } from '@tabler/icons-react'
@@ -15,6 +15,8 @@ import SyncIndicator from '../offline/SyncIndicator'
 import InstallMenuItem, { InstallHelpModal } from '../features/pwa/InstallMenuItem'
 import PushPrompt from '../features/pwa/PushPrompt'
 import UpdateBanner from '../features/pwa/UpdateBanner'
+import NovitaBanner from '../features/novita/NovitaBanner'
+import useNovita from '../features/novita/useNovita'
 import useLayoutMode, { TOUCH_MODES, isCompact, useBreakpoint, useTouchModePreference } from '../hooks/useLayoutMode'
 import ErrorAlert from '../ui/ErrorAlert'
 import { appVersion } from '../lib/appVersion'
@@ -23,6 +25,9 @@ import classes from './AppShell.module.css'
 
 // The milling tablet needs the whole width for the queue board: its sidebar starts closed.
 const SIDEBAR_CLOSED_IN_TOUCH_ROLES = ['tablet']
+// The public TV board, which the shell holds for the staff who keep the full-screen views in it:
+// never the news banner over it.
+const PAGES_WITHOUT_NEWS = ['public_queue']
 
 const chrome = { background: 'var(--app-chrome)', borderColor: 'var(--app-chrome-border)' }
 const MAIN_ID = 'app-main'
@@ -53,7 +58,8 @@ function AppVersion({ app }) {
   )
 }
 
-function UserMenu({ user, app, colorMode, toggleColorMode, onLanguageChange, onLogout }) {
+// onOpenNews: the dialog of the latest news, null when there are none; buttonRef: the menu's button
+function UserMenu({ user, app, colorMode, toggleColorMode, onLanguageChange, onLogout, onOpenNews, buttonRef }) {
   const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   const [touchMode, setTouchMode] = useTouchModePreference()
@@ -62,7 +68,7 @@ function UserMenu({ user, app, colorMode, toggleColorMode, onLanguageChange, onL
     <>
     <Popover opened={open} onChange={setOpen} position="bottom-end" width={280} shadow="md">
       <Popover.Target>
-        <ActionIcon variant="subtle" radius="xl" aria-label={t('shell.user_menu')} data-test-subj="shell-user-menu" onClick={() => setOpen((value) => !value)}>
+        <ActionIcon ref={buttonRef} variant="subtle" radius="xl" aria-label={t('shell.user_menu')} data-test-subj="shell-user-menu" onClick={() => setOpen((value) => !value)}>
           <Avatar name={userName || 'U'} color="brand" size={30} />
         </ActionIcon>
       </Popover.Target>
@@ -98,7 +104,25 @@ function UserMenu({ user, app, colorMode, toggleColorMode, onLanguageChange, onL
             <Group gap={6} wrap="nowrap"><IconHelpCircle size={16} />{t('ui.help')}</Group>
           </Anchor>
           <Button variant="default" fullWidth leftSection={<IconLogout size={16} />} data-test-subj="shell-logout" onClick={onLogout}>{t('logout')}</Button>
-          <AppVersion app={app} />
+          <Group justify="center" gap="xs">
+            <AppVersion app={app} />
+            {onOpenNews && (
+              <Anchor
+                component="button"
+                type="button"
+                size="xs"
+                display="inline-flex"
+                mih="var(--app-touch-target)"
+                data-test-subj="shell-novita"
+                onClick={() => {
+                  setOpen(false)
+                  onOpenNews()
+                }}
+              >
+                <Flex component="span" align="center">{t('novita.menu')}</Flex>
+              </Anchor>
+            )}
+          </Group>
         </Stack>
       </Popover.Dropdown>
     </Popover>
@@ -128,6 +152,8 @@ export default function AppShell({
   const [sidebarChoice, setSidebarChoice] = useState(null)
   const sidebarOpen = sidebarChoice ?? !(touch && SIDEBAR_CLOSED_IN_TOUCH_ROLES.includes(user?.role))
   const showNav = compact ? navOpen : sidebarOpen
+  const novita = useNovita(app)
+  const userMenuButton = useRef(null)
 
   return (
     <Shell
@@ -172,7 +198,16 @@ export default function AppShell({
                 <IconBell size={20} />
               </ActionIcon>
             </Indicator>
-            <UserMenu user={user} app={app} colorMode={colorMode} toggleColorMode={toggleColorMode} onLanguageChange={onLanguageChange} onLogout={handleLogout} />
+            <UserMenu
+              user={user}
+              app={app}
+              colorMode={colorMode}
+              toggleColorMode={toggleColorMode}
+              onLanguageChange={onLanguageChange}
+              onLogout={handleLogout}
+              onOpenNews={novita.latest.length > 0 ? novita.openLatest : null}
+              buttonRef={userMenuButton}
+            />
           </Group>
         </Group>
       </Shell.Header>
@@ -186,6 +221,7 @@ export default function AppShell({
       <Shell.Main id={MAIN_ID} tabIndex={-1} className={classes.main} style={{ background: 'var(--app-page)', '--app-header-height': `${HEADER_HEIGHT}px` }}>
         <SyncBanner />
         <UpdateBanner />
+        <NovitaBanner novita={novita} showBanner={!PAGES_WITHOUT_NEWS.includes(currentPage)} returnFocusTo={userMenuButton} />
         <PushPrompt user={user} />
         {error && <Box px={{ base: 'md', md: 'xl' }} pt="md"><ErrorAlert error={error} /></Box>}
         <Suspense fallback={<Center py="xl"><Loader /></Center>}>

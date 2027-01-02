@@ -12,13 +12,22 @@ const UNREACHABLE = new Set([502, 503, 504])
 
 const unreachable = (error) => error instanceof NetworkError || (error instanceof ApiError && UNREACHABLE.has(error.status))
 
+const seenListeners = new Set()
+
+// The news up to `version` are seen in this tab (features/novita): the signed-in user's `app`
+// says so at once, until a read of /auth/state/ brings the server's value again.
+export function markVersionSeen(version) {
+  seenListeners.forEach((listener) => listener(version))
+}
+
 // The signed-in user, from /auth/state/. Offline start (docs/specs/fase-2-ux-offline.md §3.2):
 // when the server cannot be reached and this device has the session snapshot of the last user
 // (id, username, role and display flags, at most 24 h old), the app starts with that user
 // marked `session_unverified`. The ConnectivityProvider re-reads the state as soon as the
 // server answers: an expired session then shows the login and the outbox waits for it.
-// `app` is the server's release ({ version, commit }), known only from an authenticated answer:
-// never in the snapshot, so null for an offline start until the server answers.
+// `app` is the server's release and the last one whose news the user has seen ({ version,
+// commit, seen_version }), known only from an authenticated answer: never in the snapshot, so
+// null for an offline start until the server answers.
 // refreshUser() resolves true when the server answered, false otherwise.
 export default function useCurrentUser() {
   const [user, setUser] = useState(null)
@@ -69,6 +78,14 @@ export default function useCurrentUser() {
   useEffect(() => {
     refreshUser()
   }, [refreshUser])
+
+  useEffect(() => {
+    const listener = (version) => setApp((current) => (current ? { ...current, seen_version: version } : current))
+    seenListeners.add(listener)
+    return () => {
+      seenListeners.delete(listener)
+    }
+  }, [])
 
   return { user, app, hasUsers, loading, error, refreshUser, oidcEnabled, oidcAllowLocalLogin }
 }
