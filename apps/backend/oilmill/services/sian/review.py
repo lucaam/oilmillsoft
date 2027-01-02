@@ -271,15 +271,17 @@ def _deadline_reason(value):
     return {"code": code, "text": text_value}
 
 
-def needs_two(line, policy) -> bool:
-    """Four eyes: the policy for every line, or ``sian_rettifica_four_eyes`` for a revision of a
-    line already sent."""
+def four_eyes(policy, *, revision, sent_before) -> bool:
+    """Four eyes: the policy for every line, or ``sian_rettifica_four_eyes`` for a revision of a line already sent
+    (``sent_before``: a callable, read only when it decides)."""
     if policy.sian_four_eyes:
         return True
-    if policy.sian_rettifica_four_eyes and line.revision > 0:
-        return SianOperation.objects.filter(source_key=line.source_key, revision__lt=line.revision,
-                                            status__in=SENT_STATUSES).exists()
-    return False
+    return bool(policy.sian_rettifica_four_eyes and revision > 0 and sent_before())
+
+
+def needs_two(line, policy) -> bool:
+    return four_eyes(policy, revision=line.revision, sent_before=lambda: SianOperation.objects.filter(
+        source_key=line.source_key, revision__lt=line.revision, status__in=SENT_STATUSES).exists())
 
 
 def _parse_acknowledge(value):

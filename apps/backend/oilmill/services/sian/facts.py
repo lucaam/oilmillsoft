@@ -339,11 +339,20 @@ def facts_without_line(params, *, policy=None) -> list:
 
 def bodies_of(page, *, policy=None) -> list:
     """The facts of ``page`` as the API gives them (a fact that turns out to register nothing is left out)."""
+    from .review import four_eyes
+
     policy = policy or register.policy_now()
     page = [(key, reason, spec) for key, reason in page if (spec := sources.spec_for(key, policy=policy)) is not None]
     # the line each fact would make, unsaved (as register.fresh_copy): its source is the one of its future line
     lines = [register._new_line(spec, actor=None) for _key, _reason, spec in page]
     related = _related([spec for _key, _reason, spec in page])
+    # the revision an entry by hand would write and whether the SIAN held an earlier one (review.record_manual), one query
+    heads, sent = {}, set()
+    rows = SianOperation.objects.filter(source_key__in=[key for key, _reason, _spec in page]).order_by()
+    for key, revision, status in rows.values_list("source_key", "revision", "status"):
+        heads[key] = max(heads.get(key, -1), revision)
+        if status in SENT_STATUSES:
+            sent.add(key)
     result = []
     for (key, reason, spec), line in zip(page, lines, strict=True):
         for field in ("customer_id", "tank_id", "bottling_run_id", "ticket_id", "tank_movement_id"):
@@ -371,5 +380,7 @@ def bodies_of(page, *, policy=None) -> list:
             "oil_liters": text(line.oil_liters),
             "pomace_kg": text(line.pomace_kg),
             "actions": ["manual", *(["rebuild"] if reason in DRAFTABLE else [])],
+            # the entry by hand waits for a second user's confirmation
+            "four_eyes_required": four_eyes(policy, revision=heads.get(key, -1) + 1, sent_before=lambda key=key: key in sent),
         })
     return result

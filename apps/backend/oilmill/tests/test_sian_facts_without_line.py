@@ -111,6 +111,32 @@ def test_each_case_is_listed_with_its_reason_and_nothing_else(client):
                                                     cancelled: "cancelled_at_sian"}
 
 
+@pytest.mark.parametrize(("four_eyes", "expected"), [
+    ({}, {"none": False, "discarded": False, "rejected": False, "cancelled_at_sian": False}),
+    # a revision of a line the SIAN holds: only the fact whose registration was sent, then cancelled
+    ({"sian_rettifica_four_eyes": True}, {"none": False, "discarded": False, "rejected": False, "cancelled_at_sian": True}),
+    ({"sian_four_eyes": True}, {"none": True, "discarded": True, "rejected": True, "cancelled_at_sian": True}),
+])
+def test_each_fact_says_whether_its_entry_by_hand_waits_for_a_second_user_as_the_entry_then_does(client, four_eyes, expected):
+    admin = UserFactory(role="admin")
+    AdminPolicy.objects.filter(pk=1).update(sian_four_eyes=False, sian_rettifica_four_eyes=False)
+    facts = {"none": _without_lines(_milling()[1])}
+    _batch, facts["discarded"] = _milling()
+    review.discard(line(facts["discarded"]).id, reason="Bozza scritta per errore dall'ufficio", actor=admin)
+    _batch, facts["rejected"] = _milling()
+    mark_sent(line(facts["rejected"]), status="rejected", number="")
+    facts["cancelled_at_sian"] = _cancelled_at_sian(_milling()[1])
+    AdminPolicy.objects.filter(pk=1).update(**four_eyes)
+    login(client, "admin")
+    rows = {row["source_key"]: row["four_eyes_required"] for row in _listed(client, page_size=200)["results"]}
+    assert {reason: rows[key] for reason, key in facts.items()} == expected
+    for number, (reason, key) in enumerate(facts.items(), start=1):
+        response = post(client, MANUAL, {"source_key": key, "sian_operation_number": f"2026/00070{number}",
+                                         "operation_date": TODAY.isoformat(), "reason": REASON})
+        assert response.status_code == 201, response.content
+        assert response.json()["status"] == ("awaiting_second" if expected[reason] else "accepted"), reason
+
+
 def _transfer(actor):
     """10 kg of a customer's oil moved into an empty tank: its T12, no declassification."""
     source, customer = tank(), producer()
@@ -304,8 +330,8 @@ def test_only_the_administrators_create_the_draft_of_a_fact(client, role):
 
 
 # the facts of the period, the one query of their lines, the millings and the transfers of the candidates, then the
-# fact of the page read and rendered
-QUERY_BUDGET = 35
+# fact of the page read and rendered, with the lines of the page's facts (the four eyes of their entry by hand)
+QUERY_BUDGET = 36
 
 
 def _queries(client):
