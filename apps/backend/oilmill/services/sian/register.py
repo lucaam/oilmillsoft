@@ -745,11 +745,11 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
 def _fact_for_update(source_key, policy) -> tuple:
     """``([source_key], keys left alone)`` for the draft of one fact, under the locks of a new line of it."""
     from .facts import DRAFTABLE, reason_of
-    from .review import lock_key_tanks
+    from .review import lock_key_links
 
     if not isinstance(source_key, str) or not sources.valid_key(source_key) or sources.is_manual_key(source_key):
         raise SianError(400, "invalid_source_key", "Chiave della sorgente non valida.", field="source_key")
-    lock_key_tanks(source_key, policy=policy)  # 7. the tanks its line references, before its rows (12)
+    lock_key_links(source_key, policy=policy)  # 7, 11. the tanks and the lot its line references, before its rows (12)
     rows = [(row.revision, row.status, row.action) for row in lock_key(source_key)]
     # a draft only where the fact never had a line or the SIAN holds its cancellation (a line sent again)
     return [source_key], set() if reason_of(rows) in DRAFTABLE else {source_key}

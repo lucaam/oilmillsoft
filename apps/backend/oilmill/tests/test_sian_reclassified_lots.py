@@ -318,3 +318,26 @@ def test_the_lots_o0_keeps_its_own_warning_when_the_code_o0_is_verified(monkeypa
     assert "lot_form_unverified" not in {result["code"] for result in checks.run([tank_o0], policy=AdminPolicy.get_current())[tank_o0.id]}
     (row,), _status = review.confirm([lot_o0.id], actor=UserFactory(role="admin"), acknowledge=["deadline"])
     assert (row["outcome"], [warning["code"] for warning in row["warnings"]]) == ("confirmation_required", ["lot_form_unverified"])
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_entry_by_hand_of_the_lots_o0_racing_the_lots_reversal_never_deadlocks(monkeypatch):
+    """The O0 of a lot has no tank: the entry locks the lot (11) before the line (12), as the reversal does."""
+    from oilmill.services import stock
+    from oilmill.services.sian import SianError, review
+    from oilmill.tests.lock_helpers import interleave
+
+    run, _fmt, _purchase, _l_line, tank_o0 = _reclassified_lot(monkeypatch, l_sent=True)
+    key = sources.lot_classification_key(int(tank_o0.source_key.split(":")[1]), run.id)
+    admin = UserFactory(role="admin")
+    body = {"source_key": key, "sian_operation_number": "2026/9", "operation_date": timezone.localdate().isoformat(),
+            "reason": "Registrata a mano sul portale", "acknowledge": ["deadline"],
+            "deadline_reason": {"code": "other", "text": "Registrazione fatta sul portale in ritardo"}}
+    reverse = ("reverse", lambda: bottling.reverse_run(run.id, reason="Confezioni contate due volte", actor=admin),
+               [(stock, "lock_tanks")])
+    manual = ("manual", lambda: review.record_manual(body, actor=admin), [(finished_goods, "lock_runs"), (register, "lock_key")])
+    result = interleave(monkeypatch, reverse, manual, refusals=(SianError,))
+    assert result["errors"] == [], result
+    rows = list(SianOperation.objects.filter(source_key=key).order_by("revision").values_list("status", "action", "manual_entry"))
+    # the entry first, then its cancellation with the lot reversed; or the lot reversed first and nothing to enter
+    assert rows in ([("accepted", "insert", True), ("draft", "cancel", False)], [("cancelled", "insert", False)]), rows
