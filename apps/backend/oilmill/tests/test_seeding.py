@@ -155,6 +155,17 @@ def test_seed_e2e_builds_deterministic_dataset_and_is_repeatable():
     _assert_e2e_dataset()
 
 
+def test_seed_e2e_puts_the_sian_four_eyes_back_at_their_defaults():
+    # as a spec that failed before switching them back leaves them
+    policy = AdminPolicy.get_current()
+    AdminPolicy.objects.filter(pk=policy.pk).update(sian_four_eyes=True, sian_rettifica_four_eyes=False)
+
+    seed_e2e(password="Secret123!")
+
+    policy = AdminPolicy.objects.get(pk=policy.pk)
+    assert (policy.sian_four_eyes, policy.sian_rettifica_four_eyes) == (False, True)
+
+
 TODAY_FIXTURES = ["e2e-W1", "e2e-W2", "e2e-W3", "e2e-W4", "e2e-W5", "e2e-WG4", "e2e-W6", "e2e-W7", "e2e-W8",
                   "e2e-W9", "e2e-W10", "e2e-W11", "e2e-W12"]  # in the order of their deliveries
 

@@ -21,6 +21,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from oilmill.models import (
+    AdminPolicy,
     AppConfiguration,
     AuditEvent,
     Booking,
@@ -319,6 +320,9 @@ def _ensure_e2e_user(username, role, password):
     return ensure_user(username, role, password, first_name="E2E", last_name=role)
 
 
+FOUR_EYES_FIELDS = ("sian_four_eyes", "sian_rettifica_four_eyes")
+
+
 @transaction.atomic
 def seed_e2e(password=DEFAULT_E2E_PASSWORD):
     wipe_operational_data()
@@ -338,6 +342,10 @@ def seed_e2e(password=DEFAULT_E2E_PASSWORD):
     config.oil_density_kg_per_l = oil_service.DEFAULT_DENSITY
     config.expected_yield_percent = None
     config.save()
+    # the SIAN four eyes at their defaults: a spec that failed before switching them back would leave
+    # every later run with a second confirmation to give
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(
+        **{name: AdminPolicy._meta.get_field(name).default for name in FOUR_EYES_FIELDS})
     seed_e2e_price_list()
 
     base_address = {
