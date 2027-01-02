@@ -183,4 +183,13 @@ def test_the_facts_without_a_line_of_each_kind_are_those_whose_fact_registers_a_
     returned = {key for key, _reason in facts.facts_without_line({"since": SINCE.isoformat()})}
     specs = {key: sources.spec_for(key, policy=policy) for _moment, key in register._fact_keys(since=SINCE, policy=policy)}
     assert returned == {key for key, spec in specs.items() if spec is not None}
-    assert {key for key in returned if facts.kind_of(key) == kind}, f"the fixture made no fact of {kind} that registers a line"
+    of_kind = {key for key in returned if facts.kind_of(key) == kind}
+    assert of_kind, f"the fixture made no fact of {kind} that registers a line"
+    for key in of_kind:
+        spec = specs[key]
+        if spec["code"] and kind not in UNCODED:
+            assert key in _searched(spec["code"].lower()), (key, spec["code"])
+        if spec["customer_id"]:
+            from oilmill.models import Customer
+
+            assert key in _searched(Customer.objects.get(pk=spec["customer_id"]).customer_number), key

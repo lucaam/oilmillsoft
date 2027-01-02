@@ -740,14 +740,18 @@ def receipt_numbers(numbers) -> str:
     return "/".join(str(number) for number in numbers)[:40]
 
 
+def intake_code(intake) -> str:
+    """AP for the own harvest, else A1/A2/A3 by the supplier's area."""
+    if intake.kind == OliveIntake.KIND_OWN_HARVEST or intake.supplier is None:
+        return "AP"
+    return INTAKE_CODES[countries.counterparty_area(intake.supplier)]
+
+
 def _intake_line(source_key, intakes, day, policy, *, daily):
     """The A1/A2/A3 (AP) of ``intakes`` (one, or a supplier's day)."""
     first = intakes[0]
     supplier = first.supplier
-    if first.kind == OliveIntake.KIND_OWN_HARVEST or supplier is None:
-        code = "AP"
-    else:
-        code = INTAKE_CODES[countries.counterparty_area(supplier)]
+    code = intake_code(first)
     group = merged(partita_group_key(intake.weighing) for intake in intakes)
     provenance = _with_origin(_provenance(group, policy), merge_origins(intake_origin(intake, policy) for intake in intakes))
     receipts = dict(DeliveryReceipt.objects.filter(weighing_id__in=[intake.weighing_id for intake in intakes])
@@ -903,6 +907,17 @@ def sold_to_mill_spec(movement, common, policy):
     return _derived(spec, movement.storage_tank_id, movement.owner_id, policy)
 
 
+def sale_subject(sale) -> tuple:
+    """``(code, customer id, principal id)`` of a bulk sale: S4 to another site of the company, S5 to a third party's
+    deposit, S1/S2/S3 by the buyer's area to the recipient, the buyer as the principal of a triangulation."""
+    if sale.destination == BulkOilSale.DEST_OWN_SITE:
+        return "S4", None, None
+    if sale.destination == BulkOilSale.DEST_THIRD_PARTY_DEPOSIT:
+        return "S5", sale.buyer_id, None
+    principal = sale.buyer_id if sale.recipient_id and sale.recipient_id != sale.buyer_id else None
+    return SALE_CODES[countries.counterparty_area(sale.buyer)], sale.recipient_id or sale.buyer_id, principal
+
+
 def sale_spec(line_id, policy):
     """``sale:<line id>``: S1/S2/S3 by the buyer's area, S5 to a third party's deposit, S4 to another
     site of the company; ``principal_customer`` the buyer of a triangulation (guida v6 p. 83), whose
@@ -916,15 +931,7 @@ def sale_spec(line_id, policy):
     day = local_day(sale.delivered_at)
     if _before_start(day, policy):
         return None
-    principal = None
-    if sale.destination == BulkOilSale.DEST_OWN_SITE:
-        code, customer_id = "S4", None
-    elif sale.destination == BulkOilSale.DEST_THIRD_PARTY_DEPOSIT:
-        code, customer_id = "S5", sale.buyer_id
-    else:
-        code = SALE_CODES[countries.counterparty_area(sale.buyer)]
-        customer_id = sale.recipient_id or sale.buyer_id
-        principal = sale.buyer_id if sale.recipient_id and sale.recipient_id != sale.buyer_id else None
+    code, customer_id, principal = sale_subject(sale)
     note = sale.delivery_note
     document, removed = ("", "", None), frozenset()
     if note is not None and note.status == DeliveryNote.STATUS_ISSUED:
@@ -1377,13 +1384,26 @@ POMACE_DESTINATION_NOTES = {
 CUSTOMER_POMACE_NOTE = "Sansa del conto terzi: codice da scegliere (TG3 o TG9)"
 
 
+def pomace_code(movement) -> tuple:
+    """``(code, suggested code)`` of a pomace exit or return: G<n> of the mill by its destination; the customer's
+    pomace, or a destination without a code, chosen by hand (TG<n>, G9 suggested)."""
+    from ...models import PomaceMovement
+    from ..pomace import DESTINATION_SUFFIX
+
+    suffix = DESTINATION_SUFFIX.get(movement.destination) if movement.kind == PomaceMovement.KIND_EXIT else "3"
+    if movement.owner_id is not None:
+        return None, f"TG{suffix or '9'}"
+    if suffix is None:
+        return None, "G9"
+    return f"G{suffix}", ""
+
+
 def pomace_spec(movement_id, policy):
     """A pomace exit or return (services.pomace): the mill's pomace by its destination (G3,
     G4, G5, G9), a waste or the customer's pomace without a code (``needs_code``: G9, TG<n>
     suggested); the subject is the counterparty of a G3/G4 or the customer whose pomace it is; the
     kg in ``pomace_kg``; the document the issued DDT of the pomace, or the FIR of a waste."""
     from ...models import PomaceMovement
-    from ..pomace import DESTINATION_SUFFIX
 
     PM = PomaceMovement
     movement = PM.objects.select_related("delivery_note", "ticket__campaign").filter(pk=movement_id).first()
@@ -1395,17 +1415,13 @@ def pomace_spec(movement_id, policy):
     if _before_start(day, policy):
         return None
     third = movement.owner_id is not None
-    suffix = DESTINATION_SUFFIX.get(movement.destination) if movement.kind == PM.KIND_EXIT else "3"
+    code, suggested = pomace_code(movement)
+    needs = code is None
     if third:
-        code, needs, suggested = None, True, f"TG{suffix or '9'}"
         notes = CUSTOMER_POMACE_NOTE
         if movement.kind == PM.KIND_CUSTOMER_RETURN:
             notes += f": ritirata dal cliente, {_partita_label(movement.ticket)}"
-    elif suffix is None:
-        code, needs, suggested = None, True, "G9"
-        notes = POMACE_DESTINATION_NOTES.get(movement.destination, "")
     else:
-        code, needs, suggested = f"G{suffix}", False, ""
         notes = POMACE_DESTINATION_NOTES.get(movement.destination, "")
     if movement.destination == PM.DESTINATION_WASTE:
         notes += f"; EER {movement.eer_code}, FIR {movement.fir_number}"
@@ -1590,16 +1606,19 @@ def dop_cert_spec(certification_id, policy):
     return _derived(spec, item.tank_id, None, policy)
 
 
+def lot_sale_code(customer) -> str:
+    """S1/S2/S3 of the packages of a lot of the mill sold with a DDT, by the buyer's area (Italy by default)."""
+    return SALE_CODES.get(countries.counterparty_area(customer) or "it", "S1")
+
+
 def mill_lot_ddt_spec(note, run, lines, policy):
     """``ddt:<id>:run:<run id>`` of a lot of the mill (no owner): the sale of its packages with the DDT
     ``product_sale``, never a T9: S1/S2/S3 by the buyer's area, in litres with the lot, the DDT as its
     document, the lot's category and provenance."""
     if run is None or note.customer_id is None:
         return None
-    from ..countries import counterparty_area
-
     liters = sum((line.liters or ZERO for line in lines), ZERO).quantize(CENT)
-    code = SALE_CODES.get(counterparty_area(note.customer) or "it", "S1")
+    code = lot_sale_code(note.customer)
     return _spec(ddt_key(note.id, run.id), code=code, operation_date=note.issued_on, moment=ddt_moment(note),
                  customer_id=note.customer_id, is_third_party=False, bottling_run_id=run.id, delivery_note_id=note.id,
                  oil_liters=liters, category=lot_category(run, ddt_moment(note)) or oil_categories.DEFAULT,
