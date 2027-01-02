@@ -3,7 +3,7 @@
 moment (guida SIAN v6 §7.1 p. 53; docs/specs/confezionato-lampante-e-attesa.md §3.1). Time fixed on 25/11/2026
 10:00 Europe/Rome: the oil bought on that day, the lot an hour later, the classification of the tank the day after."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from django.utils import timezone
@@ -15,7 +15,7 @@ from oilmill.tests import own_account_helpers as own
 from oilmill.tests.bottling_helpers import criteria_lot, ddt, mill_data
 from oilmill.tests.factories import UserFactory
 from oilmill.tests.label_helpers import mill_lot
-from oilmill.tests.sian_helpers import NOW, line, mark_sent, setup_time
+from oilmill.tests.sian_helpers import NOW, ROME, line, mark_sent, setup_time
 
 pytestmark = pytest.mark.django_db
 REASON = "Analisi chimico-fisica e panel test"
@@ -199,3 +199,32 @@ def test_a_customers_lot_reclassified_with_its_oil_gets_a_t10_and_its_earlier_t9
         "T10", customer.id, True, "140.00", "pending", "evo")
     register.sync_keys([sources.ddt_key(note.id, run.id)], actor=None)
     assert (line(sources.run_key(run.id)).category, line(sources.ddt_key(note.id, run.id)).category) == ("pending", "pending")
+    note.refresh_from_db()
+    assert sources.spec_for(sources.ddt_key(note.id, run.id))["moment"] == note.created_at  # the DDT's creation
+
+
+def _day_26(hour, minute=0):
+    return datetime(2026, 11, 26, hour, minute, tzinfo=ROME)
+
+
+def test_a_classification_at_17_puts_a_breakage_of_10_before_it_and_a_transfer_of_18_after_it(monkeypatch):
+    own.setup(monkeypatch)
+    AdminPolicy.objects.filter(pk=1).update(classification_analysis_required="confirm")
+    storage = own.tank()
+    bulk_oil.record_oil_purchase({"supplier_id": own.supplier("IT").id, "tank_id": storage.id, "kg": "1000.00",
+                                  "category": "pending"}, actor=own.office())
+    _at(monkeypatch, NOW + timedelta(hours=1))
+    run, _warnings, fmt = mill_lot(storage, kg="6.87", units=10, category="pending", acknowledge=["tl_unclassified"])
+    _at(monkeypatch, _day_26(17))
+    item = classifications.record({"tank_id": storage.id, "category_to": "evo", "reason": REASON, **NO_ANALYSIS}, actor=own.office())
+    _at(monkeypatch, _day_26(17, 30))  # recorded after the classification, it happened before it
+    broken, _warnings = finished_goods.record_movement(BottlingRun.objects.get(pk=run.pk), fmt, kind="breakage", units=1,
+                                                       occurred_at=_day_26(10), actor=own.office(),
+                                                       reason="Bottiglia caduta dal bancale")
+    _at(monkeypatch, _day_26(18))
+    shop, _warnings = finished_goods.record_movement(BottlingRun.objects.get(pk=run.pk), fmt, kind="shop_transfer", units=2,
+                                                     occurred_at=None, actor=own.office())
+    spec = sources.spec_for(sources.lot_classification_key(item.id, run.id))
+    assert (timezone.localtime(spec["moment"]), str(spec["oil_liters"])) == (_day_26(17), "6.75")
+    assert timezone.localtime(sources.spec_for(sources.classification_key(item.id))["moment"]) == _day_26(17)
+    assert (line(sources.fg_movement_key(broken.id)).category, line(sources.fg_movement_key(shop.id)).category) == ("pending", "evo")

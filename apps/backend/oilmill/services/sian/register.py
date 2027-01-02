@@ -673,21 +673,23 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
         if floor is not None:
             notes = notes.filter(issued_on__gte=floor)
         for note in notes:
-            moment = timezone.make_aware(datetime.combine(note.issued_on, time.max))
+            moment = sources.ddt_moment(note)
             for run_id in sorted({line.run_id for line in note.lines.all() if line.run_id}):
                 keys.append((moment, sources.ddt_key(note.id, run_id)))
         classifications = OilClassification.objects.filter(reversed_at__isnull=True)
         if floor is not None:
             classifications = classifications.filter(classified_on__gte=floor)
-        for classification_id, day in classifications.values_list("id", "classified_on"):
-            keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.classification_key(classification_id)))
+        for item in classifications.only("id", "classified_on", "created_at"):
+            keys.append((sources.classification_moment(item), sources.classification_key(item.id)))
         # the O0/T10 of the lots "in attesa" a classification reclassified with its tank
         lots = BottlingRun.objects.filter(reversed_at__isnull=True, reclassified_by__reversed_at__isnull=True,
-                                          reclassified_by__isnull=False)
+                                          reclassified_by__isnull=False).select_related("reclassified_by").only(
+            "id", "reclassified_by__id", "reclassified_by__classified_on", "reclassified_by__created_at")
         if floor is not None:
             lots = lots.filter(reclassified_by__classified_on__gte=floor)
-        for run_id, classification_id, day in lots.values_list("id", "reclassified_by_id", "reclassified_by__classified_on"):
-            keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.lot_classification_key(classification_id, run_id)))
+        for run in lots:
+            keys.append((sources.classification_moment(run.reclassified_by),
+                         sources.lot_classification_key(run.reclassified_by_id, run.id)))
         # the C9 of the certifications of the mill's DOP/IGP oil
         from ...models import DopCertification
 
