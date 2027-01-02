@@ -16,7 +16,7 @@ from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from .device_auth import device_has_scope
 from .errors import DomainError
-from .models import UserProfile
+from .models import DeviceToken, UserProfile
 
 SUPERUSER = UserProfile.ROLE_SUPERUSER
 ADMIN = UserProfile.ROLE_ADMIN
@@ -297,8 +297,6 @@ def device_scope_or_roles(scope, *roles, message=None, safe_only=False, device_m
         message = refusal
 
         def has_permission(self, request, view):
-            from .models import DeviceToken
-
             if isinstance(getattr(request, "auth", None), DeviceToken):
                 if not device_has_scope(request, scope):
                     self.message = device_message or refusal
