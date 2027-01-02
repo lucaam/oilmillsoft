@@ -804,3 +804,304 @@ def test_the_script_runs_standalone(repo):
 
     assert result.returncode == 0, result.stderr
     assert "**release v0.1.0**" in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# News ("## Novità" of the pull requests)
+# ---------------------------------------------------------------------------
+NEWS_BODY = (
+    "feat(ui): the version in the user menu (#135)\n\n"
+    "The menu shows the release.\n\n"
+    "## Novità\n"
+    "- Nel menu utente si vede la versione del gestionale.\n"
+    "- Le email degli avvisi dicono che serve il PIN della ricevuta.\n\n"
+    "## Testing done\n"
+    "- `pytest` passes\n\n"
+    "Co-authored-by: A <a@example.com>"
+)
+
+
+def test_reads_the_news_section_up_to_the_next_heading():
+    parsed = change(NEWS_BODY)
+
+    assert parsed.news == (
+        "Nel menu utente si vede la versione del gestionale.",
+        "Le email degli avvisi dicono che serve il PIN della ricevuta.",
+    )
+
+
+def test_a_body_without_the_news_section_has_no_news():
+    assert change("fix(ci): faster cache\n\n## Changes\n- the cache key").news == ()
+    assert change("feat: a").news == ()
+
+
+def test_news_section_details():
+    parsed = change(
+        "fix: x (#3)\r\n\r\n"
+        "Intro.\r\n\r\n"
+        "### Novità:\r\n"
+        "<!-- In italiano, per chi usa il gestionale.\r\n- not a news line -->\r\n"
+        "* La coda si aggiorna da sola\r\n"
+        "  anche sul tablet.\r\n"
+        "-    \r\n"
+        "Un paragrafo che non è una riga.\r\n"
+        "  e nemmeno questa.\r\n"
+        "- La coda si aggiorna da sola anche sul tablet.\r\n"
+        "```\n- in a code block\n```\n"
+        "[skip ci]\r\n"
+        "Co-authored-by: A <a@example.com>\r\n"
+    )
+
+    # bullets with `- ` or `* `, an indented line continues one, comments, empty
+    # bullets, paragraphs, code blocks and repeats left out
+    assert parsed.news == ("La coda si aggiorna da sola anche sul tablet.",)
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("Il **totale** della `ricevuta` è in euro", "Il totale della ricevuta è in euro"),
+        (
+            "Vedi [la guida](https://example.com/manuale/) e ![logo](a.png) e [x][ref]",
+            "Vedi la guida e logo e x",
+        ),
+        ("Il manuale è su <https://example.com/manuale/>", "Il manuale è su https://example.com/manuale/"),
+        ("  spazi   in   più  ", "spazi in più"),
+    ],
+)
+def test_news_lines_are_plain_text(line, expected):
+    assert change(f"feat: a\n\n## Novità\n- {line}").news == (expected,)
+
+
+def test_news_lines_longer_than_160_characters_are_cut_with_an_ellipsis():
+    exact = "a" * 160
+    longer = "parola " * 30
+    parsed = change(f"feat: a\n\n## Novità\n- {exact}\n- {longer}")
+
+    assert parsed.news[0] == exact
+    cut = parsed.news[1]
+    assert len(cut) == 160
+    assert cut.endswith("…")
+    assert cut == longer[:159].rstrip() + "…"
+
+
+def test_release_notes_open_with_the_news_of_the_pull_requests_that_have_some():
+    # criterion 1: two pull requests, only one with "## Novità"
+    result = plan(["fix(ci): faster builds (#140)\n\nNo news here.", NEWS_BODY])
+
+    notes = rv.render_notes(result, repo_url=REPO_URL)
+
+    assert notes.startswith(
+        "### Novità\n\n"
+        "- Nel menu utente si vede la versione del gestionale.\n"
+        "- Le email degli avvisi dicono che serve il PIN della ricevuta.\n\n"
+        "### Features\n"
+    )
+    assert notes.count("### Novità") == 1
+    assert "pytest" not in notes.split("### Features")[0]
+
+
+def test_release_notes_without_news_have_no_news_section():
+    notes = rv.render_notes(plan(["fix: a (#4)", "feat: b (#5)\n\n## Novità\n\n## Why"]))
+
+    assert "Novità" not in notes
+
+
+def test_the_news_of_a_release_are_listed_once_in_the_order_of_its_changes():
+    changes = [
+        change("feat: b\n\n## Novità\n- Due\n- Uno"),
+        change("feat: a\n\n## Novità\n- Uno"),
+    ]
+
+    assert rv.release_news(changes) == ("Due", "Uno")
+
+
+@pytest.mark.parametrize(
+    "moment",
+    [
+        "2027-01-01T23:30:00+00:00",
+        "2027-03-28T00:59:59+00:00",
+        "2027-03-28T01:00:00+00:00",
+        "2027-07-01T22:00:00+00:00",
+        "2027-10-31T00:59:59+00:00",
+        "2027-10-31T01:00:00+00:00",
+        "2026-12-31T22:59:59+00:00",
+    ],
+)
+def test_the_rule_of_the_italian_offset_matches_the_time_zone_database(moment):
+    zoneinfo = pytest.importorskip("zoneinfo")
+    try:
+        rome = zoneinfo.ZoneInfo("Europe/Rome")
+    except zoneinfo.ZoneInfoNotFoundError:
+        pytest.skip("no time zone database")
+    instant = rv.dt.datetime.fromisoformat(moment)
+
+    assert rv.rome_offset(instant) == instant.astimezone(rome).utcoffset()
+    assert rv.local_date(int(instant.timestamp())) == instant.astimezone(rome).date()
+
+
+def test_news_json_and_markdown():
+    releases = [
+        rv.ReleaseNews(
+            Version(0, 6, 0),
+            rv.dt.date(2027, 1, 2),
+            ("Il <b>totale</b> è *in* euro & [altro]", "1. non una lista"),
+        ),
+        rv.ReleaseNews(Version(0, 5, 0), rv.dt.date(2026, 12, 30), ("Prima",)),
+    ]
+
+    assert rv.json.loads(rv.render_news_json(releases)) == {
+        "versions": [
+            {
+                "version": "0.6.0",
+                "date": "2027-01-02",
+                "items": ["Il <b>totale</b> è *in* euro & [altro]", "1. non una lista"],
+            },
+            {"version": "0.5.0", "date": "2026-12-30", "items": ["Prima"]},
+        ]
+    }
+    markdown = rv.render_news_markdown(releases)
+    assert markdown.startswith("---\ntitle: Novità\n")
+    assert (
+        "## Versione 0.6.0\n\nPubblicata il 2 gennaio 2027.\n\n"
+        "- Il \\<b\\>totale\\</b\\> è \\*in\\* euro \\& \\[altro\\]\n"
+        "- 1\\. non una lista\n\n"
+        "## Versione 0.5.0\n\nPubblicata il 30 dicembre 2026.\n\n- Prima\n"
+    ) in markdown
+    assert markdown.index("0.6.0") < markdown.index("0.5.0")
+    assert "Nessuna versione" in rv.render_news_markdown([])
+    assert rv.render_news_json([]) == '{\n  "versions": []\n}\n'
+
+
+def news_commit(repo, monkeypatch, message, when):
+    monkeypatch.setenv("GIT_COMMITTER_DATE", when)
+    monkeypatch.setenv("GIT_AUTHOR_DATE", when)
+    return repo.commit(message)
+
+
+def news_history(repo, monkeypatch):
+    """Three release tags, v0.2.0 with no news; then a commit not tagged yet."""
+    news_commit(repo, monkeypatch, "chore: init", "2026-12-01T10:00:00Z")
+    news_commit(repo, monkeypatch, "feat: a (#1)\n\n## Novità\n- Prima riga.", "2026-12-01T11:00:00Z")
+    repo.tag("v0.1.0")
+    news_commit(repo, monkeypatch, "fix: b (#2)\n\nNo section.", "2026-12-10T12:00:00Z")
+    repo.tag("v0.2.0")
+    news_commit(repo, monkeypatch, "feat: c (#3)\n\n## Novità\n- Terza riga.\n- Quarta riga.", "2026-12-20T09:00:00Z")
+    # 23:30 UTC on the 31st is already 1 January in Rome
+    news_commit(repo, monkeypatch, "fix: d (#4)\n\n## Novità\n- Quinta riga.", "2026-12-31T23:30:00Z")
+    repo.tag("v0.3.0")
+    news_commit(repo, monkeypatch, "feat: e (#5)\n\n## Novità\n- Sesta riga.", "2027-01-02T08:00:00Z")
+
+
+def test_novita_lists_the_releases_with_news_newest_first_with_the_dates_of_their_tags(
+    repo, monkeypatch, tmp_path
+):
+    # criterion 2: three tags, one without news
+    news_history(repo, monkeypatch)
+    output = tmp_path / "public" / "novita.json"
+
+    assert rv.main(["novita", "--repo", str(repo.root), "--format", "json", "--output", str(output)]) == 0
+    first = output.read_bytes()
+    assert rv.json.loads(first) == {
+        "versions": [
+            {"version": "0.3.0", "date": "2027-01-01", "items": ["Quinta riga.", "Terza riga.", "Quarta riga."]},
+            {"version": "0.1.0", "date": "2026-12-01", "items": ["Prima riga."]},
+        ]
+    }
+    # the same git, the same file
+    assert rv.main(["novita", "--repo", str(repo.root), "--format", "json", "--output", str(output)]) == 0
+    assert output.read_bytes() == first
+
+
+def test_novita_puts_the_release_being_cut_at_the_top(repo, monkeypatch):
+    news_history(repo, monkeypatch)
+    git = rv.Git(repo.root)
+
+    releases = rv.news_from_git(git, version=Version(0, 4, 0))
+
+    assert (str(releases[0].version), str(releases[0].date), releases[0].items) == (
+        "0.4.0",
+        "2027-01-02",
+        ("Sesta riga.",),
+    )
+    assert [str(r.version) for r in releases] == ["0.4.0", "0.3.0", "0.1.0"]
+    # the history of an older commit (a republished tag) ends at its tag
+    older = rv.news_from_git(git, ref="v0.3.0", version=Version(0, 3, 0))
+    assert [str(r.version) for r in older] == ["0.3.0", "0.1.0"]
+    with pytest.raises(rv.ReleaseError, match="v0.2.1 is older than the release v0.3.0"):
+        rv.news_from_git(git, version=Version(0, 2, 1))
+
+
+def test_novita_of_a_release_with_no_news_leaves_it_out(repo, monkeypatch):
+    news_history(repo, monkeypatch)
+    repo.tag("v0.4.0")
+    news_commit(repo, monkeypatch, "fix: f (#6)", "2027-01-03T08:00:00Z")
+
+    releases = rv.news_from_git(rv.Git(repo.root), version=Version(0, 4, 1))
+
+    assert [str(r.version) for r in releases] == ["0.4.0", "0.3.0", "0.1.0"]
+
+
+def test_novita_uses_the_date_of_an_annotated_tag(repo, monkeypatch):
+    news_commit(repo, monkeypatch, "feat: a\n\n## Novità\n- Riga.", "2026-12-01T11:00:00Z")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-12-05T11:00:00Z")
+    repo.tag("v0.1.0", annotated=True)
+
+    (release,) = rv.news_from_git(rv.Git(repo.root))
+
+    assert str(release.date) == "2026-12-05"
+
+
+def test_novita_refuses_shallow_clones(repo, monkeypatch, tmp_path):
+    news_history(repo, monkeypatch)
+    clone = tmp_path / "clone"
+    subprocess.run(
+        [GIT, "clone", "-q", "--depth", "1", repo.root.as_uri(), str(clone)],
+        check=True,
+        capture_output=True,
+    )
+
+    with pytest.raises(rv.ReleaseError, match="shallow"):
+        rv.news_from_git(rv.Git(clone))
+
+
+def test_the_novita_command_writes_the_manual_page_standalone(repo, monkeypatch, tmp_path):
+    news_history(repo, monkeypatch)
+    page = tmp_path / "novita.md"
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(SCRIPT),
+            "novita",
+            "--repo",
+            str(repo.root),
+            "--format",
+            "md",
+            "--version",
+            "0.4.0",
+            "--output",
+            str(page),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    text = page.read_text(encoding="utf-8")
+    assert text.startswith("---\ntitle: Novità\n")
+    assert "## Versione 0.4.0\n\nPubblicata il 2 gennaio 2027.\n\n- Sesta riga.\n" in text
+    assert "## Versione 0.3.0\n\nPubblicata il 1 gennaio 2027." in text
+    assert "0.2.0" not in text
+
+
+def test_the_novita_command_refuses_a_malformed_version(repo, capsys):
+    repo.commit("feat: a")
+
+    code = rv.main(["novita", "--repo", str(repo.root), "--format", "json", "--version", "abc"])
+
+    assert code == 1
+    assert "'abc' is not a version" in capsys.readouterr().err

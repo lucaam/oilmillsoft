@@ -38,10 +38,21 @@ exceeds (a tag pushed by hand, or a branch behind ``main``). A republished
 tag must be in the history of the planned commit (the tip of ``main``): the
 workflow skips the gate for it.
 
+The news of a release (shown to the people who use the program: the banner
+of the web app, the "Novità" page of the manual) come from the ``## Novità``
+section of the body of each commit, which is the body of its squash-merged
+pull request: its ``- `` bullets, in Italian, as plain text (no ``**``, no
+backticks, links reduced to their text), at most 160 characters each. The
+release notes open with them (``### Novità``), and ``novita`` writes the
+history of every release that has some (``novita.json`` of the web image,
+the manual page), from the release tags and the history of git.
+
 Commands:
 
     version.py plan                   the next release (a dry run locally)
     version.py check-title "<title>"  what a pull request title releases
+    version.py novita --format json|md [--version X.Y.Z] [--output FILE]
+                                      the news of every release, newest first
 
 Only the standard library: the workflows run it before installing anything.
 """
@@ -49,7 +60,9 @@ Only the standard library: the workflows run it before installing anything.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import enum
+import json
 import os
 import re
 import subprocess
@@ -96,6 +109,38 @@ PR_REFERENCE = re.compile(r"\s+\(#(?P<number>\d+)\)$")
 BREAKING_FOOTER = re.compile(r"^BREAKING[ -]CHANGE: ?(?P<text>.*)$")
 #: Start of a git trailer / Conventional Commits footer (ends a footer text).
 FOOTER = re.compile(r"^[\w-]+(?:: | #)")
+
+#: Heading of the news section of a pull request body (``## Novità``).
+NEWS_HEADING = re.compile(r"^#{1,6}\s+novit[àa]\s*:?\s*#*\s*$", re.IGNORECASE)
+#: Any Markdown heading: it ends the news section.
+HEADING = re.compile(r"^#{1,6}(?:\s|$)")
+#: A bullet of the news section.
+NEWS_BULLET = re.compile(r"^[-*]\s+(?P<text>.*)$")
+#: Longest news line, the ellipsis included.
+NEWS_MAX_LENGTH = 160
+ELLIPSIS = "…"
+#: HTML comments (the hints of the pull request template).
+HTML_COMMENT = re.compile(r"<!--.*?(?:-->|$)", re.DOTALL)
+#: ``![alt](src)``, ``[text](url)``, ``[text][ref]``: the text (or alt) stays.
+MARKDOWN_LINK = re.compile(r"!?\[(?P<text>[^\]]*)\](?:\([^)]*\)|\[[^\]]*\])")
+#: ``<https://...>`` autolinks: the address stays, without the brackets.
+AUTOLINK = re.compile(r"<(?P<url>[a-z][a-z0-9+.-]*:[^<>\s]*)>", re.IGNORECASE)
+#: The time zone of the dates of the news (the mill's, as the program's).
+NEWS_TIME_ZONE = "Europe/Rome"
+ITALIAN_MONTHS = (
+    "gennaio",
+    "febbraio",
+    "marzo",
+    "aprile",
+    "maggio",
+    "giugno",
+    "luglio",
+    "agosto",
+    "settembre",
+    "ottobre",
+    "novembre",
+    "dicembre",
+)
 
 
 class ReleaseError(Exception):
@@ -179,6 +224,9 @@ class Change:
     breaking: bool = False
     #: Texts of the BREAKING CHANGE footers (may be empty).
     notes: tuple[str, ...] = ()
+    #: Lines of the ``## Novità`` section, in Italian, for the people who use
+    #: the program (plain text, at most 160 characters each).
+    news: tuple[str, ...] = ()
 
     @property
     def bump(self) -> Bump:
@@ -247,11 +295,68 @@ def footer_notes(lines: Iterable[str]) -> tuple[bool, tuple[str, ...]]:
     return found, tuple(note.strip() for note in notes if note.strip())
 
 
+def clean_news(text: str) -> str:
+    """A news line as plain text: no ``**``, backticks or links, one line, at
+    most 160 characters (a longer one is cut and ends with «…»)."""
+    text = MARKDOWN_LINK.sub(lambda match: match["text"], text)
+    text = AUTOLINK.sub(lambda match: match["url"], text)
+    text = text.replace("**", "").replace("`", "")
+    text = " ".join(text.split())
+    if len(text) > NEWS_MAX_LENGTH:
+        text = text[: NEWS_MAX_LENGTH - len(ELLIPSIS)].rstrip() + ELLIPSIS
+    return text
+
+
+def news_section(body: str) -> tuple[str, ...]:
+    """The bullets of the ``## Novità`` section of a commit (pull request)
+    body, up to the next heading, cleaned by ``clean_news``.
+
+    A line indented under a bullet continues it; other lines are left out.
+    """
+    bullets: list[list[str]] = []
+    #: The bullet an indented line continues (None after a paragraph).
+    current: list[str] | None = None
+    inside = False
+    fenced = False
+    for line in HTML_COMMENT.sub("", body).splitlines():
+        stripped = line.strip()
+        if stripped.startswith(("```", "~~~")):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        if NEWS_HEADING.match(stripped):
+            inside = True
+            continue
+        if not inside:
+            continue
+        if HEADING.match(stripped):
+            inside = False
+            current = None
+            continue
+        bullet = NEWS_BULLET.match(line)
+        if bullet is not None:
+            current = [bullet["text"]]
+            bullets.append(current)
+        elif current is not None and stripped and line[:1].isspace():
+            current.append(stripped)
+        elif stripped:
+            # A paragraph (or a trailer) ends the bullet above it.
+            current = None
+    items: list[str] = []
+    for parts in bullets:
+        item = clean_news(" ".join(parts))
+        if item and item not in items:
+            items.append(item)
+    return tuple(items)
+
+
 def parse_commit(sha: str, message: str) -> Change:
     """Parse a commit message (header, body and footers)."""
     lines = message.strip().splitlines() or [""]
     header = lines[0].strip()
     breaking_footer, notes = footer_notes(lines[1:])
+    news = news_section("\n".join(lines[1:]))
     pr = None
     reference = PR_REFERENCE.search(header)
     if reference is not None:
@@ -259,12 +364,14 @@ def parse_commit(sha: str, message: str) -> Change:
         header = header[: reference.start()]
     revert = GITHUB_REVERT.match(header)
     if revert is not None:
-        return Change(sha, "revert", "", revert["header"], pr, breaking_footer, notes)
+        return Change(
+            sha, "revert", "", revert["header"], pr, breaking_footer, notes, news
+        )
     match = HEADER.match(header)
     if match is None:
         # Not conventional: listed in the notes, never released by itself
         # (unless it declares a breaking change).
-        return Change(sha, "", "", header, pr, breaking_footer, notes)
+        return Change(sha, "", "", header, pr, breaking_footer, notes, news)
     return Change(
         sha=sha,
         type=match["type"].lower(),
@@ -273,7 +380,16 @@ def parse_commit(sha: str, message: str) -> Change:
         pr=pr,
         breaking=bool(match["bang"]) or breaking_footer,
         notes=notes,
+        news=news,
     )
+
+
+def release_news(changes: Iterable[Change]) -> tuple[str, ...]:
+    """The news lines of a release, in the order of its changes (each once)."""
+    items: list[str] = []
+    for change in changes:
+        items.extend(item for item in change.news if item not in items)
+    return tuple(items)
 
 
 def release_bump(changes: Iterable[Change], previous: Version | None) -> Bump:
@@ -457,6 +573,13 @@ def render_notes(
         raise ReleaseError("nothing to release")
     version = plan.version
     lines: list[str] = []
+    news = release_news(plan.changes)
+    if news:
+        # In Italian, for the people who use the program (the pull requests'
+        # "## Novità" sections).
+        lines.extend(["### Novità", ""])
+        lines.extend(f"- {item}" for item in news)
+        lines.append("")
     if plan.previous is None:
         # The whole history of the repository: too long for the notes (and for
         # the body of a GitHub release).
@@ -602,6 +725,20 @@ class Git:
                 found[version] = name
         return found
 
+    def tag_time(self, name: str) -> int:
+        """When a tag was made (Unix time): the tagger's date of an annotated
+        tag, the committer's date of its commit for a lightweight one (the
+        tags of GitHub releases)."""
+        return int(
+            self(
+                "for-each-ref", "--format=%(creatordate:unix)", f"refs/tags/{name}"
+            ).strip()
+        )
+
+    def commit_time(self, sha: str) -> int:
+        """The committer's date of a commit (Unix time)."""
+        return int(self("log", "-1", "--format=%ct", sha, "--").strip())
+
     def changes(self, revisions: str) -> list[Change]:
         """The commits of ``revisions`` (newest first, merges left out)."""
         output = self("log", "-z", "--no-merges", "--format=%H%n%B", revisions)
@@ -666,6 +803,148 @@ def plan_from_git(
 
 
 # ---------------------------------------------------------------------------
+# The news of every release (novita.json, the manual page)
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class ReleaseNews:
+    """The news lines of one release, with the date of its tag."""
+
+    version: Version
+    date: dt.date
+    items: tuple[str, ...]
+
+
+def _last_sunday(year: int, month: int) -> dt.date:
+    last = dt.date(year + month // 12, month % 12 + 1, 1) - dt.timedelta(days=1)
+    return last - dt.timedelta(days=(last.weekday() - 6) % 7)
+
+
+def rome_offset(moment: dt.datetime) -> dt.timedelta:
+    """The UTC offset of Italy at ``moment`` (aware), by the EU rule: summer
+    time from 01:00 UTC of the last Sunday of March to 01:00 UTC of the last
+    Sunday of October. Used only without the time zone database."""
+    year = moment.year
+    start = dt.datetime.combine(
+        _last_sunday(year, 3), dt.time(1), tzinfo=dt.timezone.utc
+    )
+    end = dt.datetime.combine(
+        _last_sunday(year, 10), dt.time(1), tzinfo=dt.timezone.utc
+    )
+    return dt.timedelta(hours=2 if start <= moment < end else 1)
+
+
+def local_date(timestamp: int) -> dt.date:
+    """The day of a Unix time in Europe/Rome."""
+    moment = dt.datetime.fromtimestamp(timestamp, dt.timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    except ImportError:  # pragma: no cover - Python < 3.9
+        return (moment + rome_offset(moment)).date()
+    try:
+        return moment.astimezone(ZoneInfo(NEWS_TIME_ZONE)).date()
+    except ZoneInfoNotFoundError:
+        # No tz database (a slim image without tzdata): the same day by rule.
+        return (moment + rome_offset(moment)).date()
+
+
+def news_from_git(
+    git: Git, *, ref: str = "HEAD", version: Version | None = None
+) -> list[ReleaseNews]:
+    """The news of every release tag in the history of ``ref``, newest first,
+    only those with some. ``version``: the release being cut, not tagged yet:
+    the commits after the latest tag, with the date of ``ref``'s commit (the
+    date its lightweight tag will have)."""
+    if git.is_shallow():
+        raise ReleaseError(
+            "the clone is shallow: the news need every commit and tag "
+            "(actions/checkout with fetch-depth: 0)"
+        )
+    sha = git.resolve(ref)
+    reachable = git.release_tags("--merged", sha)
+    releases: list[ReleaseNews] = []
+    previous: str | None = None
+    for tagged in sorted(reachable):
+        name = reachable[tagged]
+        revisions = f"{previous}..{name}" if previous else name
+        items = release_news(git.changes(revisions))
+        releases.append(ReleaseNews(tagged, local_date(git.tag_time(name)), items))
+        previous = name
+    if version is not None and version not in reachable:
+        latest = max(reachable, default=None)
+        if latest is not None and version < latest:
+            raise ReleaseError(
+                f"{version.tag} is older than the release {latest.tag} in the "
+                f"history of {sha[:12]}"
+            )
+        revisions = f"{reachable[latest]}..{sha}" if latest else sha
+        items = release_news(git.changes(revisions))
+        releases.append(ReleaseNews(version, local_date(git.commit_time(sha)), items))
+    return [release for release in reversed(releases) if release.items]
+
+
+def render_news_json(releases: Sequence[ReleaseNews]) -> str:
+    """``{"versions": [{"version", "date", "items"}]}``, newest first."""
+    data = {
+        "versions": [
+            {
+                "version": str(release.version),
+                "date": release.date.isoformat(),
+                "items": list(release.items),
+            }
+            for release in releases
+        ]
+    }
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+#: Characters Markdown (and HTML) would read in a news line.
+MARKDOWN_SPECIAL = re.compile(r"([\\`*_\[\]<>{}|~&])")
+#: A line start that Markdown would read as a heading, a list or a quote.
+MARKDOWN_BLOCK_START = re.compile(r"^(#|[-+>]|\d+[.)])")
+
+
+def _markdown_text(text: str) -> str:
+    escaped = MARKDOWN_SPECIAL.sub(r"\\\1", text)
+    return MARKDOWN_BLOCK_START.sub(lambda m: m[0][:-1] + "\\" + m[0][-1], escaped)
+
+
+def italian_date(day: dt.date) -> str:
+    return f"{day.day} {ITALIAN_MONTHS[day.month - 1]} {day.year}"
+
+
+def render_news_markdown(releases: Sequence[ReleaseNews]) -> str:
+    """The "Novità" page of the manual (docs/manuale, Starlight)."""
+    lines = [
+        "---",
+        "title: Novità",
+        "description: Che cosa cambia per chi usa il gestionale, versione per versione.",
+        "---",
+        "",
+        (
+            "<!-- Generata da scripts/release/version.py novita alla pubblicazione"
+            " del manuale: non modificarla a mano. -->"
+        ),
+        "",
+    ]
+    if not releases:
+        lines.extend(["Nessuna versione ha ancora novità.", ""])
+    else:
+        lines.extend(["Le novità di ogni versione, dalla più recente.", ""])
+    for release in releases:
+        lines.extend(
+            [
+                f"## Versione {release.version}",
+                "",
+                f"Pubblicata il {italian_date(release.date)}.",
+                "",
+            ]
+        )
+        lines.extend(f"- {_markdown_text(item)}" for item in release.items)
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+# ---------------------------------------------------------------------------
 # Command line
 # ---------------------------------------------------------------------------
 def default_repo_url() -> str | None:
@@ -709,6 +988,21 @@ def command_plan(args: argparse.Namespace) -> int:
         print(notes)
         if args.notes_file is not None:
             args.notes_file.write_text(notes, encoding="utf-8")
+    return 0
+
+
+def command_novita(args: argparse.Namespace) -> int:
+    version = Version.parse(args.version) if args.version else None
+    releases = news_from_git(Git(args.repo), ref=args.ref, version=version)
+    render = render_news_json if args.format == "json" else render_news_markdown
+    text = render(releases)
+    if args.output is None:
+        sys.stdout.write(text)
+    else:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(text, encoding="utf-8")
+        count = sum(len(release.items) for release in releases)
+        print(f"{args.output}: {len(releases)} versions, {count} news lines")
     return 0
 
 
@@ -757,6 +1051,25 @@ def build_parser() -> argparse.ArgumentParser:
     title = commands.add_parser("check-title", help="lint a pull request title")
     title.add_argument("title")
     title.set_defaults(handler=command_check_title)
+
+    novita = commands.add_parser(
+        "novita", help="the news of every release (novita.json, the manual page)"
+    )
+    novita.add_argument("--repo", type=Path, help="git working tree (default: cwd)")
+    novita.add_argument("--ref", default="HEAD", help="history to read (HEAD)")
+    novita.add_argument(
+        "--format",
+        required=True,
+        choices=["json", "md"],
+        help="json: novita.json of the web image; md: the manual page",
+    )
+    novita.add_argument(
+        "--version",
+        metavar="X.Y.Z",
+        help="the release being cut (no tag yet): its news at the top",
+    )
+    novita.add_argument("--output", type=Path, help="write here (default: stdout)")
+    novita.set_defaults(handler=command_novita)
     return parser
 
 
