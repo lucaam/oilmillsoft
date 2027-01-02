@@ -1,0 +1,200 @@
+"""The facts without a line of every kind follow ``sources.spec_for``: the list returns every fact that registers a line
+and none that registers nothing, and its search finds each one by the code and the subject of its line. One fact (or
+two, one registering nothing) of each kind, built through the services, every register line then removed. Time fixed
+on 25/11/2026 10:00 Europe/Rome."""
+
+from datetime import date, timedelta
+
+import pytest
+from django.utils import timezone
+
+from oilmill.models import AdminPolicy, Campaign, PomaceMovement, QueueTicket, SianOperation
+from oilmill.services import bottling, bulk_oil, delivery_notes, finished_goods, molenda, pomace, stock
+from oilmill.services.sian import certifications, classifications, facts, register, sources
+from oilmill.tests import own_account_helpers as own
+from oilmill.tests import pomace_helpers as wh
+from oilmill.tests import retail_helpers
+from oilmill.tests.bottling_helpers import criteria_lot, ddt, mill_data
+from oilmill.tests.factories import UserFactory
+from oilmill.tests.label_helpers import mill_lot, mill_oil
+from oilmill.tests.sian_helpers import NOW, TODAY, D, complete, deposit, producer, tank
+from oilmill.tests.stock_helpers import price_list
+
+pytestmark = pytest.mark.django_db
+SINCE = date(2025, 7, 1)
+REASON = "Analisi chimico-fisica e panel test"
+NO_ANALYSIS = {"acknowledge": ["analysis_missing"], "override_reason": "Analisi registrata fuori dal gestionale"}
+DOP = {"certification": "dop", "certification_name": "Terra di Bari"}
+# the kinds whose code the search reads without the fact's line (a movement's code rests on its whole register)
+UNCODED = ("movement", "mix", "declass")
+
+
+@pytest.fixture(autouse=True)
+def fixed_time(monkeypatch):
+    own.setup(monkeypatch)
+    mill_data()
+    AdminPolicy.objects.filter(pk=1).update(classification_analysis_required="confirm", sian_pomace_percent=D("40.00"))
+
+
+def _admin():
+    return UserFactory(role="admin")
+
+
+def _batch_third():
+    complete()
+    deposit(tank(), customer=producer())
+
+
+def _batch_own():
+    for olives in ("1250.000", "800.000"):
+        ticket = own.own_partita([own.own_weighing(own.supplier(), olives)])
+        own.mill(ticket, own.tank())
+    QueueTicket.objects.filter(pk=ticket.pk).update(olives_kg=0)  # a milling without olives registers no B3
+
+
+def _movement():
+    admin, source, customer = _admin(), tank(), producer()
+    deposit(source, customer=customer, kg="100.00", actor=admin)
+    stock.transfer(from_tank=source, to_tank=tank(), owner=customer, kg=D("10.00"), reason="Travaso nella botte vuota", actor=admin)
+    bulk_oil.record_oil_purchase({"supplier_id": own.supplier().id, "tank_id": own.tank().id, "kg": "500.00", "category": "evo"},
+                                 actor=own.office())
+
+
+def _mix():
+    admin, storage, customer = _admin(), tank(), producer()
+    deposit(storage, customer=customer, kg="100.00", actor=admin, weighing_fields=DOP)
+    _ticket, batch = complete(customer=customer, kg="20.00", actor=admin)
+    stock.change_destination(batch.id, sian_mode="t0b", tank_id=storage.id, actor=admin, acknowledge=["tank_mixed_origin"])
+
+
+def _run():
+    mill_lot()
+    criteria_lot(producer())
+    _customer, _storage, _order, run, _five, _one = criteria_lot(producer(), labelled=False)
+    bottling.record_labelling(run.id, actor=own.office())
+    # a TL1 labelled today whose packages all went back with a DDT dated yesterday: its TL2 labels nothing
+    customer, _storage, _order, gone, five, one = criteria_lot(producer(), labelled=False, performed_at=NOW - timedelta(days=2))
+    bottling.record_labelling(gone.id, actor=own.office())
+    ddt(customer, [(gone, five, 29), (gone, one, 5)], issued_on=(TODAY - timedelta(days=1)).isoformat(),
+        backdate_reason="DDT compilato a mano il giorno prima")
+
+
+def _ddt():
+    customer, _storage, _order, run, five, _one = criteria_lot(producer())
+    ddt(customer, [(run, five, 2)])
+    lot, _warnings, fmt = mill_lot()
+    delivery_notes.issue_product_sale(customer=own.buyer(), lines=[{"run_id": lot.id, "format_id": fmt.id, "units": 24}],
+                                      actor=own.office())
+
+
+def _settlement():
+    price_list()
+    AdminPolicy.objects.filter(pk=1).update(molenda_tank_required=False)
+    admin = _admin()
+    ticket, _batch = complete(kg="48.00", actor=admin)
+    molenda.record(ticket.id, actor=admin, payment_mode="oil", acknowledge=["molenda_without_tank"])
+
+
+def _declass():
+    admin, source, dop_tank, customer = _admin(), tank(), tank(), producer()
+    deposit(source, customer=customer, kg="100.00", actor=admin)
+    deposit(dop_tank, customer=producer(), kg="50.00", actor=admin, weighing_fields=DOP)
+    stock.transfer(from_tank=source, to_tank=dop_tank, owner=customer, kg=D("10.00"), reason="Travaso nella botte del DOP",
+                   actor=admin, acknowledge=["tank_mixed_origin"])
+
+
+def _classification():
+    classifications.record({"tank_id": mill_oil(category="pending").id, "category_to": "evo", "reason": REASON, **NO_ANALYSIS},
+                           actor=_admin())
+
+
+def _lot_classification():
+    storage = mill_oil(category="pending", days=30)
+    lots = []
+    for days in (2, 1):
+        run, _warnings, fmt = mill_lot(storage, kg="6.87", units=10, fmt=lots[0][1] if lots else None, category="pending",
+                                       acknowledge=["tl_unclassified"], performed_at=timezone.now() - timedelta(days=days))
+        lots.append((run, fmt))
+    # every bottle of the second lot broken before the classification: its O0 registers nothing
+    finished_goods.record_movement(lots[1][0], lots[1][1], kind="breakage", units=10, occurred_at=timezone.now() - timedelta(hours=1),
+                                   actor=own.office(), reason="Bancale caduto dal carrello")
+    classifications.record({"tank_id": storage.id, "category_to": "evo", "reason": REASON, **NO_ANALYSIS}, actor=_admin())
+
+
+def _pomace():
+    PomaceMovement.objects.create(kind=PomaceMovement.KIND_OPENING_BALANCE, direction=PomaceMovement.DIRECTION_IN, kg=D("5000.00"),
+                                  occurred_at=NOW - timedelta(days=20), campaign=Campaign.for_date(TODAY),
+                                  reason="Giacenza iniziale verificata")
+    pomace.record_exit({"destination": "pomace_plant", "kg": "321.00", "counterparty_id": wh.company().id}, actor=own.office())
+    pomace.record_inventory({"physical_kg": "4000.00"}, actor=own.office())
+
+
+def _intake():
+    own.own_weighing(own.supplier())
+    own.own_weighing(None, "50.000")  # the own harvest (AP)
+    own.policy(a1_aggregation="daily_per_supplier")
+    own.own_weighing(own.supplier(), "400.000")
+
+
+def _sale():
+    storage = own.tank()
+    bulk_oil.record_oil_purchase({"supplier_id": own.supplier().id, "tank_id": storage.id, "kg": "6000.00", "category": "evo"},
+                                 actor=own.office())
+    bulk_oil.record_bulk_sale({"buyer_id": own.buyer().id, "lines": [{"tank_id": storage.id, "kg": "5000.00",
+                                                                     "unit_price": "8.0000", "vat_rate": "4.00"}]},
+                              actor=own.office())
+
+
+def _retail():
+    run, _fmt, item_article, _price = retail_helpers.counter()
+    retail_helpers.sold(run, item_article, 2, issued_on=TODAY)
+
+
+def _fg_movement():
+    run, _warnings, fmt = mill_lot()
+    finished_goods.record_movement(run, fmt, kind="gift", units=2, occurred_at=None, actor=own.office())
+
+
+def _dop_cert():
+    storage = own.tank()
+    bulk_oil.record_oil_purchase({"supplier_id": own.supplier().id, "tank_id": storage.id, "kg": "500.00", "category": "evo",
+                                  "purchased_at": (timezone.now() - timedelta(days=20)).isoformat(), **DOP}, actor=own.office())
+    certifications.record({"tank_id": storage.id, "kg": "500.00", "certificate_number": "CERT-2026-118",
+                           "certificate_date": (TODAY - timedelta(days=2)).isoformat(), "certifying_body": "Organismo di controllo Prova",
+                           "certified_at": (timezone.now() - timedelta(days=2)).isoformat()}, actor=own.office())
+
+
+BUILDERS = {
+    "batch_third": (_batch_third, "batch"), "batch_own": (_batch_own, "batch"), "movement": (_movement, "movement"),
+    "mix": (_mix, "mix"), "run": (_run, "run"), "ddt": (_ddt, "ddt"), "settlement": (_settlement, "settlement"),
+    "declass": (_declass, "declass"), "classification": (_classification, "classification"),
+    "lot_classification": (_lot_classification, "classification"), "pomace": (_pomace, "pomace"),
+    "pomace_inventory": (_pomace, "pomace_inventory"), "intake": (_intake, "intake"), "intake_day": (_intake, "intake_day"),
+    "sale": (_sale, "sale"), "retail": (_retail, "retail"), "fg_movement": (_fg_movement, "fg_movement"),
+    "dop_cert": (_dop_cert, "dop_cert"),
+}
+
+
+def _searched(needle) -> set:
+    return {key for key, _reason in facts.facts_without_line({"since": SINCE.isoformat(), "q": needle})}
+
+
+@pytest.mark.parametrize("name", list(BUILDERS))
+def test_the_facts_without_a_line_of_each_kind_are_those_whose_fact_registers_a_line(name):
+    build, kind = BUILDERS[name]
+    build()
+    SianOperation.objects.all().delete()
+    policy = AdminPolicy.get_current()
+    returned = {key for key, _reason in facts.facts_without_line({"since": SINCE.isoformat()})}
+    specs = {key: sources.spec_for(key, policy=policy) for _moment, key in register._fact_keys(since=SINCE, policy=policy)}
+    assert returned == {key for key, spec in specs.items() if spec is not None}
+    of_kind = {key for key in returned if facts.kind_of(key) == kind}
+    assert of_kind, f"the fixture made no fact of {kind} that registers a line"
+    for key in of_kind:
+        spec = specs[key]
+        if spec["code"] and kind not in UNCODED:
+            assert key in _searched(spec["code"].lower()), (key, spec["code"])
+        if spec["customer_id"]:
+            from oilmill.models import Customer
+
+            assert key in _searched(Customer.objects.get(pk=spec["customer_id"]).customer_number), key

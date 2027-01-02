@@ -4,10 +4,11 @@ import { Button, Checkbox, Group, List, Modal, NativeSelect, Paper, Skeleton, St
 import { IconCheck, IconCircleX, IconUsers } from '@tabler/icons-react'
 import { ApiError, apiFetch } from '../../lib/api'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { ErrorAlert, Notice } from '../../ui'
+import { ErrorAlert, Notice, useConfirmation } from '../../ui'
 import { CheckInfo, checkDetail, checkLabel } from './SianChecks'
 import {
-  DEADLINE_REASON_CODES, REASON_MAX, REASON_MIN, failedChecks, lineName, paths, reasonState, sianErrorText, useIdempotentSend,
+  CONFIRM_DONE_OUTCOMES, DEADLINE_REASON_CODES, REASON_MAX, REASON_MIN, confirmResultText, failedChecks, lineName, paths, reasonState, sianErrorText,
+  useIdempotentSend,
 } from './sianApi'
 
 // What the review of the selected lines says (from the checks, then from a partial answer of the
@@ -45,8 +46,9 @@ export function reviewOf(lines, resultsById, username) {
 // `sian-confirm-ack-<code>`) and, for a late registration, the reason with its code
 // (`sian-confirm-deadline-code`, `sian-confirm-deadline-text`, 10-300 characters). "Conferma"
 // (`sian-confirm-submit`) sends POST /sian/operations/confirm/ {ids, acknowledge, deadline_reason?}
-// with an Idempotency-Key. A line whose answer is not `confirmed`/`awaiting_second` stays in the
-// review with what the server said; `onDone(counts)` when every line went through, or on close.
+// with an Idempotency-Key. A line whose answer is not `confirmed`, `awaiting_second` or `accepted`
+// (an entry by hand another user confirms) stays in the review with what the server said;
+// `onDone(counts)` when every line went through, or on close.
 // The checks run once for the ids of the lines it opened with (and again only with "Riprova"):
 // the parent may reload the same lines on every `sian.updated` (a check stores its results and
 // publishes it), and a new array of the same lines must never re-run the checks nor reset the
@@ -57,12 +59,16 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
   const [pending, setPending] = useState(lines)
   const [results, setResults] = useState(new Map())
   const [acknowledged, setAcknowledged] = useState(new Set())
-  const [deadlineCode, setDeadlineCode] = useState(DEADLINE_REASON_CODES[0])
+  // no default: the malfunction attested by AGEA excludes the liability, the user says it
+  const [deadlineCode, setDeadlineCode] = useState('')
   const [deadlineText, setDeadlineText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [serverFourEyes, setServerFourEyes] = useState(false)
-  const [totals, setTotals] = useState({ confirmed: 0, awaiting_second: 0 })
+  const [totals, setTotals] = useState({ confirmed: 0, awaiting_second: 0, accepted: 0 })
+  // the last answer that asked to confirm some lines again: the submit is armed again after it
+  const [askedAgain, setAskedAgain] = useState(null)
+  const confirmation = useConfirmation(askedAgain)
   const sender = useIdempotentSend()
   const busyRef = useRef(false)
   const username = user?.username ?? null
@@ -107,8 +113,8 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
   const review = useMemo(() => reviewOf(pending, results, username), [pending, results, username])
   const deadline = review.warnings.find((warning) => warning.code === 'deadline')
   const allAcknowledged = review.warnings.every((warning) => acknowledged.has(warning.code))
-  const deadlineOk = !deadline || !acknowledged.has('deadline') || reasonState(deadlineText) === 'ok'
-  const canSubmit = phase === 'review' && review.candidates.length > 0 && allAcknowledged && deadlineOk && !busy
+  const deadlineOk = !deadline || !acknowledged.has('deadline') || (DEADLINE_REASON_CODES.includes(deadlineCode) && reasonState(deadlineText) === 'ok')
+  const canSubmit = phase === 'review' && review.candidates.length > 0 && allAcknowledged && deadlineOk && !busy && (!askedAgain || confirmation.armed)
 
   const toggle = (code) => (event) => {
     const checked = event.target.checked
@@ -120,7 +126,8 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
     })
   }
 
-  const close = () => onClose?.(totals.confirmed + totals.awaiting_second > 0 ? totals : null)
+  const doneCount = CONFIRM_DONE_OUTCOMES.reduce((sum, outcome) => sum + totals[outcome], 0)
+  const close = () => onClose?.(doneCount > 0 ? totals : null)
 
   const submit = async () => {
     if (busyRef.current || !canSubmit) return
@@ -148,11 +155,10 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
         }
       }
       const rows = data?.results ?? []
-      const done = rows.filter((row) => row.outcome === 'confirmed' || row.outcome === 'awaiting_second')
-      const next = {
-        confirmed: totals.confirmed + done.filter((row) => row.outcome === 'confirmed').length,
-        awaiting_second: totals.awaiting_second + done.filter((row) => row.outcome === 'awaiting_second').length,
-      }
+      const done = rows.filter((row) => CONFIRM_DONE_OUTCOMES.includes(row.outcome))
+      const next = Object.fromEntries(CONFIRM_DONE_OUTCOMES.map((outcome) => [
+        outcome, totals[outcome] + done.filter((row) => row.outcome === outcome).length,
+      ]))
       setTotals(next)
       const doneIds = new Set(done.map((row) => row.id))
       const outcome = new Map(rows.map((row) => [row.id, row]))
@@ -169,6 +175,7 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
       })
       const remaining = pending.filter((line) => !doneIds.has(line.id) && outcome.get(line.id)?.outcome !== 'not_found'
         && outcome.get(line.id)?.outcome !== 'not_confirmable')
+      setAskedAgain(rows.some((row) => row.outcome === 'confirmation_required') ? rows : null)
       const sameUser = rows.filter((row) => row.outcome === 'four_eyes_same_user').map((row) => row.id)
       setPending(remaining.map((line) => (sameUser.includes(line.id) ? { ...line, status: 'awaiting_second', confirmed_by: username } : line)))
       // the acknowledgements stay for the codes already accepted; a deadline without a valid reason is asked again
@@ -185,7 +192,6 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
     }
   }
 
-  const doneCount = totals.confirmed + totals.awaiting_second
   return (
     <Modal opened onClose={close} size={720} title={t('sian.confirm.title', { count: lines.length })}
       attributes={{ content: { 'data-test-subj': 'sian-confirm-modal' } }}>
@@ -202,7 +208,7 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
           <>
             {doneCount > 0 && (
               <Notice tone="success" icon={<IconCheck size={18} />} data-test-subj="sian-confirm-result"
-                title={t('sian.confirm.partial', { confirmed: totals.confirmed, awaiting: totals.awaiting_second })} />
+                title={confirmResultText(t, totals, { partial: true })} />
             )}
             <Stack gap={4} data-test-subj="sian-confirm-summary">
               <Text size="sm">{t('sian.confirm.summary', { count: review.candidates.length })}</Text>
@@ -257,7 +263,8 @@ export default function SianConfirmModal({ lines, user, policy, onClose, onDone 
                   {deadline && (
                     <>
                       <NativeSelect label={t('sian.confirm.deadline_code')} value={deadlineCode} onChange={(event) => setDeadlineCode(event.currentTarget.value)}
-                        data={DEADLINE_REASON_CODES.map((code) => ({ value: code, label: t(`sian.deadline_reasons.${code}`) }))}
+                        data={[{ value: '', label: t('sian.confirm.deadline_code_choose') },
+                          ...DEADLINE_REASON_CODES.map((code) => ({ value: code, label: t(`sian.deadline_reasons.${code}`) }))]}
                         data-test-subj="sian-confirm-deadline-code" />
                       <Textarea label={t('sian.confirm.deadline_text')} autosize minRows={2} maxLength={REASON_MAX}
                         description={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}

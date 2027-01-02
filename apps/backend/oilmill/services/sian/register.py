@@ -4,6 +4,7 @@ follows it, a confirmation that changes is dropped, a line sent gets a revision 
 load, the date of a T0A/T0B) are kept. ``registration_seq`` comes at the first confirmation
 (``numbering.allocate``, the last lock). Locks: every row of the keys by increasing id."""
 
+import hashlib
 import logging
 from datetime import datetime, time, timedelta
 from decimal import Decimal
@@ -40,6 +41,7 @@ from . import (
     REJECTED,
     SENT_STATUSES,
     UPDATE,
+    SianError,
     ledger,
     normalize_category,
     sources,
@@ -80,6 +82,11 @@ REASON_DEFAULT_CHANGE = "Dati della sorgente cambiati"
 REASON_DEFAULT_GONE = "Fatto non più presente nel gestionale"
 REASON_REINSERT = "Fatto di nuovo presente dopo l'annullamento"
 LITER_MILLI = Decimal("0.001")
+# the key of ``content_snapshot`` that keeps an entry by hand until its second confirmation (review.record_manual)
+MANUAL_PENDING = "manual_pending"
+# the fields of ``content`` compared only when the snapshot has them: a confirmation taken before they were in it holds
+SNAPSHOT_SINCE = frozenset({"subject_digest"})
+RELATED = ("customer", "principal_customer", "tank", "tank_to")
 
 
 # --- small helpers -----------------------------------------------------------------------------
@@ -112,6 +119,17 @@ def due_for(line, *, today=None):
     return created + timedelta(days=registration_term(created))
 
 
+def manual_pending(line):
+    """The entry by hand of ``line`` awaiting a second user (four eyes): ``{sian_operation_number, operation_date, reason}``."""
+    snapshot = line.content_snapshot if isinstance(line.content_snapshot, dict) else {}
+    return snapshot.get(MANUAL_PENDING)
+
+
+def at_sian(line) -> bool:
+    """Whether the SIAN holds ``line``: sent, or entered by hand on the portal and awaiting its second confirmation."""
+    return line.status in SENT_STATUSES or manual_pending(line) is not None
+
+
 def is_discarded(line) -> bool:
     """A line the office discarded (``discard``): cancelled with its marker, never brought back."""
     return line.status == CANCELLED and isinstance(line.content_snapshot, dict) and "discarded" in line.content_snapshot
@@ -134,9 +152,22 @@ def same_content(current, snapshot) -> bool:
         if key in snapshot:
             if snapshot[key] != value:
                 return False
-        elif value not in (None, "", False):
+        elif key not in SNAPSHOT_SINCE and value not in (None, "", False):
             return False
     return True
+
+
+def subject_digest(line) -> str:
+    """A digest of what the file names of the line's subjects and tanks: CUAA, SIAN subject code, tank code."""
+    from ..compliance import effective_cuaa
+
+    parts = []
+    for customer in (line.customer if line.customer_id else None, line.principal_customer if line.principal_customer_id else None):
+        parts.extend((effective_cuaa(customer), customer.sian_subject_code or "") if customer is not None else ("", ""))
+    parts.extend(tank.sian_code or "" if tank is not None else "" for tank in (line.tank if line.tank_id else None,
+                                                                             line.tank_to if line.tank_to_id else None))
+    # the snapshot compares them without keeping a tax code (the file reads them at the export)
+    return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
 
 
 def content(line) -> dict:
@@ -187,6 +218,7 @@ def content(line) -> dict:
         "notes": line.notes,
         "correction_reason": line.correction_reason,
         "corrects_id": line.corrects_id,
+        "subject_digest": subject_digest(line),
     }
 
 
@@ -427,6 +459,8 @@ def _revision(head, spec, *, actor, reason, action, base):
 def sync(source_key, *, actor, reason="", spec=MISSING, policy=None, _retry=True):
     """Bring the lines of ``source_key`` in line with its fact (module doc). Returns the lines
     created or changed. Called inside the caller's transaction; never raises for missing data."""
+    if sources.is_manual_key(source_key):
+        return []  # no fact behind it: what the office recorded is the source
     policy = policy or policy_now()
     if spec is MISSING:
         spec = sources.spec_for(source_key, policy=policy)
@@ -444,7 +478,8 @@ def sync(source_key, *, actor, reason="", spec=MISSING, policy=None, _retry=True
         if not rows:
             return []
         head = rows[-1]
-        sent = [row for row in rows if row.status in SENT_STATUSES]
+        # an entry by hand awaiting its second user is on the portal already: a revision corrects it, as a line sent
+        sent = [row for row in rows if at_sian(row)]
         last_sent = sent[-1] if sent else None
         if spec is None:
             return _gone(head, last_sent, actor=actor, reason=reason)
@@ -454,10 +489,10 @@ def sync(source_key, *, actor, reason="", spec=MISSING, policy=None, _retry=True
 def _gone(head, last_sent, *, actor, reason):
     reason = reason or REASON_DEFAULT_GONE
     if last_sent is None or last_sent.action == CANCEL:
-        if head.status in OPEN_STATUSES:
+        if head.status in OPEN_STATUSES and not at_sian(head):
             return [_cancel(head, actor=actor, reason=reason)]
         return []
-    if head.status in OPEN_STATUSES:
+    if head.status in OPEN_STATUSES and not at_sian(head):
         if head.action == CANCEL:
             return []
         # the revision still open becomes the cancellation, with the original's quantities
@@ -485,15 +520,14 @@ def _previous_reason(line) -> str:
 
 def _present(head, last_sent, spec, *, actor, reason):
     registered = last_sent is not None and last_sent.action != CANCEL
-    if last_sent is not None and not registered and not is_discarded(head) and (
-            head.status in SENT_STATUSES or head.status == CANCELLED):
+    if last_sent is not None and not registered and not is_discarded(head) and (at_sian(head) or head.status == CANCELLED):
         # the SIAN holds the cancellation and no live registration of the fact, which is
         # back: it is registered again (a new insert), whatever the payload of the line cancelled
         line = _revision(head, spec, actor=actor, reason=reason or REASON_REINSERT, action=INSERT, base=head)
         return [line] if line is not None else []
     reason = reason or REASON_DEFAULT_CHANGE
     restorable = head.status == CANCELLED and not is_discarded(head) and last_sent is None
-    if head.status in OPEN_STATUSES or restorable:
+    if (head.status in OPEN_STATUSES and not at_sian(head)) or restorable:
         before = audit_data(head)
         previous = head.status
         changed = apply_spec(head, spec)
@@ -521,7 +555,7 @@ def _present(head, last_sent, spec, *, actor, reason):
     # a head sent, rejected, discarded, or cancelled after a line sent: a revision when needed
     base = last_sent if last_sent is not None else head
     candidate = _new_line(spec, actor=actor, revision=head.revision + 1, base=base)
-    reference = head if head.status in SENT_STATUSES or is_discarded(head) else base
+    reference = head if at_sian(head) or is_discarded(head) else base
     if head.status != REJECTED and payload(candidate) == payload(reference):
         return []
     action = UPDATE if registered else INSERT
@@ -562,7 +596,7 @@ def drop_unsent_for_ticket(ticket_id, *, actor, reason):
     deleted = []
     for key in keys:
         rows = lock_key(key)
-        if any(row.submission_id or row.manual_entry or row.status in SENT_STATUSES + (REJECTED,) for row in rows):
+        if any(row.submission_id or row.manual_entry or at_sian(row) or row.status == REJECTED for row in rows):
             continue
         ids = [row.id for row in rows]
         for row in sorted(rows, key=lambda item: -item.revision):
@@ -639,14 +673,23 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
         if floor is not None:
             notes = notes.filter(issued_on__gte=floor)
         for note in notes:
-            moment = timezone.make_aware(datetime.combine(note.issued_on, time.max))
+            moment = sources.ddt_moment(note)
             for run_id in sorted({line.run_id for line in note.lines.all() if line.run_id}):
                 keys.append((moment, sources.ddt_key(note.id, run_id)))
         classifications = OilClassification.objects.filter(reversed_at__isnull=True)
         if floor is not None:
             classifications = classifications.filter(classified_on__gte=floor)
-        for classification_id, day in classifications.values_list("id", "classified_on"):
-            keys.append((timezone.make_aware(datetime.combine(day, time.max)), sources.classification_key(classification_id)))
+        for item in classifications.only("id", "classified_on", "created_at"):
+            keys.append((sources.classification_moment(item), sources.classification_key(item.id)))
+        # the O0/T10 of the lots "in attesa" a classification reclassified with its tank
+        lots = BottlingRun.objects.filter(reversed_at__isnull=True, reclassified_by__reversed_at__isnull=True,
+                                          reclassified_by__isnull=False).select_related("reclassified_by").only(
+            "id", "reclassified_by__id", "reclassified_by__classified_on", "reclassified_by__created_at")
+        if floor is not None:
+            lots = lots.filter(reclassified_by__classified_on__gte=floor)
+        for run in lots:
+            keys.append((sources.classification_moment(run.reclassified_by),
+                         sources.lot_classification_key(run.reclassified_by_id, run.id)))
         # the C9 of the certifications of the mill's DOP/IGP oil
         from ...models import DopCertification
 
@@ -699,15 +742,34 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
     return keys
 
 
-def rebuild(*, actor, since=None, ticket_id=None):
+def _fact_for_update(source_key, policy) -> tuple:
+    """``([source_key], keys left alone)`` for the draft of one fact, under the locks of a new line of it."""
+    from .facts import DRAFTABLE, reason_of
+    from .review import lock_key_links
+
+    if not isinstance(source_key, str) or not sources.valid_key(source_key) or sources.is_manual_key(source_key):
+        raise SianError(400, "invalid_source_key", "Chiave della sorgente non valida.", field="source_key")
+    lock_key_links(source_key, policy=policy)  # 7, 11. the tanks and the lot its line references, before its rows (12)
+    rows = [(row.revision, row.status, row.action) for row in lock_key(source_key)]
+    # a draft only where the fact never had a line or the SIAN holds its cancellation (a line sent again)
+    return [source_key], set() if reason_of(rows) in DRAFTABLE else {source_key}
+
+
+def rebuild(*, actor, since=None, ticket_id=None, source_key=None):
     """Create the drafts missing for the facts (ADMINS): idempotent, a key with any line
-    (a discarded one included) is left alone, and nothing before ``sian_registry_start_date``.
+    (a discarded one included) is left alone, and nothing before ``sian_registry_start_date``;
+    ``source_key`` one fact only, also when the SIAN holds its cancellation.
     Returns ``{created, existing, skipped, operation_ids, ticket_ids}``."""
+    if source_key is not None and (since is not None or ticket_id is not None):
+        raise SianError(400, "invalid_value", "Indica il fatto oppure il periodo e la partita.", field="source_key")
     policy = policy_now()
     created, existing, skipped, tickets = [], 0, 0, set()
     with transaction.atomic():
-        keys = [key for _moment, key in _fact_keys(since=since, ticket_id=ticket_id, policy=policy)]
-        present = set(SianOperation.objects.filter(source_key__in=keys).values_list("source_key", flat=True))
+        if source_key is not None:
+            keys, present = _fact_for_update(source_key, policy)
+        else:
+            keys = [key for _moment, key in _fact_keys(since=since, ticket_id=ticket_id, policy=policy)]
+            present = set(SianOperation.objects.filter(source_key__in=keys).values_list("source_key", flat=True))
         for key in dict.fromkeys(keys):
             if key in present:
                 existing += 1
@@ -723,6 +785,7 @@ def rebuild(*, actor, since=None, ticket_id=None):
                     tickets.add(line.ticket_id)
         counts = {"created": len(created), "existing": existing, "skipped": skipped}
         audit("sian.rebuilt", {**counts, "since": since.isoformat() if since else None, "ticket_id": ticket_id,
+                               **({"source_key": source_key} if source_key is not None else {}),
                                "operation_ids": created[:200]}, actor=actor)
         publish(created, actor=actor)
     return {**counts, "operation_ids": created, "ticket_ids": sorted(tickets)}
@@ -738,4 +801,7 @@ def fresh_copy(line, *, policy=None):
     for field in COPY_FIELDS:
         setattr(copy, field, getattr(line, field))
     apply_spec(copy, spec)
+    for name in RELATED:  # the subjects and tanks the line holds already, read at the export under its lock
+        if getattr(copy, f"{name}_id") is not None and getattr(copy, f"{name}_id") == getattr(line, f"{name}_id"):
+            setattr(copy, name, getattr(line, name))
     return copy

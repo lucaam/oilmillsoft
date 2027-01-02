@@ -146,6 +146,8 @@ export const CAPABILITIES = Object.freeze({
   'plant.read': STAFF,
   'plant.devices': ADMINS,
   'plant.policy': ADMINS,
+  // the SIAN four eyes turned off: PATCH /admin-policy/sian/ answers 403 superuser_required to anyone else
+  'sian.four_eyes_off': Object.freeze(['superuser']),
 })
 
 // own keys only: a name such as "constructor" is no capability and no group

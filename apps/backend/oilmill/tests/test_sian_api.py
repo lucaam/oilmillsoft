@@ -7,6 +7,7 @@ from datetime import datetime, time, timedelta
 
 import pytest
 from django.db import connection
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from oilmill.models import AdminPolicy, AuditEvent, SianOperationCode, StorageTank
@@ -334,6 +335,24 @@ def test_the_policy_section_and_the_masked_operator_cuaa(client):
     assert set(errors["errors"]) == {"sian_check_policies", "sian_export_adapter", "sian_confirm_roles", "stock_adjustment_roles",
                                      "sian_operator_cuaa"}
     assert set(errors["errors"]["sian_check_policies"]) == {"code_valid", "nope", "deadline"}
+
+
+@pytest.mark.parametrize("field", ["sian_four_eyes", "sian_rettifica_four_eyes"])
+def test_only_a_superuser_switches_the_four_eyes_off_an_admin_switches_them_on(client, field):
+    url = "/api/v1/admin-policy/sian/"
+    AdminPolicy.objects.filter(pk=1).update(**{field: True})
+    admin = login(client, "admin")
+    refused = patch(admin, url, {field: False, "sian_due_warning_days": 5})
+    assert (refused.status_code, refused.json()["code"], refused.json()["field"]) == (403, "superuser_required", field)
+    policy = AdminPolicy.objects.get(pk=1)
+    assert (getattr(policy, field), policy.sian_due_warning_days) == (True, 2)
+    assert not AuditEvent.objects.filter(event_type="policy.changed").exists()
+    assert patch(admin, url, {field: True}).status_code == 200  # left on: nothing to refuse
+    superuser = login(Client(), "superuser")
+    assert (patch(superuser, url, {field: False}).status_code, getattr(AdminPolicy.objects.get(pk=1), field)) == (200, False)
+    assert (patch(admin, url, {field: True}).status_code, getattr(AdminPolicy.objects.get(pk=1), field)) == (200, True)
+    events = AuditEvent.objects.filter(event_type="policy.changed", payload__section="sian").order_by("id")
+    assert [(event.actor_id, event.after[field]) for event in events] == [(superuser.user.id, False), (admin.user.id, True)]
 
 
 # --- privacy of the events ---------------------------------------------------------------------------------

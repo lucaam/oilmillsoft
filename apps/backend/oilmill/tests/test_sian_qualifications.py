@@ -23,6 +23,7 @@ from oilmill.services.sian import SianError, certifications, checks, review, sou
 from oilmill.tests.bottling_helpers import ROLES, STAFF, login, post
 from oilmill.tests.factories import CustomerFactory, OliveIntakeFactory, SianOperationFactory, UserFactory
 from oilmill.tests.label_helpers import R, article, mill_data, mill_lot, mill_oil, office_user, tank, template, texts
+from oilmill.tests.sian_helpers import mark_sent
 
 pytestmark = pytest.mark.django_db
 D = Decimal
@@ -93,6 +94,7 @@ def _certify(storage, kg="500.00", *, days=2, actor=None):
 def test_b1_the_s1_of_a_mill_lot_in_litres_with_its_lot_is_confirmed():
     mill_data()
     run, _warnings, fmt = mill_lot()
+    mark_sent(_line(sources.run_key(run.id)))  # the lot's L before its exits, as the loads of a tank
     note, _warnings = delivery_notes.issue_product_sale(customer=_buyer(), lines=[{"run_id": run.id, "format_id": fmt.id, "units": 24}],
                                                         actor=office_user())
     line = _line(sources.ddt_key(note.id, run.id))
@@ -398,3 +400,31 @@ def test_m2_a_wholesale_return_names_the_customer_and_its_ddt():
         finished_goods.record({"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1, "customer_id": buyer.id},
                               actor=office_user())
     assert refused.value.code == "invalid_counterparty"
+
+
+@pytest.mark.parametrize("kind", ["shop_transfer", "gift"])
+def test_an_exit_of_a_lot_in_attesa_recorded_before_the_block_is_never_confirmed(kind):
+    from oilmill.models import FinishedGoodsMovement as FGM
+    from oilmill.services import sian_hooks
+
+    run, _warnings, fmt = mill_lot(mill_oil(category="pending"), category="pending", acknowledge=["tl_unclassified"])
+    mark_sent(_line(sources.run_key(run.id)))
+    # an S9 (S6) of a lot "in attesa" written before the finished goods refused it
+    movement = FGM.objects.create(run=run, format=fmt, units=2, liters=D("1.50"), kind=kind, direction=FGM.DIRECTION_OUT,
+                                  occurred_at=timezone.now())
+    sian_hooks.on_finished_goods_movement(movement, actor=None)
+    line = _line(sources.fg_movement_key(movement.id))
+    assert (line.code.code, line.category) == ({"shop_transfer": "S9", "gift": "S6"}[kind], "pending")
+    result = _checks(line)["category_consistent"]
+    assert (result["passed"], result["problems"]) == (False, ["pending_sold"])
+    outcome = _confirm(line)
+    assert (outcome["outcome"], [check["code"] for check in outcome["checks"]]) == ("check_failed", ["category_consistent"])
+
+
+def test_a_sale_of_oil_in_attesa_fails_its_category():
+    line = SianOperationFactory(source_key="manual:" + "b" * 32, code=_code("S1"), is_third_party=False, olives_kg=None,
+                                oil_kg=D("10.00"), oil_liters=None, category="pending", origin_code="1",
+                                tank=tank(code="S1P", sian_code="IT-S1P"), customer=_buyer())
+    result = _checks(line)["category_consistent"]
+    assert (result["passed"], result["problems"]) == (False, ["pending_sold"])
+    assert "non si vende" in result["message"]

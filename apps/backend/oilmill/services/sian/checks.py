@@ -76,6 +76,8 @@ CHECKS = {
     "deadline": (WARN, False),
     "density_range": (WARN, False),
     "code_unverified": (WARN, False),
+    # the classification of a lot in litres, whatever the code's verification for the tanks
+    "lot_form_unverified": (WARN, True),
     "fascicolo": (WARN, False),
     "establishment_code": (WARN, False),
 }
@@ -89,6 +91,8 @@ DOCUMENT_WARN_CODES = frozenset({"T6", "C4", "T0A", "T0B"}) | POMACE_DOCUMENT_CO
     "A1", "A2", "A3", "C0", "C1", "C2", "S1", "S2", "S3", "S4", "S5",
 })
 DENSITY_MIN, DENSITY_MAX = Decimal("0.9000"), Decimal("0.9300")
+# the sales, the gift and the transfer to the company's shop: never of oil "in attesa" (category_consistent)
+SOLD_CODES = frozenset({"S0", "S1", "S2", "S3", "S6", "S9"})
 # the mill's weighing receipt is the document of an A1 until the invoice comes (to be verified with the ICQRF)
 REAL_DOCUMENTS = frozenset({"ddt", "customer_ddt", "invoice", "commercial", "receipt", "certificate"})
 # the codes that read the density of their milling (T0A/T0B, the own milling's B3 and B2)
@@ -219,7 +223,7 @@ def _unit_checks(results, line):
         results.add(line, "quantity_positive", line.action == CANCEL or positive, "Le quantità devono essere maggiori di zero.")
         return
     has_kg, has_liters = line.oil_kg is not None, line.oil_liters is not None
-    unit = code.unit
+    unit = "l" if lot_change_form(line) else code.unit
     if unit == "kg":
         ok = has_kg and not has_liters
     elif unit == "l":
@@ -251,11 +255,19 @@ def packaged_form(line) -> bool:
     return code is not None and code.unit == UNIT_KG_OR_LITERS and line.oil_liters is not None and line.oil_kg is None
 
 
+def lot_change_form(line) -> bool:
+    """Whether ``line`` classifies a packaged lot: a change code in litres with the lot and no tank."""
+    # the code table has the kg of a tank; the lot in litres follows docs/specs/confezionato-lampante-e-attesa.md
+    # §3.1, to be verified with the ICQRF (lot_form_unverified)
+    return (ledger.code_of(line) in CATEGORY_CHANGE_CODES - TRANSFER_CODES and line.bottling_run_id is not None
+            and line.tank_id is None and line.oil_liters is not None and line.oil_kg is None)
+
+
 def _lot_checks(results, line):
     code = line.code if line.code_id else None
     if code is None:
         return
-    if code.requires_lot or code.code == "T9" or packaged_form(line):
+    if code.requires_lot or code.code == "T9" or packaged_form(line) or lot_change_form(line):
         run = line.bottling_run if line.bottling_run_id else None
         ok = run is not None and (line.action == CANCEL or run.reversed_at is None)
         details = {"bottling_run_id": line.bottling_run_id}
@@ -284,6 +296,9 @@ def _category_checks(results, line, simulation_violations):
             problems.append("classification_from_pending")
     elif code in ("T11", "O1") and line.category_end == oil_categories.PENDING:
         problems.append("classification_from_pending")
+    if code in SOLD_CODES and line.category == oil_categories.PENDING and line.action != CANCEL:
+        # guida v6 §7.7 p. 56: "in attesa di classificazione" only for oil not put on sale yet
+        problems.append("pending_sold")
     expected = sorted({item for violation in simulation_violations if violation["kind"] == "category"
                        for item in violation["categories"]})
     if expected:
@@ -295,6 +310,7 @@ def _category_checks(results, line, simulation_violations):
         "classification_from_pending": "La classificazione (T10, O0) parte dall'olio in attesa; un cambio di categoria (T11, O1) "
                                        "non torna in attesa.",
         "not_in_stock": "Lo scarico non ha la categoria della giacenza che scarica.",
+        "pending_sold": "L'olio in attesa di classificazione non si vende, non si regala e non va al punto vendita.",
     }
     problems = list(dict.fromkeys(problems))
     results.add(line, "category_consistent", not problems, message[problems[0]] if problems else "",
@@ -396,7 +412,7 @@ def _subject_check(results, line):
 
 def _tank_check(results, line):
     code = line.code if line.code_id else None
-    if code is None or not code.requires_tank or packaged_form(line):
+    if code is None or not code.requires_tank or packaged_form(line) or lot_change_form(line):
         return  # the packaged form of a code in kg or litres has its lot, not a tank
     missing = []
     if line.tank_id is None:
@@ -480,22 +496,31 @@ def _stock_checks(results, lines, policy, request_ids, *, export=False):
             continue
         for line_id in simulation.touched[(violation["tank_id"], violation["owner_id"])] & set(request_ids):
             by_line[line_id].append(violation)
+    # the packaged oil of the lots, in litres by category (the lot's own O0 changes it)
+    requested = [line for line in lines if line.id in request_ids and ledger.lot_effects(line)]
+    if requested:
+        lot_rows = [by_id.get(row.id, row) for row in ledger.lot_rows({line.bottling_run_id for line in requested}, statuses=statuses,
+                                                                      include_ids=request_ids)]
+        for violation in ledger.lot_violations(ledger.effective(lot_rows)):
+            targets = [violation["line_id"]] if violation["line_id"] in request_ids else [
+                line.id for line in requested if line.bottling_run_id == violation["bottling_run_id"]]
+            for line_id in targets:
+                by_line[line_id].append(violation)
     for line in lines:
         if is_pomace(line):  # the pomace has its own stock (_pomace_stock_checks)
             continue
         if ledger.code_of(line) in OLIVE_ONLY_CODES:  # the olives have theirs (_olive_stock_checks)
             continue
-        if not ledger.effects(line) and line.action != CANCEL:
+        if not ledger.effects(line) and not ledger.lot_effects(line) and line.action != CANCEL:
             continue
         negative = [violation for violation in by_line.get(line.id, []) if violation["kind"] == "negative"]
-        first = negative[0] if negative else None
+        first = negative[0] if negative else {}
         results.add(line, "stock_non_negative", not negative,
                     "La giacenza del registro diventerebbe negativa: conferma prima (o insieme) i carichi." if negative else "",
-                    tank_id=first["tank_id"] if first else None,
-                    customer_id=first["owner_id"] if first else None,
-                    category=first["category"] if first else None,
-                    available_kg=text(first["available_kg"]) if first else None,
-                    required_kg=text(first["required_kg"]) if first else None)
+                    tank_id=first.get("tank_id"), customer_id=first.get("owner_id"), bottling_run_id=first.get("bottling_run_id"),
+                    category=first.get("category"), available_kg=text(first.get("available_kg")),
+                    required_kg=text(first.get("required_kg")), available_liters=text(first.get("available_liters")),
+                    required_liters=text(first.get("required_liters")))
     return by_line
 
 
@@ -712,6 +737,9 @@ def run(lines, *, policy, request_ids=None, today=None, official=False, suggesti
                         operation_date=line.operation_date.isoformat(), today=today.isoformat())
         _unit_checks(results, line)
         _lot_checks(results, line)
+        if lot_change_form(line):
+            results.add(line, "lot_form_unverified", False, "La classificazione di un lotto in litri è da verificare con l'ICQRF.",
+                        operation_code=ledger.code_of(line))
         # the olives have no category (B3's oil has)
         if ((ledger.code_of(line) not in ("", "Z") or line.needs_code) and not is_pomace(line)
                 and ledger.code_of(line) not in OLIVE_ONLY_CODES):

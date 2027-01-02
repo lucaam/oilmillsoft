@@ -292,8 +292,9 @@ def test_a1_the_reversal_is_for_the_admins_and_cancels_the_line(client, admin):
 
 def test_a1_a_line_recorded_by_hand_without_a_fact(client, admin):
     storage, customer, t0b = _pending_tank(admin)
+    mark_sent(t0b)  # a line recorded by hand passes the blocking checks of a confirmation: the oil it classifies is there
     admin_client = login(client, "admin")
-    body = {"code": "T10", "operation_date": (TODAY - timedelta(days=1)).isoformat(), "sian_operation_number": "2026/T10-1",
+    body = {"code": "T10", "operation_date": TODAY.isoformat(), "sian_operation_number": "2026/T10-1",
             "reason": "Classificazione inserita sul portale", "tank_id": storage.id, "customer_id": customer.id,
             "oil_kg": "100.00", "category": "pending", "category_end": "evo"}
     response = post(admin_client, f"{OPS}manual/", body)

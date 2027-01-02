@@ -18,6 +18,7 @@ from django.utils.dateparse import parse_date
 
 from ... import oil_categories
 from ...models import AdminPolicy, Campaign, Customer, OilAnalysis, SianOperation, SianOperationCode, StorageTank
+from ...permissions import SUPERUSER, has_role
 from ..audit import record as audit
 from ..common import start_of, user_or_none
 from . import (
@@ -134,23 +135,30 @@ def lines_for_update(ids):
     return list(SianOperation.objects.select_for_update(of=("self",)).select_related(*LINE_RELATED).filter(pk__in=ids).order_by("id"))
 
 
-def lock_key_tanks(source_key, *, policy=None) -> dict:
-    """The tanks a new line of ``source_key`` may reference (those of its rows and of its fact now),
-    locked by id before the key's rows (§1.4: the tanks, then the SIAN lines). A revision or a
-    manual line written under the rows' lock references them, and its deferred foreign keys are
-    checked at the commit: with the rows only it would deadlock with a reversal of the fact (of a
-    lot, of a movement), which holds the tank and waits for the rows."""
+def lock_key_links(source_key, *, policy=None) -> dict:
+    """The tanks, then the lots, a new line of ``source_key`` may reference (those of its rows and of
+    its fact now), locked by id before the key's rows (§1.4: the tanks, the lots, then the SIAN
+    lines). A revision or a manual line written under the rows' lock references them, and its
+    deferred foreign keys are checked at the commit: with the rows only it would deadlock with a
+    reversal of the fact (of a lot, of a movement), which holds the tank and the lot and waits for
+    the rows. Returns the tanks."""
+    from .. import finished_goods
     from ..stock import lock_tanks  # services.stock imports the hooks, which import this package
 
     if not source_key:
         return {}
-    tanks = set()
-    for pair in SianOperation.objects.filter(source_key=source_key).values_list("tank_id", "tank_to_id"):
-        tanks.update(pair)
+    tanks, runs = set(), set()
+    for tank_id, tank_to_id, run_id in SianOperation.objects.filter(source_key=source_key).values_list(
+            "tank_id", "tank_to_id", "bottling_run_id"):
+        tanks.update((tank_id, tank_to_id))
+        runs.add(run_id)
     spec = sources.spec_for(source_key, policy=policy)
     if spec is not None:
         tanks.update((spec["tank_id"], spec["tank_to_id"]))
-    return lock_tanks(*tanks)
+        runs.add(spec["bottling_run_id"])
+    locked = lock_tanks(*tanks)
+    finished_goods.lock_runs(*runs)
+    return locked
 
 
 def line_for_update(pk):
@@ -194,7 +202,15 @@ def _official(policy) -> bool:
 
 
 def run_checks(lines, *, policy, request_ids=None):
-    return checks.run(lines, policy=policy, request_ids=request_ids, official=_official(policy), suggestions=suggestions_for(lines))
+    """``checks.run`` of ``lines``, the results of each as its line reads them (``line_results``)."""
+    lines = list(lines)
+    results = checks.run(lines, policy=policy, request_ids=request_ids, official=_official(policy), suggestions=suggestions_for(lines))
+    return {line.id: line_results(line, results[line.id]) for line in lines}
+
+
+def line_results(line, results) -> list:
+    """The results of ``line``: those of an entry by hand waiting for its second user as ``manual_results``."""
+    return manual_results(results) if register.manual_pending(line) is not None else results
 
 
 def _store(line, results) -> bool:
@@ -339,6 +355,8 @@ def confirm(ids, *, actor, acknowledge=None, deadline_reason=None):
                 line.status = CONFIRMED
                 line.second_confirmed_by = user_or_none(actor)
                 line.second_confirmed_at = now
+                if register.manual_pending(line) is not None:
+                    _accept_pending(line, actor=actor)  # the SIAN has it already: the second user's eyes make it accepted
                 event = "sian.second_confirmed"
             else:
                 line.confirmed_by = user_or_none(actor)
@@ -380,7 +398,8 @@ def _immutable(line):
 
 
 def unconfirm(pk, *, reason, actor):
-    """A line ``confirmed`` or ``awaiting_second``, not exported yet, back to ``draft``."""
+    """A line ``confirmed`` or ``awaiting_second``, not exported yet, back to ``draft``; an entry by hand waiting for
+    its second user is withdrawn (``sian.manual_withdrawn`` with the number withdrawn)."""
     reason = clean_reason(reason)
     with transaction.atomic():
         line = line_for_update(pk)
@@ -389,11 +408,20 @@ def unconfirm(pk, *, reason, actor):
         if line.status not in (CONFIRMED, AWAITING_SECOND):
             raise SianError(409, "not_confirmed", "La riga non è confermata.", operation_id=line.id, current_status=line.status)
         before = register.audit_data(line)
-        line.status = DRAFT
+        pending = register.manual_pending(line)
+        # an entry by hand of no fact waiting for its second user is withdrawn: as a draft it would leave in a file
+        line.status = CANCELLED if sources.is_manual_key(line.source_key) else DRAFT
         register.clear_confirmation(line)
         line.save()
-        audit("sian.unconfirmed", {**register.audit_data(line), "previous_status": before["status"], "reason": reason},
-              actor=actor, target=line, before=before, after=register.audit_data(line))
+        if pending is not None:
+            # the operation the office said was on the portal leaves the register: who, why and which number
+            audit("sian.manual_withdrawn", {**register.audit_data(line), "previous_status": before["status"], "reason": reason,
+                                            "sian_operation_number": pending["sian_operation_number"],
+                                            "operation_date": pending["operation_date"]},
+                  actor=actor, target=line, before=before, after=register.audit_data(line))
+        else:
+            audit("sian.unconfirmed", {**register.audit_data(line), "previous_status": before["status"], "reason": reason},
+                  actor=actor, target=line, before=before, after=register.audit_data(line))
         register.publish([line.id], actor=actor)
     return line
 
@@ -432,8 +460,8 @@ def rettifica(pk, *, reason, actor, action=UPDATE):
     if action not in (UPDATE, CANCEL):
         raise SianError(400, "invalid_action", "Azione della rettifica: update o cancel.", field="action")
     with transaction.atomic():
-        # 7. the tanks the revision references, before the rows (12)
-        lock_key_tanks(SianOperation.objects.filter(pk=pk).values_list("source_key", flat=True).first())
+        # 7, 11. the tanks and the lot the revision references, before the rows (12)
+        lock_key_links(SianOperation.objects.filter(pk=pk).values_list("source_key", flat=True).first())
         line = line_for_update(pk)
         rows = register.lock_key(line.source_key)
         head = rows[-1]
@@ -499,6 +527,67 @@ def _mark_manual(line, *, actor, day, number, reason):
     line.content_snapshot = register.content(line)
 
 
+def _enter_manual(line, *, actor, day, number, reason, policy):
+    """``line`` recorded by hand: ``accepted``, or with four eyes ``awaiting_second`` first confirmed by who entered it."""
+    if line.status == AWAITING_SECOND or needs_two(line, policy):
+        # the number, the date and the content as they are now wait in the snapshot: a confirmation another user gives
+        # after reading them closes the entry, whoever confirmed the line before
+        line.status = AWAITING_SECOND
+        line.needs_review = False
+        line.confirmed_by, line.confirmed_at = user_or_none(actor), _now()
+        line.second_confirmed_by = line.second_confirmed_at = None
+        line.due_date = register.due_for(line)
+        register.allocate_seq(line)
+        line.content_snapshot = {**register.content(line), register.MANUAL_PENDING: {
+            "sian_operation_number": number, "operation_date": day.isoformat(), "reason": reason}}
+        return
+    _mark_manual(line, actor=actor, day=day, number=number, reason=reason)
+
+
+def _late_reason(line, data, policy):
+    """The reason of the delay of an entry by hand past its term, as a confirmation asks it: None when on time."""
+    late = (timezone.localdate() - line.due_date).days
+    if late <= 0:
+        return None
+    acknowledged = _parse_acknowledge(data.get("acknowledge"))
+    reason = _deadline_reason(data.get("deadline_reason"))
+    warning = {"code": "deadline", "severity": checks.WARN, "passed": False, "message": "Registrazione tardiva: il termine è scaduto.",
+               "due_date": line.due_date.isoformat(), "days_late": late, "reason_codes": list(checks.DEADLINE_REASON_CODES)}
+    if "deadline" in acknowledged and reason is not None:
+        return reason
+    if "deadline" in acknowledged:
+        warning["reason_required"] = True
+    raise SianError(409, "confirmation_required", "Registrazione tardiva: conferma l'avviso e indica il motivo del ritardo.",
+                    warnings=[warning])
+
+
+def _late_audit(reason) -> dict:
+    return {"deadline_reason_code": reason["code"], "deadline_reason": reason["text"]} if reason else {}
+
+
+def _accept_pending(line, *, actor):
+    """The entry by hand ``line`` waited for, accepted at its second confirmation."""
+    pending = register.manual_pending(line)
+    _mark_manual(line, actor=actor, day=parse_date(pending["operation_date"]), number=pending["sian_operation_number"],
+                 reason=pending["reason"])
+
+
+def manual_results(results) -> list:
+    """The checks of an entry by hand: its deadline is a warning whatever the policy, asking the reason of the delay."""
+    # the operation is on the portal already: refusing it would leave the register without it
+    return [{**result, "severity": checks.WARN} if result["code"] == "deadline" else result for result in results]
+
+
+def _block_checks(line, policy):
+    """The checks of the line recorded by hand (saved, in the caller's transaction): a failed ``block`` refuses it."""
+    results = run_checks([line], policy=policy, request_ids={line.id})[line.id]
+    blocks = checks.failed(results, checks.BLOCK)
+    if blocks:
+        raise SianError(409, "check_failed", "La riga non supera i controlli bloccanti.", checks=blocks)
+    line.check_results = results
+    SianOperation.objects.filter(pk=line.pk).update(check_results=results)
+
+
 def _save_manual(line, *, creating):
     """The new line in a savepoint: a hook writing the same (key, revision) meanwhile is
     a 409 to retry, never a 500."""
@@ -534,7 +623,8 @@ def _kg(value, field="oil_kg"):
 def record_manual_without_fact(data, *, actor):
     """A line entered by hand on the portal with no fact of the system behind it:
     a classification or a change of category (T10/T11 of a customer's oil, O0/O1 of the mill's)
-    or the generic Z (notes mandatory). Key ``manual:<hex>``; ``accepted``, ``manual_entry``; it
+    or the generic Z (notes mandatory). Key ``manual:<hex>``; ``accepted``, ``manual_entry`` (with four eyes and
+    the checks of ``record_manual``; a classification with its analysis, as the draft of a milling); it
     counts in the register view of the stock like any line (a TL of extra vergine after a manual
     T10 of that tank passes ``category_consistent``). Body: ``{code, operation_date,
     sian_operation_number, reason, tank_id, customer_id (null: the mill), oil_kg, category,
@@ -596,10 +686,17 @@ def record_manual_without_fact(data, *, actor):
             origin_specific_end=origin_specific.strip() if code_value in CHANGE_CODES and end_with_origin else "",
             notes=notes.strip(), created_by=user_or_none(actor),
         )
-        _mark_manual(line, actor=actor, day=day, number=number, reason=reason)
+        line.operation_date, line.campaign = day, Campaign.for_date(day)
+        if code_value in CHANGE_CODES:
+            # a classification or a change of category rests on its analysis as the draft of a milling does
+            line.category_analysis = _category_analysis(category_end, policy, line)
+        line.due_date = register.due_for(line)
+        late = _late_reason(line, data, policy)
+        _enter_manual(line, actor=actor, day=day, number=number, reason=reason, policy=policy)
         _save_manual(line, creating=True)
-        audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": line.sian_operation_number,
-                                       "reason": reason, "without_fact": True},
+        _block_checks(line, policy)
+        audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": number,
+                                       "reason": reason, "without_fact": True, **_late_audit(late)},
               actor=actor, target=line, after=register.audit_data(line))
         register.publish([line.id], actor=actor)
     return line
@@ -608,9 +705,10 @@ def record_manual_without_fact(data, *, actor):
 def record_manual(data, *, actor):
     """``POST /sian/operations/manual/``: a line already entered by hand on the SIAN portal
     (``manual_entry``, ``accepted``, its SIAN number), on the same source key: the open line of
-    the key becomes it, or a new one (a new revision after a rejection or a cancellation). Without
-    ``source_key`` and with a ``code`` among T10, O0, T11, O1, Z: a line with no fact behind it
-    (``record_manual_without_fact``)."""
+    the key becomes it, or a new one (a new revision after a rejection or a cancellation). With four
+    eyes it waits in ``awaiting_second``, confirmed by who entered it, for another user's confirmation;
+    a failed ``block`` check refuses it (409 ``check_failed``). Without ``source_key`` and with a ``code`` among T10, O0, T11,
+    O1, Z: a line with no fact behind it (``record_manual_without_fact``)."""
     data = data if isinstance(data, dict) else {}
     key = data.get("source_key")
     if key in (None, "") and data.get("code") is not None:
@@ -622,7 +720,7 @@ def record_manual(data, *, actor):
     reason = clean_reason(data.get("reason"))
     policy = register.policy_now()
     with transaction.atomic():
-        lock_key_tanks(key, policy=policy)  # 7. the tanks the line references, before the rows (12)
+        lock_key_links(key, policy=policy)  # 7, 11. the tanks and the lot the line references, before the rows (12)
         rows = register.lock_key(key)
         head = rows[-1] if rows else None
         if head is not None and head.status in SENT_STATUSES and head.action != CANCEL:
@@ -643,10 +741,13 @@ def record_manual(data, *, actor):
             line = register._new_line(spec, actor=actor, revision=(head.revision + 1) if head else 0,
                                       action=UPDATE if registered else INSERT, corrects=head if head is not None else None,
                                       base=sent[-1] if sent else None)
-        _mark_manual(line, actor=actor, day=day, number=number, reason=reason)
+        # a registration past its term, as a confirmation: the warning acknowledged and the reason of the delay
+        late = _late_reason(line, data, policy)
+        _enter_manual(line, actor=actor, day=day, number=number, reason=reason, policy=policy)
         _save_manual(line, creating=creating)
-        audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": line.sian_operation_number,
-                                       "reason": reason}, actor=actor, target=line, before=before, after=register.audit_data(line))
+        _block_checks(line, policy)
+        audit("sian.manual_recorded", {**register.audit_data(line), "sian_operation_number": number, "reason": reason,
+                                       **_late_audit(late)}, actor=actor, target=line, before=before, after=register.audit_data(line))
         register.publish([line.id], actor=actor)
         _reconcile([line.ticket_id], actor=actor)
     return line
@@ -1034,6 +1135,7 @@ def set_subject_code(customer_id, value, *, actor):
 
 SECTION = "sian"
 ROLE_VALUES = tuple(value for value, _label in AdminPolicy.ROLE_GROUP_CHOICES)
+FOUR_EYES_FIELDS = ("sian_four_eyes", "sian_rettifica_four_eyes")
 
 
 def policy_body(policy=None) -> dict:
@@ -1065,7 +1167,7 @@ def _policy_errors(body):
             errors[key] = "Campo non di questa sezione."
         elif key == "sian_confirm_roles" and value not in ROLE_VALUES:
             errors[key] = f"Valori ammessi: {', '.join(ROLE_VALUES)}."
-        elif key in ("sian_four_eyes", "sian_rettifica_four_eyes") and not isinstance(value, bool):
+        elif key in FOUR_EYES_FIELDS and not isinstance(value, bool):
             errors[key] = "Vero o falso."
         elif key == "sian_due_warning_days" and (isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 30):
             errors[key] = "Un numero di giorni da 0 a 30."
@@ -1126,8 +1228,8 @@ def _masked(values):
 
 
 def update_policy(body, *, actor):
-    """``PATCH /admin-policy/sian/`` (ADMINS): only the fields of the section, under the row's lock;
-    audit ``policy.changed`` with the operator's CUAA masked."""
+    """``PATCH /admin-policy/sian/`` (ADMINS; the four eyes switched off by a superuser only): only the fields of
+    the section, under the row's lock; audit ``policy.changed`` with the operator's CUAA masked."""
     body = body if isinstance(body, dict) else {}
     errors = _policy_errors(body)
     if errors or not body:
@@ -1135,6 +1237,10 @@ def update_policy(body, *, actor):
     with transaction.atomic():
         AdminPolicy.get_current()
         policy = AdminPolicy.objects.select_for_update().get(pk=1)
+        for field in FOUR_EYES_FIELDS:
+            # an administrator switching them off could confirm alone and switch them back on: a superuser decides
+            if body.get(field) is False and getattr(policy, field) and not has_role(actor, SUPERUSER):
+                raise SianError(403, "superuser_required", "Solo un superuser spegne i quattro occhi.", field=field)
         fields = AdminPolicy.SECTIONS[SECTION]
         before = {field: getattr(policy, field) for field in fields}
         for key, value in body.items():
@@ -1219,7 +1325,7 @@ def deadline_refresh(*, today=None) -> int:
             if late > 0:
                 result.update({"message": "Registrazione tardiva: il termine è scaduto.", "days_late": late,
                                "reason_codes": list(checks.DEADLINE_REASON_CODES)})
-            results.append(result)
+            results = line_results(line, [*results, result])
             if results != (line.check_results or []):
                 SianOperation.objects.filter(pk=line.pk).update(check_results=results)
                 changed += 1

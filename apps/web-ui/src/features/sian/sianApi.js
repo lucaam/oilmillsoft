@@ -64,13 +64,16 @@ export const DEADLINE_REASON_CODES = Object.freeze(['sian_malfunction', 'other']
 export const OUTCOMES = Object.freeze(['accepted', 'accepted_with_errors', 'rejected', 'processing'])
 export const FILE_OUTCOMES = Object.freeze(['acquired', 'acquired_with_errors', 'rejected', 'processing'])
 export const RETTIFICA_ACTIONS = Object.freeze(['update', 'cancel'])
+// the answers of a confirmation that take a line out of the review: an entry by hand waiting for its
+// second user becomes `accepted` at that user's confirmation
+export const CONFIRM_DONE_OUTCOMES = Object.freeze(['confirmed', 'awaiting_second', 'accepted'])
 // the checks of the backend (services/sian/checks.py), in its order: the fixed ones first
 export const CHECK_CODES = Object.freeze([
   'code_valid', 'campaign_from_date', 'operation_in_future', 'unit_consistency', 'quantity_positive', 'lot_ddt_linked', 'source_unchanged',
   'original_registered',
   'needs_review', 'stock_non_negative', 'olive_stock_non_negative', 'category_consistent', 'origin_required', 'tl_t9_balance', 'subject_code', 'tank_code',
   'pending_correction', 'document_required', 'dop_fields_required', 'older_drafts_pending', 'chronological_order', 'deadline',
-  'density_range', 'code_unverified', 'fascicolo', 'establishment_code',
+  'density_range', 'code_unverified', 'lot_form_unverified', 'fascicolo', 'establishment_code',
 ])
 // the deadline states the list filters by (?due_state=, the dashboard's rule)
 export const DUE_STATES = Object.freeze(['overdue', 'soon'])
@@ -297,6 +300,22 @@ export const codeLabel = (line) => line?.code?.code || (line?.needs_code ? '?' :
 export const lineName = (t, line) => `${codeLabel(line)} · ${subjectLabel(line, t)} · ${formatDate(line.operation_date)}`
 export const kgText = (value) => (value === null || value === undefined || value === '' ? '—' : formatKg(value))
 export const litersText = (value) => (value === null || value === undefined || value === '' ? '—' : formatLiters(value))
+
+// What a confirmation did ({confirmed, awaiting_second, accepted}), as the modal (`partial`) or
+// the toast says it; the entries by hand accepted are named only when there are some.
+export function confirmResultText(t, totals, { partial = false } = {}) {
+  const key = partial ? 'sian.confirm.partial' : 'sian.confirm.done'
+  const values = { confirmed: totals?.confirmed ?? 0, awaiting: totals?.awaiting_second ?? 0, accepted: totals?.accepted ?? 0 }
+  return t(values.accepted > 0 ? `${key}_accepted` : key, values)
+}
+
+// What an entry by hand became: registered (`accepted`), or waiting for a second user (four eyes).
+export const manualDoneText = (t, line) => t(line?.status === 'awaiting_second' ? 'sian.manual.awaiting_second' : 'sian.manual.done')
+
+// The number and the day of an entry by hand waiting for its second user, "2026/123 del 02/01/27".
+export const manualPendingText = (t, pending) => t('sian.manual_pending.value', {
+  number: pending?.sian_operation_number ?? '—', date: formatDate(pending?.operation_date),
+})
 
 // The failed checks of a line, blocks first, in the backend's order.
 export function failedChecks(results) {

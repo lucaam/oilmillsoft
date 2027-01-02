@@ -38,6 +38,7 @@
       "sian_unconfirmed": "Conferma SIAN ritirata",
       "sian_discarded": "Bozza SIAN scartata",
       "sian_manual_recorded": "Riga SIAN registrata a mano",
+      "sian_manual_withdrawn": "Registrazione a mano in attesa ritirata",
       "sian_rebuilt": "Bozze SIAN ricreate",
       "sian_exported": "File SIAN generato",
       "sian_file_downloaded": "File SIAN scaricato",

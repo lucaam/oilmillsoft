@@ -14,6 +14,7 @@ from oilmill.models import AdminPolicy, AuditEvent, SianOperation
 from oilmill.services.sian import review
 from oilmill.tests.factories import UserFactory
 from oilmill.tests.sian_helpers import (
+    NOW,
     REASON,
     ROLES,
     TODAY,
@@ -443,3 +444,265 @@ def test_a_manual_entry_takes_the_place_of_the_draft(client):
     assert post(admin, f"{URL}manual/", {**body, "source_key": "batch:999999:T0A"}).json()["code"] == "source_unknown"
     assert post(admin, f"{URL}manual/", {**body, "sian_operation_number": ""}).json()["code"] == "sian_number_required"
     assert AuditEvent.objects.filter(event_type="sian.manual_recorded", payload__sian_operation_number="2026/555").exists()
+
+
+# --- the manual entry under the four eyes and the blocking checks ---------------------------------------------
+
+
+def _manual(key, number="2026/555"):
+    return {"source_key": key, "sian_operation_number": number, "operation_date": TODAY.isoformat(),
+            "reason": "Inserita sul portale durante il guasto"}
+
+
+def test_with_four_eyes_a_manual_entry_of_one_user_waits_for_a_second_user(client):
+    AdminPolicy.objects.filter(pk=1).update(sian_four_eyes=True)
+    operation, _batch = _draft()
+    first = login(client, "admin")
+    response = post(first, f"{URL}manual/", _manual(operation.source_key))
+    assert response.status_code == 201, response.content
+    body = response.json()
+    assert (body["status"], body["manual_entry"], body["sian_operation_number"], body["confirmed_by"], body["second_confirmed_by"]) == (
+        "awaiting_second", False, "", first.user.username, None)
+    assert body["manual_pending"] == {"sian_operation_number": "2026/555", "operation_date": TODAY.isoformat()}
+    same = _confirm(first, [operation.id], acknowledge=ACK)
+    assert (same.status_code, same.json()["code"]) == (409, "four_eyes_same_user")
+    # entered again by the same user (a number corrected): the entry waits with the new number, never closed by them
+    again = post(first, f"{URL}manual/", _manual(operation.source_key, "2026/556"))
+    assert (again.status_code, again.json()["status"], again.json()["manual_pending"]["sian_operation_number"]) == (
+        201, "awaiting_second", "2026/556")
+    operation.refresh_from_db()
+    assert (operation.status, operation.sian_operation_number) == ("awaiting_second", "")
+    second = login(Client(), "admin")
+    (row,) = _confirm(second, [operation.id], acknowledge=ACK).json()["results"]
+    assert row["outcome"] == "accepted"
+    operation.refresh_from_db()
+    assert (operation.status, operation.manual_entry, operation.sian_operation_number, operation.confirmed_by, operation.second_confirmed_by) == (
+        "accepted", True, "2026/556", first.user, second.user)
+    assert operation.outcome_message == "Inserita a mano sul portale SIAN: Inserita sul portale durante il guasto"
+    assert "manual_pending" not in operation.content_snapshot
+    assert AuditEvent.objects.filter(event_type="sian.second_confirmed", actor=second.user, target_id=str(operation.id)).exists()
+
+
+def test_with_four_eyes_the_user_who_confirmed_a_line_enters_it_by_hand_and_another_closes_it(client):
+    AdminPolicy.objects.filter(pk=1).update(sian_four_eyes=True)
+    operation, _batch = _draft()
+    first = login(client, "admin")
+    assert _confirm(first, [operation.id], acknowledge=ACK).json()["results"][0]["outcome"] == "awaiting_second"
+    response = post(first, f"{URL}manual/", _manual(operation.source_key))
+    assert (response.status_code, response.json()["status"], response.json()["manual_pending"]["sian_operation_number"]) == (
+        201, "awaiting_second", "2026/555")
+    assert _confirm(first, [operation.id], acknowledge=ACK).json()["code"] == "four_eyes_same_user"
+    (row,) = _confirm(login(Client(), "admin"), [operation.id], acknowledge=ACK).json()["results"]
+    assert row["outcome"] == "accepted"
+
+
+def test_the_entry_of_a_line_another_user_confirmed_is_reviewed_again_by_another_user(client):
+    from oilmill.models import MillingBatch
+
+    AdminPolicy.objects.filter(pk=1).update(sian_four_eyes=True)
+    operation, batch = _draft()
+    first = login(client, "admin")
+    assert _confirm(first, [operation.id], acknowledge=ACK).json()["results"][0]["outcome"] == "awaiting_second"
+    MillingBatch.objects.filter(pk=batch.pk).update(oil_kg="47.00")  # the content changed since that confirmation
+    second = login(Client(), "admin")
+    late = (TODAY - timedelta(days=1)).isoformat()  # a date nobody reviewed yet
+    response = post(second, f"{URL}manual/", {**_manual(operation.source_key), "operation_date": late})
+    assert response.status_code == 201, response.content
+    body = response.json()
+    assert (body["status"], body["confirmed_by"], body["second_confirmed_by"], body["oil_kg"]) == (
+        "awaiting_second", second.user.username, None, "47.00")
+    assert body["manual_pending"] == {"sian_operation_number": "2026/555", "operation_date": late}
+    assert _confirm(second, [operation.id], acknowledge=ACK).json()["code"] == "four_eyes_same_user"
+    (row,) = _confirm(first, [operation.id], acknowledge=ACK).json()["results"]  # the first user closes it
+    assert row["outcome"] == "accepted", row
+    operation.refresh_from_db()
+    assert (operation.status, operation.operation_date.isoformat(), str(operation.oil_kg), operation.confirmed_by,
+            operation.second_confirmed_by) == ("accepted", late, "47.00", second.user, first.user)
+
+
+def test_without_four_eyes_a_manual_entry_is_accepted_at_once(client):
+    operation, _batch = _draft()
+    response = post(login(client, "admin"), f"{URL}manual/", _manual(operation.source_key))
+    assert (response.status_code, response.json()["status"], response.json()["manual_pending"]) == (201, "accepted", None)
+
+
+def test_a_manual_entry_is_refused_by_a_blocking_check_as_a_confirmation(client):
+    _ticket, batch = complete(customer=producer(cuaa=""), weighing_fields={"customer_document_number": "DDT 9"})
+    operation = batch_line(batch)
+    response = post(login(client, "admin"), f"{URL}manual/", _manual(operation.source_key))
+    assert (response.status_code, response.json()["code"], [check["code"] for check in response.json()["checks"]]) == (
+        409, "check_failed", ["subject_code"])
+    operation.refresh_from_db()
+    assert (operation.status, operation.manual_entry, operation.registration_seq) == ("draft", False, None)
+    assert not AuditEvent.objects.filter(event_type="sian.manual_recorded").exists()
+
+
+def _without_fact_body(storage, **fields):
+    return {"code": "O0", "operation_date": TODAY.isoformat(), "sian_operation_number": "2026/O0-1", "tank_id": storage.id,
+            "reason": "Classificazione inserita sul portale", "oil_kg": "100.00", "category": "pending", "category_end": "evo", **fields}
+
+
+def _mill_tank():
+    from oilmill.tests.label_helpers import mill_oil
+
+    return mill_oil("500.00", tank(sian_code="S9"), category="pending")
+
+
+def test_a_classification_recorded_by_hand_without_its_analysis_follows_the_policy_of_the_classification(client):
+    storage = _mill_tank()
+    admin = login(client, "admin")
+    response = post(admin, f"{URL}manual/", _without_fact_body(storage))
+    assert (response.status_code, response.json()["code"], response.json()["category"]) == (409, "category_requires_classification", "evo")
+    assert not SianOperation.objects.filter(source_key__startswith="manual:").exists()
+    AdminPolicy.objects.filter(pk=1).update(classification_analysis_required="confirm")
+    response = post(admin, f"{URL}manual/", _without_fact_body(storage))
+    assert (response.status_code, response.json()["status"]) == (201, "accepted")
+
+
+def test_with_four_eyes_a_line_recorded_by_hand_without_a_fact_waits_and_its_withdrawal_cancels_it(client):
+    AdminPolicy.objects.filter(pk=1).update(sian_four_eyes=True, classification_analysis_required="confirm")
+    storage = _mill_tank()
+    first = login(client, "admin")
+    response = post(first, f"{URL}manual/", _without_fact_body(storage))
+    assert response.status_code == 201, response.content
+    pending = response.json()
+    assert (pending["status"], pending["manual_entry"]) == ("awaiting_second", False)
+    # a check of it, or the sync of the tank's other lines, never cancels it: it has no fact to follow
+    review.check([pending["id"]], actor=first.user)
+    assert SianOperation.objects.get(pk=pending["id"]).status == "awaiting_second"
+    withdrawn = post(first, f"{URL}{pending['id']}/unconfirm/", {"reason": "Numero SIAN sbagliato, da rifare"})
+    assert (withdrawn.status_code, withdrawn.json()["status"]) == (200, "cancelled")
+    again = post(first, f"{URL}manual/", _without_fact_body(storage)).json()
+    second = login(Client(), "admin")
+    (row,) = _confirm(second, [again["id"]], acknowledge=ACK + ["deadline"]).json()["results"]
+    assert row["outcome"] == "accepted", row
+    line = SianOperation.objects.get(pk=again["id"])
+    assert (line.status, line.manual_entry, line.sian_operation_number) == ("accepted", True, "2026/O0-1")
+
+
+# --- an entry by hand awaiting its second user is on the portal: the sync corrects it, never loses it ------------
+
+
+def _pending_entry(client):
+    """A T0A entered by hand under four eyes by one admin: ``(line, first user's client)``."""
+    AdminPolicy.objects.filter(pk=1).update(sian_four_eyes=True)
+    operation, batch = _draft()
+    first = login(client, "admin")
+    assert post(first, f"{URL}manual/", _manual(operation.source_key)).json()["status"] == "awaiting_second"
+    return SianOperation.objects.get(pk=operation.pk), batch, first
+
+
+def test_a_pending_entry_whose_fact_changes_gets_a_revision_and_the_second_user_still_closes_it(client):
+    from oilmill.models import MillingBatch
+
+    pending, batch, _first = _pending_entry(client)
+    MillingBatch.objects.filter(pk=batch.pk).update(oil_kg="47.00")  # the fact changed (its hook is what confirm re-runs)
+    (row,) = _confirm(login(Client(), "admin"), [pending.id], acknowledge=ACK).json()["results"]
+    assert row["outcome"] == "accepted", row
+    pending.refresh_from_db()
+    assert (pending.status, pending.sian_operation_number, str(pending.oil_kg)) == ("accepted", "2026/555", "48.00")
+    revision = SianOperation.objects.get(source_key=pending.source_key, revision=1)
+    assert (revision.action, revision.status, revision.corrects_id, str(revision.oil_kg)) == ("update", "draft", pending.id, "47.00")
+
+
+def test_a_reopened_milling_never_deletes_a_pending_entry(client):
+    from oilmill.services.sian import register
+
+    pending, batch, first = _pending_entry(client)
+    assert register.drop_unsent_for_ticket(batch.ticket_id, actor=first.user, reason="Molitura riaperta") == []
+    pending.refresh_from_db()
+    assert (pending.status, pending.content_snapshot["manual_pending"]["sian_operation_number"]) == ("awaiting_second", "2026/555")
+
+
+def test_a_pending_entry_whose_fact_disappears_gets_its_cancellation(client):
+    from oilmill.services.sian import register
+
+    pending, _batch, first = _pending_entry(client)
+    (cancel,) = register.sync(pending.source_key, actor=first.user, spec=None)
+    assert (cancel.revision, cancel.action, cancel.status, cancel.corrects_id) == (1, "cancel", "draft", pending.id)
+    pending.refresh_from_db()
+    assert (pending.status, pending.content_snapshot["manual_pending"]["sian_operation_number"]) == ("awaiting_second", "2026/555")
+
+
+@pytest.mark.parametrize("severity", ["warn", "block"])
+def test_a_late_entry_by_hand_asks_for_the_warning_and_the_reason_of_the_delay(client, severity):
+    # the operation is on the portal already: a late one is registered with its reason, whatever the policy of the deadline
+    AdminPolicy.objects.filter(pk=1).update(sian_check_policies={"deadline": severity})
+    _ticket, batch = complete(weighing_fields={"customer_document_number": "DDT 7", "customer_document_date": TODAY},
+                              when=NOW - timedelta(days=10))
+    operation = batch_line(batch)
+    admin = login(client, "admin")
+    body = _manual(operation.source_key)
+    response = post(admin, f"{URL}manual/", body)
+    assert (response.status_code, response.json()["code"]) == (409, "confirmation_required")
+    (warning,) = response.json()["warnings"]
+    assert (warning["code"], warning["days_late"], warning["reason_codes"]) == ("deadline", 4, ["sian_malfunction", "other"])
+    acknowledged = post(admin, f"{URL}manual/", {**body, "acknowledge": ["deadline"]})
+    assert (acknowledged.status_code, acknowledged.json()["warnings"][0]["reason_required"]) == (409, True)
+    operation.refresh_from_db()
+    assert (operation.status, operation.manual_entry) == ("draft", False)
+    reason = {"code": "sian_malfunction", "text": "Portale SIAN non raggiungibile per tre giorni"}
+    response = post(admin, f"{URL}manual/", {**body, "acknowledge": ["deadline"], "deadline_reason": reason})
+    assert (response.status_code, response.json()["status"]) == (201, "accepted")
+    event = AuditEvent.objects.get(event_type="sian.manual_recorded")
+    assert (event.payload["deadline_reason_code"], event.payload["deadline_reason"]) == ("sian_malfunction", reason["text"])
+
+
+def test_with_the_deadline_a_block_a_late_entry_under_four_eyes_is_still_closed_with_its_reason(client):
+    AdminPolicy.objects.filter(pk=1).update(sian_check_policies={"deadline": "block"}, sian_four_eyes=True)
+    _ticket, batch = complete(weighing_fields={"customer_document_number": "DDT 7", "customer_document_date": TODAY},
+                              when=NOW - timedelta(days=10))
+    operation = batch_line(batch)
+    reason = {"code": "other", "text": "Registrata sul portale nei termini, inserita ora"}
+    late = {**_manual(operation.source_key), "acknowledge": ["deadline"], "deadline_reason": reason}
+    assert post(login(client, "admin"), f"{URL}manual/", late).json()["status"] == "awaiting_second"
+    second = login(Client(), "admin")
+    (row,) = _confirm(second, [operation.id], acknowledge=[*ACK, "deadline"], deadline_reason=reason).json()["results"]
+    assert row["outcome"] == "accepted", row
+    # a line that is no entry by hand keeps the block of the policy
+    _ticket, other = complete(weighing_fields={"customer_document_number": "DDT 8", "customer_document_date": TODAY},
+                              when=NOW - timedelta(days=10))
+    (row,) = _confirm(second, [batch_line(other).id], acknowledge=[*ACK, "deadline"], deadline_reason=reason).json()["results"]
+    assert (row["outcome"], [check["code"] for check in row["checks"]]) == ("check_failed", ["deadline"])
+
+
+def test_the_withdrawal_of_a_pending_entry_by_hand_needs_a_reason_and_keeps_the_number_withdrawn(client):
+    pending, _batch, first = _pending_entry(client)
+    refused = post(first, f"{URL}{pending.id}/unconfirm/", {})
+    assert (refused.status_code, refused.json()["code"]) == (400, "reason_required")
+    pending.refresh_from_db()
+    assert pending.content_snapshot["manual_pending"]["sian_operation_number"] == "2026/555"
+    response = post(first, f"{URL}{pending.id}/unconfirm/", {"reason": "Numero SIAN letto male dal portale"})
+    assert (response.status_code, response.json()["status"], response.json()["manual_pending"]) == (200, "draft", None)
+    event = AuditEvent.objects.get(event_type="sian.manual_withdrawn")
+    assert (event.actor_id, event.target_id, event.payload["sian_operation_number"], event.payload["operation_date"],
+            event.payload["reason"]) == (first.user.id, str(pending.id), "2026/555", TODAY.isoformat(), "Numero SIAN letto male dal portale")
+    assert not AuditEvent.objects.filter(event_type="sian.unconfirmed").exists()
+
+
+def test_the_check_and_the_morning_refresh_read_the_deadline_of_a_pending_entry_as_the_confirmation_does(client):
+    AdminPolicy.objects.filter(pk=1).update(sian_check_policies={"deadline": "block"}, sian_four_eyes=True)
+    _ticket, batch = complete(weighing_fields={"customer_document_number": "DDT 7", "customer_document_date": TODAY},
+                              when=NOW - timedelta(days=10))
+    operation = batch_line(batch)
+    reason = {"code": "other", "text": "Registrata sul portale nei termini, inserita ora"}
+    late = {**_manual(operation.source_key), "acknowledge": ["deadline"], "deadline_reason": reason}
+    assert post(login(client, "admin"), f"{URL}manual/", late).json()["status"] == "awaiting_second"
+    second = login(Client(), "admin")
+    (row,) = post(second, f"{URL}check/", {"ids": [operation.id]}).json()["results"]
+    deadline = next(result for result in row["checks"] if result["code"] == "deadline")
+    assert (deadline["passed"], deadline["severity"]) == (False, "warn")
+    operation.refresh_from_db()
+    checked = operation.check_results
+
+    def stored_deadline():
+        operation.refresh_from_db()
+        return next((result["passed"], result["severity"]) for result in operation.check_results if result["code"] == "deadline")
+
+    review.deadline_refresh()  # the morning refresh reads it the same way
+    assert stored_deadline() == (False, "warn")
+    review.check([operation.id], actor=second.user)
+    (row,) = _confirm(second, [operation.id], acknowledge=[*ACK, "deadline"], deadline_reason=reason).json()["results"]
+    assert row["outcome"] == "accepted", row
+    operation.refresh_from_db()
+    assert operation.check_results == checked

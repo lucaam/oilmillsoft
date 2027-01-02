@@ -117,6 +117,7 @@ const EXPECTED = {
   'plant.read': STAFF, // WH-I §6 (optional)
   'plant.devices': ADMINS,
   'plant.policy': ADMINS,
+  'sian.four_eyes_off': ['superuser'], // PATCH /admin-policy/sian/ turning the four eyes off (403 superuser_required)
 }
 // The capabilities that follow a `*_roles` field of AdminPolicy (§1.3), with its default.
 const POLICY = {

@@ -136,8 +136,16 @@ def measured_body(line, measured, tolerance):
             "tolerance_percent": str(tolerance), "beyond_tolerance": abs(percent) > tolerance}
 
 
-def _tank(tank):
+def tank_body(tank):
     return {"id": tank.id, "code": tank.code, "name": tank.name, "sian_code": tank.sian_code} if tank is not None else None
+
+
+def customer_body(customer):
+    """The subject of a line for STAFF: number and name, whether it has its SIAN subject code."""
+    if customer is None:
+        return None
+    return {"id": customer.id, "customer_number": customer.customer_number, "name": customer.full_name,
+            "has_subject_code": bool(customer.sian_subject_code)}
 
 
 def ticket_ref(ticket) -> dict | None:
@@ -154,6 +162,7 @@ def line_body(line, *, tolerance, measured, is_head=True, detail=False) -> dict:
     submission = line.submission if line.submission_id else None
     results = line.check_results or []
     discarded = line.content_snapshot.get("discarded") if register.is_discarded(line) else None
+    pending = register.manual_pending(line)
     body = {
         "id": line.id,
         "source_key": line.source_key,
@@ -168,14 +177,13 @@ def line_body(line, *, tolerance, measured, is_head=True, detail=False) -> dict:
         "due_state": line.due_state,
         "campaign": {"id": line.campaign_id, "label": line.campaign.label},
         "is_third_party": line.is_third_party,
-        "customer": {"id": customer.id, "customer_number": customer.customer_number, "name": customer.full_name,
-                     "has_subject_code": bool(customer.sian_subject_code)} if customer is not None else None,
+        "customer": customer_body(customer),
         # the "committente" of a triangulation of the own account (guida v6 p. 83): id and number (the
         # STAFF's page; its name is in the customer's page, never here)
         "principal_customer_id": line.principal_customer_id,
         "principal_customer": {"id": principal.id, "customer_number": principal.customer_number} if principal is not None else None,
-        "tank": _tank(line.tank if line.tank_id else None),
-        "tank_to": _tank(line.tank_to if line.tank_to_id else None),
+        "tank": tank_body(line.tank if line.tank_id else None),
+        "tank_to": tank_body(line.tank_to if line.tank_to_id else None),
         "lot": {"bottling_run_id": run.id, "lot_code": run.lot_code} if run is not None else None,
         "delivery_note": {"id": note.id, "number": note.number, "year": note.year, "issued_on": day_iso(note.issued_on),
                           "status": note.status} if note is not None else None,
@@ -229,6 +237,9 @@ def line_body(line, *, tolerance, measured, is_head=True, detail=False) -> dict:
         "outcome_message": line.outcome_message,
         "outcome_at": iso(line.outcome_at),
         "manual_entry": line.manual_entry,
+        # an entry by hand waiting for a second user's confirmation (four eyes)
+        "manual_pending": {"sian_operation_number": pending["sian_operation_number"], "operation_date": pending["operation_date"]}
+        if pending else None,
         "discarded": discarded,
         "cancel_kind": ("discarded" if discarded else "source_removed") if line.status == CANCELLED else None,
         "editable_fields": editable_fields(line),
@@ -292,7 +303,11 @@ def source_body(line) -> dict:
         side = groups["declass_side"].split(":", 1)[0]
         return {"kind": "declass", "movement_id": int(groups["declass"]), "side": side, "tank_id": line.tank_id}
     if groups.get("classification"):
-        return {"kind": "classification", "classification_id": int(groups["classification"]), "tank_id": line.tank_id}
+        body = {"kind": "classification", "classification_id": int(groups["classification"]), "tank_id": line.tank_id}
+        if groups.get("classification_run"):  # the O0/T10 of a lot the classification of its tank reclassified
+            body.update(bottling_run_id=int(groups["classification_run"]),
+                        lot_code=line.bottling_run.lot_code if line.bottling_run_id else None)
+        return body
     if groups.get("manual"):
         return {"kind": "manual"}
     if groups.get("pomace"):  # a pomace exit or return

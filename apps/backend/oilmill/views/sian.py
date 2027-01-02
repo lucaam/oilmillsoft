@@ -20,6 +20,7 @@ from ..services.sian import (
     bodies,
     certifications,
     classifications,
+    facts,
     register,
     review,
     submissions,
@@ -176,8 +177,8 @@ class SianConfirmView(APIView):
         rows, code = review.confirm(body.get("ids"), actor=request.user, acknowledge=body.get("acknowledge"),
                                     deadline_reason=body.get("deadline_reason"))
         counts = {outcome: sum(1 for row in rows if row["outcome"] == outcome)
-                  for outcome in ("confirmed", "awaiting_second", "check_failed", "confirmation_required", "four_eyes_same_user",
-                                  "not_confirmable", "not_found")}
+                  for outcome in ("confirmed", "awaiting_second", "accepted", "check_failed", "confirmation_required",
+                                  "four_eyes_same_user", "not_confirmable", "not_found")}
         if code == 409:
             return error_response("La seconda conferma la dà un altro utente.", code="four_eyes_same_user", http_status=status.HTTP_409_CONFLICT, results=rows, counts=counts)
         return Response({"results": rows, "counts": counts})
@@ -238,7 +239,8 @@ class SianManualView(APIView):
 
 
 class SianRebuildView(APIView):
-    """POST ``{since?, ticket_id?}`` (ADMINS): 202 ``{created, existing, skipped, operation_ids}``."""
+    """POST ``{since?, ticket_id?}`` or ``{source_key}`` (one fact) (ADMINS): 202 ``{created, existing, skipped,
+    operation_ids}``."""
 
     permission_classes = [roles_required(*ADMINS)]
 
@@ -248,9 +250,24 @@ class SianRebuildView(APIView):
         ticket_id = body.get("ticket_id")
         if ticket_id is not None and (isinstance(ticket_id, bool) or not isinstance(ticket_id, int) or ticket_id <= 0):
             raise SianError(400, "invalid_value", "Indica un id valido.", field="ticket_id")
-        counts = register.rebuild(actor=request.user, since=since, ticket_id=ticket_id)
+        source_key = body.get("source_key")
+        counts = register.rebuild(actor=request.user, since=since, ticket_id=ticket_id,
+                                  source_key=None if source_key in (None, "") else source_key)
         review._reconcile(counts.pop("ticket_ids"), actor=request.user)
         return Response(counts, status=status.HTTP_202_ACCEPTED)
+
+
+class SianFactsWithoutLineView(APIView):
+    """GET ``?since=&until=&kind=a,b&reason=a,b&q=&page=&page_size=`` (STAFF): the facts with no line to record
+    from (services.sian.facts), the current campaign by default, in the order of their date."""
+
+    permission_classes = [roles_required(*STAFF)]
+
+    def get(self, request):
+        found = facts.facts_without_line(request.query_params)
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(found, request, view=self)
+        return paginator.get_paginated_response(facts.bodies_of(page))
 
 
 def _submissions():
@@ -510,6 +527,7 @@ urlpatterns = [
     path("sian/classifications/", SianClassificationListView.as_view(), name="sian-classifications"),
     path("sian/classifications/<int:pk>/", SianClassificationDetailView.as_view(), name="sian-classification-detail"),
     path("sian/classifications/<int:pk>/reverse/", SianClassificationReverseView.as_view(), name="sian-classification-reverse"),
+    path("sian/facts-without-line/", SianFactsWithoutLineView.as_view(), name="sian-facts-without-line"),
     path("sian/operations/", SianOperationListView.as_view(), name="sian-operations"),
     path("sian/operations/check/", SianCheckView.as_view(), name="sian-operations-check"),
     path("sian/operations/confirm/", SianConfirmView.as_view(), name="sian-operations-confirm"),

@@ -13,6 +13,10 @@ export function checkDetail(t, result) {
   const category = (code) => t(`sian.categories.${code}`, { defaultValue: code ?? '—' })
   switch (result?.code) {
     case 'stock_non_negative':
+      // a lot's packaged oil is counted in litres
+      if (result.available_liters != null) {
+        return t('sian.check_details.lot_stock', { available: litersText(result.available_liters), required: litersText(result.required_liters) })
+      }
       return result.available_kg != null ? t('sian.check_details.stock', { available: kgText(result.available_kg), required: kgText(result.required_kg) }) : ''
     case 'olive_stock_non_negative':
       return result.available_kg != null

@@ -9,11 +9,11 @@ import zipfile
 
 import pytest
 
-from oilmill.models import AdminPolicy, AuditEvent, SianOperation, SianSubmission
+from oilmill.models import AdminPolicy, AuditEvent, Customer, SianOperation, SianSubmission
 from oilmill.services import stock
-from oilmill.services.sian import adapters, submissions
+from oilmill.services.sian import adapters, review, submissions
 from oilmill.services.sian.adapters.provisional_csv_v0 import OPERATION_COLUMNS, ProvisionalCsvV0, operation_row
-from oilmill.tests.factories import CustomerFactory, OilCorrectionFactory, SianOperationFactory
+from oilmill.tests.factories import CustomerFactory, OilCorrectionFactory, SianOperationFactory, UserFactory
 from oilmill.tests.sian_helpers import (
     TODAY,
     D,
@@ -264,3 +264,46 @@ def test_the_tanks_file_has_the_capacity_in_kg(client):
     submission_id = post(admin, URL, {"ids": [batch_line(batch, "T0B").id]}).json()["id"]
     (row,) = _rows(_files(bytes(SianSubmission.objects.get(pk=submission_id).content))["recipienti.csv"])
     assert (row["codice_recipiente"], row["capacita_kg"]) == (storage.sian_code, "916.00")
+
+
+def _confirmed_by_two(customer):
+    AdminPolicy.objects.filter(pk=1).update(sian_four_eyes=True)
+    first, second = UserFactory(role="admin"), UserFactory(role="admin")
+    _ticket, batch = complete(customer=customer, weighing_fields=DOCUMENT)
+    operation = batch_line(batch)
+    assert [row["outcome"] for row in confirm_all([operation], first)[0]] == ["awaiting_second"]
+    assert [row["outcome"] for row in confirm_all([operation], second)[0]] == ["confirmed"]
+    return operation
+
+
+@pytest.mark.parametrize("change", ["subject_code", "cuaa", "tank_code"])
+def test_the_subject_and_the_tank_changed_after_the_confirmation_block_the_export(client, change):
+    customer = producer()
+    review.set_subject_code(customer.id, "SOGG001", actor=None)
+    storage = tank(sian_code="R01")
+    operation = _confirmed_by_two(customer)
+    if change == "tank_code":  # a line of a tank: the T0B of the same customer, confirmed by two
+        _ticket, batch = deposit(storage, customer=customer, weighing_fields=DOCUMENT)
+        operation = batch_line(batch, "T0B")
+        confirm_all([operation], UserFactory(role="admin"))
+        confirm_all([operation], UserFactory(role="admin"))
+        storage.sian_code = "R02"
+        storage.save(update_fields=["sian_code"])
+    elif change == "subject_code":
+        review.set_subject_code(customer.id, "SOGG002", actor=None)
+    else:
+        Customer.objects.filter(pk=customer.pk).update(tax_code="VRDLGU70B02H501X")
+    response = post(login(client, "admin"), URL, {"ids": [operation.id]})
+    assert (response.status_code, response.json()["code"]) == (409, "export_check_failed")
+    (failure,) = response.json()["failures"]
+    assert [check["code"] for check in failure["checks"]] == ["source_unchanged"]
+    operation.refresh_from_db()
+    assert operation.status == "confirmed"
+
+
+def test_a_line_confirmed_before_the_subject_was_in_its_snapshot_is_still_exported(client):
+    operation = _confirmed_by_two(producer())
+    snapshot = SianOperation.objects.get(pk=operation.pk).content_snapshot
+    SianOperation.objects.filter(pk=operation.pk).update(content_snapshot={key: value for key, value in snapshot.items()
+                                                                           if key != "subject_digest"})
+    assert post(login(client, "admin"), URL, {"ids": [operation.id]}).status_code == 201
