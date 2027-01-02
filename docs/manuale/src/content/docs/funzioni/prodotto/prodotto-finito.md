@@ -32,13 +32,14 @@ La pagina è del personale d'ufficio: **Tablet**, **Mulettista** e **Visualizzat
 | Consultare articoli, testi, modelli, magazzino e stampe | sì | sì | sì |
 | Registrare un lotto del frantoio | sì | sì | sì |
 | Stampare il cartello e registrare l'etichettatura di un lotto L1 | sì | sì | sì |
-| Registrare omaggi, uscite al punto vendita, svuotamenti, rotture e resi | sì | sì | sì |
+| Registrare uscite al punto vendita, svuotamenti e resi | sì | sì | sì |
+| Registrare omaggi e rotture | sì | sì | solo se la regola **Possono rettificare** è **Anche l'ufficio** |
 | Vendere confezioni con un DDT | sì | sì | sì |
 | Stornare un movimento del magazzino o un lotto del frantoio | sì | sì | solo se la regola **Possono rettificare** è **Anche l'ufficio** |
 | Annullare il DDT di una vendita (da **Confezionamento**) | sì | sì | no |
 | Cambiare le regole delle etichette e della TMC | sì | sì | no |
 
-La regola **Possono rettificare** sta nella scheda **Giacenze** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/). Per impostazione predefinita stornano solo gli amministratori.
+La regola **Possono rettificare** sta nella scheda **Giacenze** delle [Regole amministrative](/manuale/amministrazione/regole-amministrative/). Per impostazione predefinita solo gli amministratori stornano e registrano omaggi e rotture: confezioni che escono senza un destinatario né un documento, come le perdite degli altri magazzini. Senza la regola, in **Tipo** l'ufficio non trova **Omaggio** e **Rottura**.
 
 Tutte le operazioni richiedono la rete: senza connessione i pulsanti restano disattivati (vedi [Lavorare senza rete](/manuale/per-iniziare/senza-rete/)).
 
