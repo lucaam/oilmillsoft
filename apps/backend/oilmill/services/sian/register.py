@@ -4,6 +4,7 @@ follows it, a confirmation that changes is dropped, a line sent gets a revision 
 load, the date of a T0A/T0B) are kept. ``registration_seq`` comes at the first confirmation
 (``numbering.allocate``, the last lock). Locks: every row of the keys by increasing id."""
 
+import hashlib
 import logging
 from datetime import datetime, time, timedelta
 from decimal import Decimal
@@ -83,6 +84,9 @@ REASON_REINSERT = "Fatto di nuovo presente dopo l'annullamento"
 LITER_MILLI = Decimal("0.001")
 # the key of ``content_snapshot`` that keeps an entry by hand until its second confirmation (review.record_manual)
 MANUAL_PENDING = "manual_pending"
+# the fields of ``content`` compared only when the snapshot has them: a confirmation taken before they were in it holds
+SNAPSHOT_SINCE = frozenset({"subject_digest"})
+RELATED = ("customer", "principal_customer", "tank", "tank_to")
 
 
 # --- small helpers -----------------------------------------------------------------------------
@@ -143,9 +147,22 @@ def same_content(current, snapshot) -> bool:
         if key in snapshot:
             if snapshot[key] != value:
                 return False
-        elif value not in (None, "", False):
+        elif key not in SNAPSHOT_SINCE and value not in (None, "", False):
             return False
     return True
+
+
+def subject_digest(line) -> str:
+    """A digest of what the file names of the line's subjects and tanks: CUAA, SIAN subject code, tank code."""
+    from ..compliance import effective_cuaa
+
+    parts = []
+    for customer in (line.customer if line.customer_id else None, line.principal_customer if line.principal_customer_id else None):
+        parts.extend((effective_cuaa(customer), customer.sian_subject_code or "") if customer is not None else ("", ""))
+    parts.extend(tank.sian_code or "" if tank is not None else "" for tank in (line.tank if line.tank_id else None,
+                                                                             line.tank_to if line.tank_to_id else None))
+    # the snapshot compares them without keeping a tax code (the file reads them at the export)
+    return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
 
 
 def content(line) -> dict:
@@ -196,6 +213,7 @@ def content(line) -> dict:
         "notes": line.notes,
         "correction_reason": line.correction_reason,
         "corrects_id": line.corrects_id,
+        "subject_digest": subject_digest(line),
     }
 
 
@@ -776,4 +794,7 @@ def fresh_copy(line, *, policy=None):
     for field in COPY_FIELDS:
         setattr(copy, field, getattr(line, field))
     apply_spec(copy, spec)
+    for name in RELATED:  # the subjects and tanks the line holds already, read at the export under its lock
+        if getattr(copy, f"{name}_id") is not None and getattr(copy, f"{name}_id") == getattr(line, f"{name}_id"):
+            setattr(copy, name, getattr(line, name))
     return copy
