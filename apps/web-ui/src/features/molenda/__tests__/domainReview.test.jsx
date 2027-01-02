@@ -13,6 +13,7 @@ vi.mock('../../../notifications/NotificationProvider', async () => {
 import DeliveryButton from '../DeliveryButton'
 import { clearToasts } from '../../../test/toasts'
 import { confirmationBody } from '../DeliveryModal'
+import { addDays, millToday } from '../../../lib/format'
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
 const wrap = (node) => render(<UiProvider env="test">{node}</UiProvider>)
@@ -26,11 +27,8 @@ let postAnswers
 let previewExtra
 let previewError
 let tankRequired
-const daysAgo = (days) => {
-  const day = new Date(Date.now() - days * 86_400_000)
-  const pad = (value) => String(value).padStart(2, '0')
-  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
-}
+// a day counted back from the mill's today (Europe/Rome), as the term is counted, whatever the runner's zone
+const daysAgo = (days) => addDays(millToday(), -days)
 
 function preview(url) {
   const query = new URL(url, 'http://localhost').searchParams

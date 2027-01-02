@@ -49,7 +49,7 @@ La skill **non modifica nulla**: produce un report. Le correzioni le fa `refacto
 | B7 | Messaggi d'errore e `detail` prolissi, con citazioni normative | F7 | Slop React: `useEffect` per stato derivato o eventi, stato duplicato, `useMemo`/`useCallback` rituali, `catch` che ingoiano, `fetch` fuori da `src/lib/api.js`, `new Date()` sparso, `NumberInput` per quantità, `toFixed` per mostrare, testo senza `t()` |
 | B8 | Test che non verificano niente, che verificano l'implementazione, o file di test e di helper nominati per storia (`test_wave_*`, `*_fix_round*`, `whp_helpers`) invece che per area | F8 | Codice morto JS: export non usati, file non importati, chiavi di traduzione non usate |
 | | | F9 | `data-test-subj` rimosso o rinominato: rompe il contratto con gli E2E (≈2.600 riferimenti). È sempre ALTO |
-| | | F10 | Import di `@elastic/eui`, `@emotion/*` o `moment`: dopo il pacchetto P10 del redesign devono restare zero; prima, una pagina migrata che li importa ancora |
+| | | F10 | Import di `@elastic/eui`, `@emotion/*` o `moment`: non sono più dipendenze della web-ui, ogni import è un rilievo (e non compila) |
 | | | F11 | Test vitest che non verificano niente: snapshot enormi, assert sull'implementazione, `findBy` con timeout allungati |
 
 ## Eccezioni da tenere (non sono slop)
@@ -63,7 +63,7 @@ La skill **non modifica nulla**: produce un report. Le correzioni le fa `refacto
 ## Report
 Scrivi il report nella risposta, o in `~/oilmillsoft-notes/slop/<area>-<AAAA-MM-GG>.md` se supera le 150 righe, e dai il percorso. Il report contiene, in ordine:
 
-1. **Misure**: tabella delle metriche degli script (righe totali, righe di commento e docstring e percentuale, duplicati per gruppo, candidati vulture prima e dopo il filtro; frontend: callout fatti a mano, `TOUCH_TARGET`, riferimenti a ondate, import EUI per pagina).
+1. **Misure**: tabella delle metriche degli script (righe totali, righe di commento e docstring e percentuale, duplicati per gruppo, candidati vulture prima e dopo il filtro; frontend: callout fatti a mano, `TOUCH_TARGET`, riferimenti a ondate, import di EUI, Emotion o `moment`, che devono restare zero).
 2. **Rilievi**: una riga per rilievo.
 
    | # | Id | `file:line` | Evidenza (breve) | Azione | Rischio | Righe |

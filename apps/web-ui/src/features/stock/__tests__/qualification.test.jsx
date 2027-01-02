@@ -9,6 +9,7 @@ vi.mock('../../../notifications/NotificationProvider', () => ({ useNotificationC
 import StockOperationFlyout from '../StockOperationFlyout'
 import StockPolicyPanel from '../StockPolicyPanel'
 import TankQualificationBadge, { originLabel } from '../TankQualificationBadge'
+import { addDays, millToday } from '../../../lib/format'
 
 const wrap = (ui) => renderUi(ui)
 const t = (key) => ({ 'stock.qualification.organic': 'BIO', 'stock.qualification.conventional': 'Convenzionale' }[key] ?? key)
@@ -38,11 +39,8 @@ describe('the SIAN term and the real date of the deposit operations', () => {
   const STAFF_S2 = { id: 4, code: 'T002', name: 'Botte Sud', sian_code: '', free_liters: '900.00', origins: [], capacity_liters: '900.00',
     current_liters: '0.00', current_kg: '0.00', retired_at: null, owners: [], warnings: [] }
   const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body })
-  const daysAgo = (days) => {
-    const day = new Date(Date.now() - days * 86_400_000)
-    const pad = (value) => String(value).padStart(2, '0')
-    return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
-  }
+  // a day counted back from the mill's today (Europe/Rome), as the term is counted, whatever the runner's zone
+  const daysAgo = (days) => addDays(millToday(), -days)
   let requests
   const stub = (policy, answer) => {
     requests = []
