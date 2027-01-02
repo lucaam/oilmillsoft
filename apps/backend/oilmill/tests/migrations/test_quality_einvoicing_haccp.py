@@ -1,5 +1,5 @@
 """The migrations of the quality, the e-invoicing and the HACCP (0088-0109), back and forward with their
-seeds, and the unique live replacement of an e-invoice."""
+seeds, the unique live replacement of an e-invoice, and the default date of a draft (0161)."""
 
 from datetime import date
 from decimal import Decimal
@@ -204,7 +204,6 @@ def test_the_einvoicing_flow_migrations_go_back_and_forward_with_their_seed():
 
 @pytest.mark.django_db(transaction=True)
 def test_the_unique_live_replacement_is_added_only_without_duplicates():
-    from oilmill.models import EInvoice
     from oilmill.tests import einvoice_helpers as h
 
     h.reseed()
@@ -215,11 +214,12 @@ def test_the_unique_live_replacement_is_added_only_without_duplicates():
     copies = [h.free_draft(customer, lines), h.free_draft(customer, lines)]
     leaf = leaf_migration()
     try:
-        migrate("0148_audit_queue_oil_regulatory")
-        EInvoice.objects.filter(pk__in=[copy.pk for copy in copies]).update(replaces=first)
+        # the model of that state: the current one has columns added since
+        old = migrate("0148_audit_queue_oil_regulatory").get_model("oilmill", "EInvoice")
+        old.objects.filter(pk__in=[copy.pk for copy in copies]).update(replaces_id=first.pk)
         with pytest.raises(RuntimeError, match=f"id \\[{first.id}\\]"):
             migrate(leaf)
-        EInvoice.objects.filter(pk=copies[1].pk).delete()
+        old.objects.filter(pk=copies[1].pk).delete()
     finally:
         migrate(leaf)
     with connection.cursor() as cursor:
@@ -295,3 +295,48 @@ def test_the_deferred_series_and_nature_migrations_go_back_and_forward():
         assert natures.get(code="N3.5").stamp_duty is False and not natures.filter(valid_from__year=2027).exists()
     finally:
         migrate(leaf)
+
+
+DEFAULT_DATE = "0161_einvoice_issued_on_is_default"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_draft_made_before_the_default_date_flag_keeps_its_date_as_one_the_office_wrote(monkeypatch):
+    """Its date, the default of 10/11 the series has passed since (A/5 of 14/11), is not computed again:
+    the refresh keeps it and the generation refuses it, as before the flag."""
+    from oilmill.models import EInvoice
+    from oilmill.services.einvoicing import drafts, issue, starts
+    from oilmill.services.einvoicing.common import EInvoiceError
+
+    def today(*args):
+        moment = h.aware(*args, 10, 0)
+        monkeypatch.setattr(timezone, "now", lambda: moment)
+
+    h.configure_mill()
+    today(2026, 11, 12)
+    starts.set_series_start({"series": "A", "year": 2026, "last_number": 4, "last_date": "2026-11-05",
+                             "reason": "Ultima fattura del vecchio programma"}, actor=None)
+    customer = h.company_customer()
+    draft = h.partita_draft([h.closed_partita(customer, completed_at=h.aware(2026, 11, 10, 10, 0))])
+    today(2026, 11, 14)
+    h.generated(h.partita_draft([h.closed_partita(customer, completed_at=h.aware(2026, 11, 14, 9, 0))]))
+    leaf = leaf_migration()
+    before = MigrationExecutor(connection).loader.get_migration("oilmill", DEFAULT_DATE).dependencies[0][1]
+    try:
+        migrate(before)
+        assert "issued_on_is_default" not in table_columns("oilmill_einvoice")
+        migrate(DEFAULT_DATE)
+        with connection.cursor() as cursor:  # the database default, for the rows already there
+            cursor.execute("SELECT column_default FROM information_schema.columns "
+                           "WHERE table_name = 'oilmill_einvoice' AND column_name = 'issued_on_is_default'")
+            assert cursor.fetchone()[0] == "false"
+    finally:
+        migrate(leaf)
+    assert EInvoice.objects.get(pk=draft.pk).issued_on_is_default is False
+    today(2026, 11, 15)
+    refreshed, _warnings = drafts.refresh(draft.id, actor=None)
+    assert refreshed.issued_on == date(2026, 11, 10)
+    with pytest.raises(EInvoiceError) as refused:
+        issue.generate(draft.id, actor=None)
+    assert (refused.value.code, refused.value.extra["previous_number"]) == ("date_before_previous", "A/5")
+    assert EInvoice.objects.get(pk=draft.pk).number is None

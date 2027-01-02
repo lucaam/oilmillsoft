@@ -618,6 +618,33 @@ describe('the draft flyout', () => {
       'Datata come l\'ultima fattura della serie (A/1 del 10/12/26), dopo l\'effettuazione del 03/12/26: il file indica la data di effettuazione nella causale')
   })
 
+  it('says the generation moved a default date and names an earlier draft of the series', async () => {
+    const warnings = [
+      { code: 'date_updated_at_generation', severity: 'info', from: '2026-11-10', to: '2026-11-14' },
+      { code: 'earlier_draft_pending', severity: 'warning', einvoice_id: 4, issued_on: '2026-11-12' },
+    ]
+    let current = detail({ issued_on: '2026-11-10' })
+    const { writes } = server([
+      [/^GET \/einvoices\/series\//, SERIES],
+      [/^GET \/einvoices\/5\//, () => current],
+      [/^GET \/einvoices\/\?/, page([BRIEF])],
+      [/^POST \/einvoices\/5\/generate\//, () => {
+        current = { ...GENERATED, issued_on: '2026-11-14', warnings }
+        return current
+      }],
+    ])
+    wrap(<EInvoicesPage user={office} />, '/einvoices?einvoice=5')
+    const flyout = await screen.findByTestId('einvoice-flyout')
+    await waitFor(() => expect(within(flyout).getByTestId('einvoice-generate')).not.toBeDisabled())
+    fireEvent.click(within(flyout).getByTestId('einvoice-generate'))
+    fireEvent.click(await screen.findByTestId('confirmModalConfirmButton'))
+    await waitFor(() => expect(writes).toHaveLength(1))
+    expect(await within(flyout).findByTestId('einvoice-warning-date_updated_at_generation')).toHaveTextContent(
+      'Alla generazione la data predefinita passa dal 10/11/26 al 14/11/26.')
+    expect(within(flyout).getByTestId('einvoice-warning-earlier_draft_pending')).toHaveTextContent(
+      'La bozza n. 4 della stessa serie ha una data precedente (12/11/26): generala prima')
+  })
+
   it('marks the lines of goods a deferred invoice bills without their DDT, and names the late partita', async () => {
     const goods = { ...LINE, id: 12, line_number: 2, kind: 'free', description: 'Latte da 5 L', ticket_id: null, queue_number: null, charge_id: null }
     server([
