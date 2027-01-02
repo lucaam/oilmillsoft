@@ -590,6 +590,11 @@ def _payments_partite(payments) -> set:
     return set(allocations.values_list("credit__ticket_id", flat=True))
 
 
+def _payment_partite(payment) -> set:
+    """The partite of the payment's document and of its credits."""
+    return document_partite(payment.fiscal_document_id) | _payments_partite([payment])
+
+
 def _lock_free_partite(ticket_ids) -> bool:
     """Whether the partite are all locked now, FOR NO KEY UPDATE and without waiting for those another transaction holds."""
     ids = set(ticket_ids)
@@ -1232,7 +1237,7 @@ def allocate(payment_id, data, *, actor):
         available = quantize(payment.amount - payment_allocated(payment))
         if available <= 0:
             raise CreditError(409, "payment_fully_allocated", "L'incasso è già tutto imputato.", payment_id=payment.id)
-        partite = document_partite(payment.fiscal_document_id) | _payments_partite([payment])
+        partite = _payment_partite(payment)
         if sale_entry is not None:
             locked_credits((), ticket_ids=partite)
             return _allocate_bulk_sale(payment, *sale_entry, available, actor=actor)
@@ -1302,7 +1307,7 @@ def _allocate_advances(credit, *, actor):
             continue
         # the refresh writes the items of the partite of the payment's document and of its allocations: one
         # another transaction holds leaves the advance to it, as a payment's lock does
-        if not _lock_free_partite(document_partite(payment.fiscal_document_id) | _payments_partite([payment])):
+        if not _lock_free_partite(_payment_partite(payment)):
             continue
         allocations += _apply_allocations(payment, [(credit, share)], actor=actor, cause="advance")
         residual -= share
@@ -1324,7 +1329,7 @@ def unallocate(payment_id, allocation_id, *, actor):
         allocation = PaymentAllocation.objects.filter(payment=payment, pk=allocation_id).first()
         if allocation is None:
             raise CreditError(404, "not_found", "Imputazione non trovata.")
-        partite = document_partite(payment.fiscal_document_id) | _payments_partite([payment])
+        partite = _payment_partite(payment)
         if allocation.bulk_sale_id is not None:
             locked_credits((), ticket_ids=partite)
             sale = lock_bulk_sales([allocation.bulk_sale_id])[allocation.bulk_sale_id]
