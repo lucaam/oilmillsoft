@@ -2,7 +2,6 @@
 "12" for the mill's oil of one tank, from ``certified_at`` until the tank's next load (guida SIAN v6
 §8.11.5 p. 70, §11.2 pp. 104-108). Locks: the tank, then the SIAN rows (§1.4)."""
 
-from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -38,21 +37,9 @@ def _kg(value):
 
 
 def _moment(value):
-    now = timezone.now()
-    if value in (None, ""):
-        return now
-    try:
-        if isinstance(value, datetime):
-            moment = value
-        else:
-            raw = str(value).strip()
-            moment = datetime.combine(date.fromisoformat(raw), datetime.min.time()) if len(raw) == 10 else datetime.fromisoformat(raw)
-    except ValueError:
-        raise SianError(400, "invalid_date", "Data nel formato AAAA-MM-GG o AAAA-MM-GGTHH:MM.", field="certified_at") from None
-    moment = moment if timezone.is_aware(moment) else timezone.make_aware(moment)
-    if moment > now + timedelta(minutes=1):
-        raise SianError(400, "date_in_future", "La certificazione non può essere futura.", field="certified_at")
-    return moment
+    from .review import parse_moment
+
+    return parse_moment(value, "certified_at", future_detail="La certificazione non può essere futura.") or timezone.now()
 
 
 def last_load(tank_id, moment):

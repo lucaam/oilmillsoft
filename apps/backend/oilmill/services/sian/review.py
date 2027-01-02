@@ -127,6 +127,24 @@ def parse_day(value, field, *, required=True, not_future=True):
     return day
 
 
+def parse_moment(value, field, *, future_detail="La data non può essere futura."):
+    """An ISO moment, local time when naive (a date alone: its midnight), at most a minute after now; None when empty."""
+    if value in (None, ""):
+        return None
+    try:
+        if isinstance(value, datetime):
+            moment = value
+        else:
+            raw = str(value).strip()
+            moment = datetime.combine(date.fromisoformat(raw), datetime.min.time()) if len(raw) == 10 else datetime.fromisoformat(raw)
+    except ValueError:
+        raise SianError(400, "invalid_date", "Data nel formato AAAA-MM-GG o AAAA-MM-GGTHH:MM.", field=field) from None
+    moment = moment if timezone.is_aware(moment) else timezone.make_aware(moment)
+    if moment > timezone.now() + timedelta(minutes=1):
+        raise SianError(400, "date_in_future", future_detail, field=field)
+    return moment
+
+
 def lines_for_update(ids):
     """The lines ``ids`` with their relations, after locking every row of their source keys by
     increasing id (§1.4; the revisions of a key are written under the same locks)."""
@@ -689,6 +707,8 @@ def record_manual_without_fact(data, *, actor):
             notes=notes.strip(), created_by=user_or_none(actor),
         )
         line.operation_date, line.campaign = day, Campaign.for_date(day)
+        # no fact to read it from: the moment it is recorded, within its day (a TL after a T10 entered earlier follows it)
+        line.fact_at = timezone.now() if day == timezone.localdate() else ledger.end_of_day(day)
         if code_value in CHANGE_CODES:
             # a classification or a change of category rests on its analysis as the draft of a milling does
             line.category_analysis = _category_analysis(category_end, policy, line)

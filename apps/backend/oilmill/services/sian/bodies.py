@@ -173,6 +173,8 @@ def line_body(line, *, tolerance, measured, is_head=True, detail=False) -> dict:
         "code": code_body(line.code) if line.code_id else None,
         "needs_code": line.needs_code,
         "operation_date": day_iso(line.operation_date),
+        # the moment of the fact, the order within the day (None: the end of the day)
+        "fact_at": iso(line.fact_at),
         "due_date": day_iso(line.due_date),
         "due_state": line.due_state,
         "campaign": {"id": line.campaign_id, "label": line.campaign.label},
@@ -375,6 +377,6 @@ def submission_body(submission, *, detail=False) -> dict:
                    for status in (EXPORTED, ACCEPTED, ACCEPTED_WITH_ERRORS, REJECTED)},
     }
     if detail:
-        body["operation_ids"] = list(submission.operations.order_by("operation_date", "registration_seq", "id")
-                                     .values_list("id", flat=True))
+        rows = submission.operations.only("id", "operation_date", "fact_at", "registration_seq")
+        body["operation_ids"] = [row.id for row in sorted(rows, key=ledger.order_key)]  # the file's order
     return body

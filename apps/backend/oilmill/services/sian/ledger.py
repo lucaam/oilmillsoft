@@ -1,11 +1,14 @@
 """The register view of the stock per (tank, owner, category), what the SIAN would see: the base at
 ``sian_registry_start_date`` (no category), then the effective revision of each key in the order
-(operation date, ``registration_seq``, id), each line moving the kg by its code."""
+(operation date, moment of the fact, ``registration_seq``, id), each line moving the kg by its code
+(DM 23/12/2013 art. 5 c. 4: in the chronological order of the operations)."""
 
 from collections import defaultdict
+from datetime import datetime, time
 from decimal import Decimal
 
 from django.db.models import Q, Sum
+from django.utils import timezone
 
 from ...models import SianOperation, TankMovement
 from ..common import start_of
@@ -78,9 +81,26 @@ def lot_effects(line) -> list:
     return []
 
 
+def end_of_day(day):
+    """The last instant of the local day ``day``: the moment of a fact known by its day only."""
+    return timezone.make_aware(datetime.combine(day, time.max))
+
+
+def fact_moment(line):
+    return line.fact_at or end_of_day(line.operation_date)
+
+
 def order_key(line):
     seq = line.registration_seq
-    return (line.operation_date, 0 if seq is not None else 1, seq or 0, line.id or 0)
+    return (line.operation_date, fact_moment(line), 0 if seq is not None else 1, seq or 0, line.id or 0)
+
+
+def up_to(day, moment) -> Q:
+    """The lines not after ``moment`` of ``day`` in the register's order (``order_key``)."""
+    same_day = Q(operation_date=day, fact_at__lte=moment)
+    if end_of_day(day) <= moment:
+        same_day |= Q(operation_date=day, fact_at__isnull=True)
+    return Q(operation_date__lt=day) | same_day
 
 
 def base_stock(tank_ids, policy) -> dict:
@@ -113,9 +133,9 @@ def effective(rows) -> list:
     return [row for row in best.values() if row.action != CANCEL]
 
 
-def candidate_rows(tank_ids, *, statuses, include_ids=(), exclude_keys=(), until=None):
+def candidate_rows(tank_ids, *, statuses, include_ids=(), exclude_keys=(), until=None, at=None):
     """The rows of the tanks ``tank_ids`` (as ``tank`` or ``tank_to``) in ``statuses`` or among
-    ``include_ids``, without the source keys ``exclude_keys``, up to the date ``until``."""
+    ``include_ids``, without the source keys ``exclude_keys``, up to the date ``until`` (its moment ``at``)."""
     ids = sorted({tank_id for tank_id in tank_ids if tank_id is not None})
     if not ids:
         return []
@@ -127,7 +147,7 @@ def candidate_rows(tank_ids, *, statuses, include_ids=(), exclude_keys=(), until
     if exclude_keys:
         queryset = queryset.exclude(source_key__in=list(exclude_keys))
     if until is not None:
-        queryset = queryset.filter(operation_date__lte=until)
+        queryset = queryset.filter(up_to(until, at or end_of_day(until)))
     return list(queryset)
 
 
@@ -204,13 +224,13 @@ def lot_violations(rows) -> list:
             for violation in simulation.violations]
 
 
-def derived_category(tank_id, owner_id, *, on, exclude_key, policy) -> str:
-    """The category of the stock of (tank, owner) in the register on the day ``on``, before the
-    line of ``exclude_key``: the one with the most kg among every live line (drafts included, so a
-    T6 drafted after its T0B takes the T0B's), "" when the register has none (the base only)."""
+def derived_category(tank_id, owner_id, *, on, at=None, exclude_key, policy) -> str:
+    """The category of the stock of (tank, owner) in the register at the moment ``at`` of the day ``on``
+    (its end by default), before the line of ``exclude_key``: the one with the most kg among every live line
+    (drafts included, so a T6 drafted after its T0B takes the T0B's), "" when the register has none (the base only)."""
     from . import OPEN_STATUSES, SENT_STATUSES
 
-    rows = candidate_rows([tank_id], statuses=OPEN_STATUSES + SENT_STATUSES, exclude_keys=[exclude_key], until=on)
+    rows = candidate_rows([tank_id], statuses=OPEN_STATUSES + SENT_STATUSES, exclude_keys=[exclude_key], until=on, at=at)
     simulation = Simulation(base_stock([tank_id], policy)).run(effective(rows))
     present = simulation.present(tank_id, owner_id)
     if not present:

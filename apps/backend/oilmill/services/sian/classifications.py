@@ -1,23 +1,38 @@
 """The classification of an owner's oil in a tank: T10/O0 when the oil was "in attesa", T11/O1 a
-change of category (guida SIAN v6 §8.11.4 pp. 69-70, §8.13.8 pp. 79-80). It rests on an analysis
-(services.quality.classification_check) and is reversed, never edited. Locks: the tank, then the
-lots, then the SIAN rows by increasing id (§1.4)."""
+change of category (guida SIAN v6 §8.11.4 pp. 69-70, §8.13.8 pp. 79-80), at its moment of the day
+(DM 23/12/2013 art. 5 c. 4). It rests on an analysis (services.quality.classification_check) and is
+reversed, never edited. Locks: the tank, then the lots, then the SIAN rows by increasing id (§1.4)."""
 
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from ... import oil_categories
-from ...models import BottlingRun, Customer, OilClassification, SianOperation
+from ...models import BottlingRun, Customer, OilClassification, SianOperation, TankMovement
 from .. import quality
 from ..audit import record as audit
-from ..common import iso, text, user_or_none
-from . import SianError, clean_reason, ledger, normalize_category, quantize, register, sources
+from ..common import iso, local_day, start_of, text, user_or_none
+from . import (
+    CANCELLED,
+    OPEN_STATUSES,
+    ZERO,
+    SianError,
+    clean_reason,
+    ledger,
+    normalize_category,
+    quantize,
+    register,
+    sources,
+)
 
 RELATED = ("tank", "owner", "created_by", "reversed_by", "analysis")
 TARGETS = tuple(code for code in oil_categories.CODES if code != oil_categories.PENDING)
 ANALYSIS_MAX = 60
+# where a classification of a past day stands among the exits of that day: a second before the first, or at its end
+BEFORE_EXITS, AFTER_EXITS = "before_exits", "after_exits"
+ORDERS_IN_DAY = (BEFORE_EXITS, AFTER_EXITS)
 
 
 def _id(value, field, *, required):
@@ -44,6 +59,7 @@ def audit_data(item) -> dict:
         "customer_number": item.owner.customer_number if item.owner_id else None,
         "owner": "customer" if item.owner_id else "mill",
         "classified_on": item.classified_on.isoformat(),
+        "classified_at": iso(item.classified_at),
         "category_from": item.category_from,
         "category_to": item.category_to,
         "kg": text(item.kg),
@@ -53,28 +69,100 @@ def audit_data(item) -> dict:
 
 
 def _sync(item, *, actor, reason):
-    """The lines of the fact (its own, the O0/T10 of its lots) and the open lines of the same (tank, owner), which
-    re-derive their category from the register's stock: every row of every key locked by increasing id first."""
+    """The lines of the fact (its own, the O0/T10 of its lots) and the open lines of the same (tank, owner) after its
+    moment, which re-derive their category from the register's stock: every row of every key locked by increasing id first."""
     keys = sources.classification_keys(item.id)
+    day, moment = item.classified_on, sources.classification_moment(item)
+    after = Q(operation_date__gt=day) | (Q(operation_date=day) & (Q(fact_at__isnull=True) | Q(fact_at__gte=moment)))
     dependents = sorted(set(
-        SianOperation.objects.filter(tank_id=item.tank_id, customer_id=item.owner_id, status__in=("draft", "awaiting_second",
-                                                                                                    "confirmed"))
+        SianOperation.objects.filter(tank_id=item.tank_id, customer_id=item.owner_id, status__in=OPEN_STATUSES).filter(after)
         .exclude(source_key__in=keys).values_list("source_key", flat=True)
     ))
     return register.sync_keys([*keys, *dependents], actor=actor, reason=reason)
 
 
+def _owned(queryset, owner):
+    return queryset.filter(owner__isnull=True) if owner is None else queryset.filter(owner_id=owner.id)
+
+
+def _exits(tank, owner, day) -> list:
+    """``[(movement id, moved_at, kg)]`` of the live exits of the owner's oil from the tank on ``day``, by moment."""
+    TM = TankMovement
+    return list(_owned(TM.objects.filter(storage_tank_id=tank.id, direction=TM.DIRECTION_OUT, reversed_by__isnull=True,
+                                         moved_at__gte=start_of(day), moved_at__lt=start_of(day + timedelta(days=1))), owner)
+                .exclude(kind=TM.KIND_REVERSAL).order_by("moved_at", "id").values_list("id", "moved_at", "kg"))
+
+
+def _exits_body(exits) -> list:
+    """``[{movement_id, code, moment, kg}]``: ``code`` the one of the register line of the exit, None without one."""
+    codes = {}
+    # the line of the exit itself (T6, TL, T12, S1...), not a declassification or a mix of the same movement
+    for movement_id, code in (SianOperation.objects.filter(tank_movement_id__in=[row[0] for row in exits])
+                              .exclude(status=CANCELLED).exclude(source_key__startswith="declass:")
+                              .exclude(source_key__startswith="mix:").order_by("revision", "id")
+                              .values_list("tank_movement_id", "code__code")):
+        codes[movement_id] = code
+    return [{"movement_id": movement_id, "code": codes.get(movement_id), "moment": iso(moved_at), "kg": text(kg)}
+            for movement_id, moved_at, kg in exits]
+
+
+def _moment(day, order, *, tank, owner):
+    """The moment of a classification of ``day`` without a time: now today; on a past day its end, unless the owner's oil
+    left the tank that day and ``order`` does not say where the classification stands among those exits (409)."""
+    now = timezone.now()
+    if day == timezone.localdate() and order != BEFORE_EXITS:
+        return now
+    exits = _exits(tank, owner, day)
+    if exits and order == BEFORE_EXITS:
+        return max(start_of(day), exits[0][1] - timedelta(seconds=1))
+    if day == timezone.localdate():
+        return now
+    if exits and order != AFTER_EXITS:
+        # DM 23/12/2013 art. 5 c. 4: the register follows the order of the facts, which only the office knows here
+        raise SianError(409, "classification_time_required", "Quel giorno l'olio è uscito dalla botte: indica l'ora della "
+                        "classificazione, o se è avvenuta prima o dopo le uscite.", tank_id=tank.id,
+                        customer_id=owner.id if owner is not None else None, exits=_exits_body(exits))
+    return ledger.end_of_day(day)
+
+
+def _kg_at(tank, owner, moment):
+    """The owner's kg in the tank at ``moment`` (its movements up to it)."""
+    from ..stock import SIGNED_KG
+
+    queryset = _owned(TankMovement.objects.filter(storage_tank_id=tank.id, moved_at__lte=moment), owner)
+    return quantize(queryset.order_by().aggregate(total=Sum(SIGNED_KG))["total"] or ZERO)
+
+
+def _when(data):
+    """``(day or None, moment or None, order)`` of the request: ``classified_at``, or ``classified_on`` with ``order_in_day``."""
+    from .review import parse_day, parse_moment
+
+    moment = parse_moment(data.get("classified_at"), "classified_at", future_detail="La classificazione non può essere futura.")
+    order = data.get("order_in_day") or ""
+    if order not in ("", *ORDERS_IN_DAY):
+        raise SianError(400, "invalid_value", f"Valori ammessi: {', '.join(ORDERS_IN_DAY)}.", field="order_in_day",
+                        allowed=list(ORDERS_IN_DAY))
+    if moment is not None and order:
+        raise SianError(400, "invalid_value", "Indica l'ora oppure l'ordine rispetto alle uscite.", field="order_in_day")
+    day = parse_day(data.get("classified_on"), "classified_on", required=False)
+    if moment is not None:
+        moment = min(moment, timezone.now())
+        if day is not None and day != local_day(moment):
+            raise SianError(400, "invalid_date", "L'ora non è del giorno della classificazione.", field="classified_at")
+        day = local_day(moment)
+    return day, moment, order
+
+
 def record(data, *, actor):
     """A classification (module doc). Returns the ``OilClassification``."""
     from .. import bottling
-    from ..stock import balance, lock_tanks  # services.stock imports the hooks, which import this package
+    from ..stock import lock_tanks  # services.stock imports the hooks, which import this package
 
     data = data if isinstance(data, dict) else {}
     tank_id = _id(data.get("tank_id"), "tank_id", required=True)
     customer_id = _id(data.get("customer_id"), "customer_id", required=False)
-    from .review import parse_day
-
-    day = parse_day(data.get("classified_on"), "classified_on", required=False) or timezone.localdate()
+    day, at, order = _when(data)
+    day = day or timezone.localdate()
     if day < timezone.localdate() - timedelta(days=366):
         raise SianError(400, "invalid_date", "La classificazione risale al massimo a un anno fa.", field="classified_on")
     policy = register.policy_now()
@@ -96,15 +184,17 @@ def record(data, *, actor):
             owner = Customer.objects.filter(pk=customer_id).first()
             if owner is None:
                 raise SianError(404, "not_found", "Cliente non trovato.", field="customer_id")
+        # under the tank's lock: no exit of it is written meanwhile
+        moment = at or _moment(day, order, tank=tank, owner=owner)
         if data.get("category_from") in (None, ""):
-            known = ledger.derived_category(tank.id, customer_id, on=day, exclude_key="classification:new", policy=policy)
+            known = ledger.derived_category(tank.id, customer_id, on=day, at=moment, exclude_key="classification:new", policy=policy)
             category_from = known or oil_categories.PENDING
         else:
             category_from = _category(data.get("category_from"), "category_from", allowed=oil_categories.CODES)
         if category_from == category_to:
             raise SianError(400, "category_unchanged", "La categoria è già quella indicata.", field="category_to",
                             category=category_to)
-        kg = quantize(balance(tank, owner=owner, on=day))
+        kg = _kg_at(tank, owner, moment)
         if kg <= 0:
             # a lot that took all the owner's oil stays "in attesa": the office is told which
             left = (bottling.lots_left_pending(tank, classified_at=day, owner=owner, oil_left=False)
@@ -114,21 +204,26 @@ def record(data, *, actor):
         check = quality.classification_check(data, tank=tank, owner=owner, day=day, category_to=category_to,
                                              policy=policy)
         item = OilClassification.objects.create(
-            tank=tank, owner=owner, classified_on=day, category_from=category_from, category_to=category_to, kg=kg,
+            tank=tank, owner=owner, classified_on=day, classified_at=moment, category_from=category_from, category_to=category_to, kg=kg,
             analysis_ref=check.analysis_ref or analysis.strip(), analysis=check.analysis, reason=reason, created_by=user_or_none(actor),
         )
         audit("sian.classification_recorded", {**audit_data(item), "reason": reason}, actor=actor, target=item,
               after=audit_data(item))
-        left = []
+        left, in_register = [], []
         if category_from == oil_categories.PENDING:
             # the lots before the SIAN rows (§1.4): their TL lines follow the lot's category
             bottling.reclassify_pending_lots(tank, category_to, actor=actor, classified_at=item.classified_on,
                                              owner=item.owner, classification=item)
             left = bottling.lots_left_pending(tank, classified_at=item.classified_on, owner=item.owner)
+            # the lot takes the category, the TL of a lot bottled before the moment stays "in attesa" in the register
+            # (guida v6 p. 77; how the register classifies the packaged oil is to be verified with the ICQRF)
+            in_register = list(BottlingRun.objects.filter(reclassified_by=item, performed_at__lt=moment).order_by("id")
+                               .values_list("id", flat=True))
         _sync(item, actor=actor, reason=f"Classificazione n. {item.id}: {reason}"[:300])
         quality.on_classified(item, check, actor=actor)
         item.quality_warnings = check.warnings + (
-            [{"code": "pending_lots_not_reclassified", "severity": "warning", "run_ids": left}] if left else [])
+            [{"code": "pending_lots_not_reclassified", "severity": "warning", "run_ids": left}] if left else []) + (
+            [{"code": "lots_register_pending", "severity": "warning", "run_ids": in_register}] if in_register else [])
     return item
 
 
@@ -201,6 +296,8 @@ def body(item, *, lines=None) -> dict:
         "owner": {"id": owner.id, "customer_number": owner.customer_number, "name": owner.full_name} if owner else None,
         "is_mill": owner is None,
         "classified_on": item.classified_on.isoformat(),
+        # the moment in the register (``classification_moment``: recorded before the field, its recording within its day)
+        "classified_at": iso(sources.classification_moment(item)),
         "category_from": item.category_from,
         "category_to": item.category_to,
         "kind": "classification" if item.category_from == oil_categories.PENDING else "declassification",

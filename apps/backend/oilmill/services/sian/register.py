@@ -347,6 +347,8 @@ def apply_spec(line, spec, *, creating=False) -> set:
         line.notes = spec["notes"]
     _apply_cold(line, spec, creating=creating)
     line.campaign = Campaign.for_date(line.operation_date)
+    # the register's order only: the SIAN never receives it, so it never makes a revision nor drops a confirmation
+    line.fact_at = spec["moment"]
     changed = {field for field in COPY_FIELDS if getattr(line, field) != before[field]}
     return changed
 
@@ -376,6 +378,7 @@ def _new_line(spec, *, actor, revision=0, action=INSERT, corrects=None, reason="
     if base is not None:
         for field in COPY_FIELDS:
             setattr(line, field, getattr(base, field))
+        line.fact_at = base.fact_at
     if spec is not None:
         apply_spec(line, spec, creating=base is None)
     line.due_date = due_for(line)
@@ -499,6 +502,7 @@ def _gone(head, last_sent, *, actor, reason):
         before = audit_data(head)
         for field in COPY_FIELDS:
             setattr(head, field, getattr(last_sent, field))
+        head.fact_at = last_sent.fact_at
         head.action = CANCEL
         head.correction_reason = reason[:300]
         if head.status != DRAFT:
@@ -530,6 +534,7 @@ def _present(head, last_sent, spec, *, actor, reason):
     if (head.status in OPEN_STATUSES and not at_sian(head)) or restorable:
         before = audit_data(head)
         previous = head.status
+        moment = head.fact_at
         changed = apply_spec(head, spec)
         if head.action == CANCEL:  # the fact is back: the revision registers it again
             head.action = UPDATE if registered else INSERT
@@ -541,6 +546,8 @@ def _present(head, last_sent, spec, *, actor, reason):
             head.content_snapshot = None
             changed.add("status")
         if not changed:
+            if head.fact_at != moment:
+                head.save(update_fields=["fact_at"])
             return []
         head.due_date = due_for(head)
         if registered and head.revision > 0 and payload(head) == payload(last_sent):
@@ -679,12 +686,13 @@ def _fact_keys(*, since=None, ticket_id=None, policy):
         classifications = OilClassification.objects.filter(reversed_at__isnull=True)
         if floor is not None:
             classifications = classifications.filter(classified_on__gte=floor)
-        for item in classifications.only("id", "classified_on", "created_at"):
+        for item in classifications.only("id", "classified_on", "classified_at", "created_at"):
             keys.append((sources.classification_moment(item), sources.classification_key(item.id)))
         # the O0/T10 of the lots "in attesa" a classification reclassified with its tank
         lots = BottlingRun.objects.filter(reversed_at__isnull=True, reclassified_by__reversed_at__isnull=True,
                                           reclassified_by__isnull=False).select_related("reclassified_by").only(
-            "id", "reclassified_by__id", "reclassified_by__classified_on", "reclassified_by__created_at")
+            "id", "reclassified_by__id", "reclassified_by__classified_on", "reclassified_by__classified_at",
+            "reclassified_by__created_at")
         if floor is not None:
             lots = lots.filter(reclassified_by__classified_on__gte=floor)
         for run in lots:
