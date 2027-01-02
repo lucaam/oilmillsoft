@@ -128,11 +128,6 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
     setLoading(true)
     try {
       const answer = await apiFetch(`${paths.operations}?${operationsQuery(JSON.parse(filterKey), { page, pageSize })}`, { signal })
-      // a page that emptied (its lines moved to another tab): the last one that has lines
-      if ((answer?.results ?? []).length === 0 && page > 0 && (answer?.count ?? 0) > 0) {
-        setPage(Math.max(0, Math.ceil(answer.count / pageSize) - 1))
-        return
-      }
       setData(answer)
       setError('')
       // the selection keeps only the lines still listed here
@@ -143,6 +138,11 @@ export default function SianOperationsTab({ tab, user, policy, codes, campaigns,
       })
     } catch (err) {
       if (err?.name === 'AbortError') return
+      // the last page emptied (its lines moved to another tab): the server has no such page any more
+      if (err instanceof ApiError && err.status === 404 && page > 0) {
+        setPage(page - 1)
+        return
+      }
       // a failed read is an error, never "no lines": what was shown stays
       setError(sianErrorText(err, 'sian.load_failed'))
     } finally {

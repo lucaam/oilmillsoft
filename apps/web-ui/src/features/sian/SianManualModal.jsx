@@ -7,9 +7,10 @@ import { millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
 import { ConfirmationNotice, CustomerPicker, DateField, DecimalInput, ErrorAlert, Notice, useConfirmation } from '../../ui'
 import { CheckInfo, checkDetail, checkLabel } from './SianChecks'
+import SianFactPicker from './SianFactPicker'
 import {
   CHANGE_CODES, CLASSIFICATION_TARGETS, CLASSIFY_CODES, DEADLINE_REASON_CODES, MANUAL_CODES, NOTES_MAX, ORIGIN_CODES, PENDING, REASON_MAX,
-  REASON_MIN, THIRD_PARTY_MANUAL_CODES, categoryCodes, categoryText, errorField, loadPolicy, parseDecimalInput, paths, reasonState, sianErrorText,
+  REASON_MIN, THIRD_PARTY_MANUAL_CODES, categoryCodes, categoryText, errorField, factMayRevise, loadPolicy, parseDecimalInput, paths, reasonState, sianErrorText,
   tankText, sourceKeyText, useIdempotentSend, withOrigin,
 } from './sianApi'
 
@@ -64,7 +65,9 @@ const blocksOf = (error) => (error instanceof ApiError && error.code === 'check_
 // "Registrata a mano": a registration already entered by hand on the SIAN portal.
 // - On a fact (`mode` fact): the same source key with its SIAN operation number, its date (not in
 //   the future) and a reason; the line becomes `accepted` with `manual_entry`, or with four eyes
-//   `awaiting_second` until another user confirms it.
+//   `awaiting_second` until another user confirms it. The fact is given (`sourceKey`, shown as
+//   `sourceLabel`) or, with `chooseFact`, searched among the facts without a line (the key goes
+//   with the request, never typed), its day the date until the user changes it.
 // - Without a fact (`mode` without_fact, `allowWithoutFact`): a classification or a change of
 //   category done on the portal, or the generic Z, by its code among the policy's `manual_codes`,
 //   with the tank, the customer (T10, T11; none for the mill's O0, O1), the kg, the categories at
@@ -79,7 +82,7 @@ const blocksOf = (error) => (error instanceof ApiError && error.code === 'check_
 // on a revision of a registration sent (`sentBefore`) with the four eyes on revisions; without a
 // `policy` (the reconciliation) it reads the SIAN policy itself.
 export default function SianManualModal({
-  sourceKey = '', sourceLabel = '', operationDate = '', editableKey = false, allowWithoutFact = false, initialMode = 'fact', policy: givenPolicy = null,
+  sourceKey = '', sourceLabel = '', operationDate = '', chooseFact = false, allowWithoutFact = false, initialMode = 'fact', policy: givenPolicy = null,
   awaitingSecond = false, sentBefore = false, onDone, onCancel,
 }) {
   const { t, i18n } = useTranslation()
@@ -89,8 +92,10 @@ export default function SianManualModal({
   const policy = givenPolicy ?? readPolicy
   const [mode, setMode] = useState(allowWithoutFact ? initialMode : 'fact')
   const [key, setKey] = useState(sourceKey)
+  const [picked, setPicked] = useState(null)
   const [number, setNumber] = useState('')
   const [date, setDate] = useState(operationDate && operationDate <= today ? operationDate : today)
+  const [dateEdited, setDateEdited] = useState(false)
   const [reason, setReason] = useState('')
   const [form, setForm] = useState(() => emptyForm(policy, today))
   const [error, setError] = useState('')
@@ -153,10 +158,19 @@ export default function SianManualModal({
   const reasonCodes = Array.isArray(deadline?.reason_codes) && deadline.reason_codes.length > 0 ? deadline.reason_codes : DEADLINE_REASON_CODES
   const confirmed = !warnings || (confirmation.armed && warnings.every((warning) => acknowledged.has(warning.code))
     && (!deadline || (reasonCodes.includes(deadlineCode) && reasonState(deadlineText) === 'ok')))
-  const fourEyes = Boolean(policy?.sian_four_eyes) || awaitingSecond || (Boolean(policy?.sian_rettifica_four_eyes) && sentBefore)
+  // a fact chosen that had a line may be registered again as a revision of one sent
+  const revision = sentBefore || (chooseFact && factMayRevise(picked))
+  const fourEyes = Boolean(policy?.sian_four_eyes) || awaitingSecond || (Boolean(policy?.sian_rettifica_four_eyes) && revision)
   const third = THIRD_PARTY_MANUAL_CODES.includes(form.code)
   const change = CHANGE_CODES.includes(form.code)
   const origin = withOrigin(form.category, policy) || (change && withOrigin(form.category_end, policy))
+
+  const pick = (fact) => {
+    setPicked(fact)
+    setKey(fact.source_key)
+    if (!dateEdited && fact.occurred_at) setDate(fact.occurred_at <= today ? fact.occurred_at : today)
+    edited()
+  }
 
   const changeDeadlineText = (value) => {
     setDeadlineText(value)
@@ -238,13 +252,12 @@ export default function SianManualModal({
             ))}
           </Group>
         )}
-        {/* the fact in words (the key goes with the request); typed only from the register */}
-        {!withoutFact && !editableKey && (
+        {/* the fact in words; the key goes with the request */}
+        {!withoutFact && !chooseFact && (
           <TextInput label={t('sian.manual.source_key')} value={sourceLabel || sourceKeyText(t, key)} readOnly data-test-subj="sian-manual-source" />
         )}
-        {!withoutFact && editableKey && (
-          <TextInput label={t('sian.manual.source_key')} description={t('sian.manual.source_key_help')} error={fieldError('source_key')}
-            value={key} onChange={(event) => setFact(setKey)(event.currentTarget.value)} data-test-subj="sian-manual-source-key" />
+        {!withoutFact && chooseFact && (
+          <SianFactPicker value={picked} onChange={pick} error={fieldError('source_key')} data-test-subj="sian-manual-source-key" />
         )}
         {withoutFact && (
           <>
@@ -289,7 +302,13 @@ export default function SianManualModal({
           value={withoutFact ? form.sian_operation_number : number}
           onChange={(event) => (withoutFact ? set('sian_operation_number') : setFact(setNumber))(event.currentTarget.value)} data-test-subj="sian-manual-number" />
         <DateField label={t('sian.manual.date')} error={fieldError('operation_date')} max={today} value={withoutFact ? form.operation_date : date}
-          onChange={(value) => (withoutFact ? set('operation_date') : setFact(setDate))(value)} data-test-subj="sian-manual-date" />
+          onChange={(value) => {
+            if (withoutFact) set('operation_date')(value)
+            else {
+              setDateEdited(true)
+              setFact(setDate)(value)
+            }
+          }} data-test-subj="sian-manual-date" />
         <Textarea label={t('sian.reason')} description={`${t('sian.reason_help', { min: REASON_MIN, max: REASON_MAX })} ${t('sian.no_personal_data')}`}
           autosize minRows={2} maxLength={REASON_MAX} value={withoutFact ? form.reason : reason}
           onChange={(event) => (withoutFact ? set('reason') : setFact(setReason))(event.currentTarget.value)} data-test-subj="sian-manual-reason" />

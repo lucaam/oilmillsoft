@@ -18,13 +18,12 @@ import SianSubjectCodeField from './SianSubjectCodeField'
 import { tankClassificationsLink } from './SianTankClassificationsLink'
 import {
   DOCUMENT_TYPES, DOP_FIELD_NAMES, MILLED_OIL_CODES, NOTES_MAX, REASON_MAX, REASON_MIN, RETTIFICA_ACTIONS, analysisBlockedCategories, categoryCodes,
-  categoryText, codeLabel, documentLabel, errorField, kgText, litersText, manualDoneText, manualPendingText, paths, reasonState, sianErrorText, subjectLabel,
-  tankText, useIdempotentSend,
+  categoryText, codeLabel, documentLabel, errorField, kgText, litersText, manualDoneText, manualPendingText, paths, reasonState, sianErrorText, sourcePath,
+  sourceText, subjectLabel, tankText, useIdempotentSend,
 } from './sianApi'
 
 const NO_FIELDS = new Set()
 // the sides of a declassification key (declass:<out id>:src | dst:<owner> | bio:<owner>)
-const DECLASS_SIDES = ['src', 'dst', 'bio']
 const FORM_FIELDS = ['document_type', 'document_number', 'document_date', 'notes', 'category', 'category_end', 'code', 'operation_date',
   'cold_extraction', 'first_cold_pressing', ...DOP_FIELD_NAMES]
 
@@ -300,38 +299,8 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     return [{ value: '', label: '—' }, ...unique.map((code) => ({ value: code.code, label: `${code.code} · ${code.description}` }))]
   }, [codes])
 
-  const sourceText = (source) => {
-    if (!source) return '—'
-    switch (source.kind) {
-      case 'batch': return t('sian.source.batch', { id: source.batch_id, mode: source.mode, number: line?.ticket?.queue_number ?? '—', campaign: line?.ticket?.campaign ?? '' })
-      case 'movement': return t('sian.source.movement', { id: source.movement_id, kind: t(`stock.kinds.${source.movement_kind}`, { defaultValue: source.movement_kind ?? '' }) })
-      case 'mix': return t('sian.source.mix', { id: source.movement_id })
-      // the TL2 of a TL1 lot (run:<id>:TL2) is its labelling
-      case 'run': return t(source.labelling ? 'sian.source.run_labelling' : 'sian.source.run', { id: source.bottling_run_id, lot: source.lot_code ?? '—' })
-      case 'ddt': return t('sian.source.ddt', { id: source.delivery_note_id, run: source.bottling_run_id })
-      case 'settlement': return t('sian.source.settlement', { id: source.settlement_id ?? '—' })
-      // a transfer that mixes DOP/IGP oil (src: the oil moved, dst: the oil in the destination) or
-      // that makes organic oil lose its qualification (bio, a line whose code the office chooses)
-      case 'declass': return t(`sian.source.declass_${DECLASS_SIDES.includes(source.side) ? source.side : 'dst'}`, { id: source.movement_id })
-      case 'classification': return t('sian.source.classification', { id: source.classification_id })
-      case 'manual': return t('sian.source.manual')
-      default: return t('sian.source.unknown')
-    }
-  }
-  const sourcePath = (source) => {
-    if (!source) return null
-    if (source.kind === 'movement' || source.kind === 'mix' || source.kind === 'declass') return '/tanks'
-    // a customer's lot (TL, TL1, TL2) is in the bottling; the mill's (L, L1, L2) and the DDT of its
-    // sales (S1-S3) in the finished goods' stock
-    if (source.kind === 'ddt') return '/products?tab=stock'
-    if (source.kind === 'run') {
-      if (source.order_id) return `/bottling?order=${source.order_id}`
-      return line?.code?.code?.startsWith('T') ? '/bottling' : '/products?tab=stock'
-    }
-    // the classifications of the tank, in the registry
-    if (source.kind === 'classification') return `/sian_registry?${new URLSearchParams({ tab: 'classifications', ...(source.tank_id ? { tank_id: String(source.tank_id) } : {}) })}`
-    return null
-  }
+  const lineSource = line ? sourceText(t, line.source, { ticket: line.ticket, sourceKey: line.source_key, customer: line.customer }) : '—'
+  const linePath = line ? sourcePath(line.source, line.code?.code) : null
 
   const derived = line ? [
     { title: t('sian.fields.operation_date'), description: <span data-test-subj="sian-op-operation-date">{formatDate(line.operation_date)}</span> },
@@ -587,9 +556,9 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
                   {!hasForm && derivedHelp}
                   <Group gap="sm" wrap="wrap">
                     <Text size="sm" fw={600}>{t('sian.flyout.source')}</Text>
-                    <Text size="sm" data-test-subj="sian-op-source">{sourceText(line.source)}</Text>
-                    {sourcePath(line.source) && (
-                      <Button variant="subtle" size="xs" leftSection={<IconExternalLink size={14} />} onClick={() => navigate(sourcePath(line.source))} data-test-subj="sian-op-source-open">
+                    <Text size="sm" data-test-subj="sian-op-source">{lineSource}</Text>
+                    {linePath && (
+                      <Button variant="subtle" size="xs" leftSection={<IconExternalLink size={14} />} onClick={() => navigate(linePath)} data-test-subj="sian-op-source-open">
                         {t('sian.flyout.open_source')}
                       </Button>
                     )}
@@ -716,7 +685,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
         </ReasonModal>
       )}
       {modal === 'manual' && line && (
-        <SianManualModal sourceKey={line.source_key} sourceLabel={sourceText(line.source)} operationDate={line.operation_date} policy={policy}
+        <SianManualModal sourceKey={line.source_key} sourceLabel={lineSource} operationDate={line.operation_date} policy={policy}
           awaitingSecond={line.status === 'awaiting_second'} sentBefore={sentBefore(line)}
           onCancel={() => setModal(null)}
           onDone={(saved) => { setModal(null); setActionNotice(manualDoneText(t, saved)); onChanged?.(); if (saved?.id && saved.id !== line.id) onOpenOperation?.(saved.id); else load() }} />
