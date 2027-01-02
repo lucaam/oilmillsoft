@@ -8,7 +8,18 @@ from datetime import date, timedelta
 import pytest
 from django.utils import timezone
 
-from oilmill.models import AdminPolicy, Campaign, PomaceMovement, QueueTicket, SianOperation
+from oilmill.models import (
+    AdminPolicy,
+    BulkOilSaleLine,
+    Campaign,
+    OilPurchase,
+    PomaceInventory,
+    PomaceMovement,
+    QueueTicket,
+    RetailSaleLine,
+    SianOperation,
+    TankMovement,
+)
 from oilmill.services import bottling, bulk_oil, delivery_notes, finished_goods, molenda, pomace, stock
 from oilmill.services.sian import certifications, classifications, facts, register, sources
 from oilmill.tests import own_account_helpers as own
@@ -17,7 +28,7 @@ from oilmill.tests import retail_helpers
 from oilmill.tests.bottling_helpers import criteria_lot, ddt, mill_data
 from oilmill.tests.factories import UserFactory
 from oilmill.tests.label_helpers import mill_lot, mill_oil
-from oilmill.tests.sian_helpers import NOW, TODAY, D, complete, deposit, producer, tank
+from oilmill.tests.sian_helpers import NOW, TODAY, D, complete, deposit, login, producer, tank
 from oilmill.tests.stock_helpers import price_list
 
 pytestmark = pytest.mark.django_db
@@ -198,3 +209,142 @@ def test_the_facts_without_a_line_of_each_kind_are_those_whose_fact_registers_a_
             from oilmill.models import Customer
 
             assert key in _searched(Customer.objects.get(pk=spec["customer_id"]).customer_number), key
+
+
+# --- a fact of the period that registers nothing is never counted ----------------------------------------------------
+
+
+def _sale_movement_reversed():
+    _sale()
+    sold = BulkOilSaleLine.objects.get()
+    stock.reverse_all(stock.live(TankMovement.objects.filter(pk=sold.tank_movement_id)), reason="Scarico stornato dalla vendita",
+                      actor=own.office())
+    return sources.sale_key(sold.id)
+
+
+def _inventory_difference_reversed():
+    _pomace()
+    inventory = PomaceInventory.objects.get()
+    difference = PomaceMovement.objects.get(inventory=inventory, kind__in=[PomaceMovement.KIND_LOSS, PomaceMovement.KIND_SURPLUS])
+    pomace._reversal_of(difference, reason="Differenza stornata a mano", actor=None)
+    return sources.pomace_inventory_key(inventory.pk)
+
+
+def _purchase_voided_with_its_load():
+    purchase, _warnings = bulk_oil.record_oil_purchase({"supplier_id": own.supplier().id, "tank_id": own.tank().id, "kg": "500.00",
+                                                        "category": "evo"}, actor=own.office())
+    OilPurchase.objects.filter(pk=purchase.pk).update(voided_at=timezone.now(), void_reason="Acquisto annullato per errore")
+    return sources.movement_key(purchase.load_movement_id)
+
+
+def _transfer_without_its_load():
+    admin, source, customer = _admin(), tank(), producer()
+    deposit(source, customer=customer, kg="100.00", actor=admin)
+    (out, into), _warnings = stock.transfer(from_tank=source, to_tank=tank(), owner=customer, kg=D("10.00"),
+                                            reason="Travaso nella botte vuota", actor=admin)
+    stock.reverse_all([into], reason="Carico stornato dal travaso", actor=admin)
+    return sources.movement_key(out.id)
+
+
+# states no service makes today (a void reverses the movements with it), kept out of the count all the same
+SILENT = {
+    "sale_movement_reversed": _sale_movement_reversed, "inventory_difference_reversed": _inventory_difference_reversed,
+    "purchase_voided_with_its_load": _purchase_voided_with_its_load, "transfer_without_its_load": _transfer_without_its_load,
+}
+
+
+@pytest.mark.parametrize("name", list(SILENT))
+def test_the_count_of_the_facts_is_the_rows_of_all_its_pages_when_a_fact_of_the_period_registers_nothing(client, name):
+    silent = SILENT[name]()
+    SianOperation.objects.all().delete()
+    assert sources.spec_for(silent) is None
+    login(client, "office")
+    rows, counts, page = [], set(), 1
+    while page:
+        response = client.get("/api/v1/sian/facts-without-line/", {"since": SINCE.isoformat(), "page_size": 1, "page": page})
+        assert response.status_code == 200, response.content
+        body = response.json()
+        counts.add(body["count"])
+        rows.extend(row["source_key"] for row in body["results"])
+        page = page + 1 if body["next"] else None
+    assert silent not in rows
+    assert counts == {len(rows)}
+
+
+# --- the source of a line in words: what the fact is, for the flyout and the facts list -----------------------------
+
+
+def _source_of(key):
+    from oilmill.services.sian import bodies
+
+    found = SianOperation.objects.select_related("customer", "bottling_run").filter(source_key=key).order_by("-revision").first()
+    assert found is not None, key
+    return bodies.source_body(found)
+
+
+def test_the_source_of_an_intake_names_it_and_its_supplier_by_number():
+    supplier = own.supplier()
+    intake = own.intake_of(own.own_weighing(supplier))
+    harvest = own.intake_of(own.own_weighing(None, "50.000"))
+    own.policy(a1_aggregation="daily_per_supplier")
+    daily = own.intake_of(own.own_weighing(supplier, "400.000"))
+    assert _source_of(f"intake:{intake.id}") == {"kind": "intake", "intake_id": intake.id, "supplier_number": supplier.customer_number}
+    assert _source_of(f"intake:{harvest.id}") == {"kind": "intake", "intake_id": harvest.id, "supplier_number": None}
+    assert _source_of(daily.sian_key) == {"kind": "intake_day", "supplier_id": supplier.id, "supplier_number": supplier.customer_number,
+                                          "day": "2026-11-25"}
+
+
+def test_the_source_of_a_bulk_sale_names_the_sale_and_its_tank():
+    _sale()
+    sold = BulkOilSaleLine.objects.get()
+    assert _source_of(sources.sale_key(sold.id)) == {"kind": "sale", "sale_id": sold.sale_id, "sale_line_id": sold.id,
+                                                     "tank_id": sold.tank_id}
+
+
+def test_the_source_of_a_counter_s0_names_the_lot_and_the_period():
+    _retail()
+    sold = RetailSaleLine.objects.get()
+    assert sold.s0_period == "2026-W48"
+    assert _source_of(sources.retail_key(sold.run_id, sold.s0_period)) == {
+        "kind": "retail", "bottling_run_id": sold.run_id, "lot_code": sold.run.lot_code, "period": "2026-W48"}
+
+
+def test_the_source_of_a_movement_of_the_finished_product_names_it_its_kind_and_its_lot():
+    run, _warnings, fmt = mill_lot()
+    gift, _warnings = finished_goods.record_movement(run, fmt, kind="gift", units=2, occurred_at=None, actor=own.office())
+    assert _source_of(sources.fg_movement_key(gift.id)) == {"kind": "fg_movement", "movement_id": gift.id, "movement_kind": "gift",
+                                                            "bottling_run_id": run.id, "lot_code": run.lot_code}
+
+
+def test_the_source_of_a_c9_names_the_certification_and_its_tank():
+    _dop_cert()
+    from oilmill.models import DopCertification
+
+    item = DopCertification.objects.get()
+    assert _source_of(sources.dop_cert_key(item.id)) == {"kind": "dop_cert", "certification_id": item.id, "tank_id": item.tank_id}
+
+
+def test_the_source_of_a_pomace_exit_and_of_an_inventory_name_the_movement_and_the_count():
+    _pomace()
+    exit_ = PomaceMovement.objects.get(kind=PomaceMovement.KIND_EXIT)
+    inventory = PomaceInventory.objects.get()
+    assert _source_of(sources.pomace_key(exit_.id)) == {"kind": "pomace", "movement_id": exit_.id, "movement_kind": "exit",
+                                                        "destination": "pomace_plant"}
+    assert _source_of(sources.pomace_inventory_key(inventory.id)) == {"kind": "pomace_inventory", "inventory_id": inventory.id,
+                                                                      "counted_on": "2026-11-25"}
+
+
+@pytest.mark.parametrize("name", list(BUILDERS))
+def test_the_backfill_of_the_moments_gives_each_line_the_moment_its_fact_gives(name):
+    import importlib
+
+    from django.apps import apps as django_apps
+
+    BUILDERS[name][0]()
+    policy = AdminPolicy.get_current()
+    expected = {row.id: spec["moment"] for row in SianOperation.objects.all()
+                if (spec := sources.spec_for(row.source_key, policy=policy)) is not None}
+    assert expected, name
+    SianOperation.objects.update(fact_at=None)
+    importlib.import_module("oilmill.migrations.0164_sian_operation_fact_at_data").forward(django_apps, None)
+    assert dict(SianOperation.objects.filter(pk__in=list(expected)).values_list("id", "fact_at")) == expected

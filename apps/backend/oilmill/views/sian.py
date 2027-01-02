@@ -29,7 +29,7 @@ from ..services.sian.review import LINE_RELATED, parse_day
 from .common import error_response, request_body
 
 CONFIRM_ROLES = "sian_confirm_roles"
-ORDERING_FIELDS = ("due_date", "operation_date", "id", "registration_seq", "created_at")
+ORDERING_FIELDS = ("due_date", "operation_date", "fact_at", "id", "registration_seq", "created_at")
 DEFAULT_ORDERING = ("due_date", "operation_date", "id")
 STATUSES = tuple(value for value, _label in SianOperation.STATUS_CHOICES)
 OUTCOME_FILE_MAX_BYTES = 2 * 1024 * 1024
@@ -431,9 +431,10 @@ def _classification_projection(data):
 
 class SianClassificationListView(APIView):
     """GET ``?tank_id=&customer_id=&owner=mill&active=true|false&page=`` (STAFF): the
-    classifications, newest first; POST ``{tank_id, customer_id?, classified_on?, category_to,
-    category_from?, analysis_ref?, reason}`` (STAFF): 201, the classification with its SIAN line
-    (T10/O0, T11/O1)."""
+    classifications, newest first; POST ``{tank_id, customer_id?, classified_on?, classified_at? |
+    order_in_day?, category_to, category_from?, analysis_ref?, reason}`` (STAFF): 201, the
+    classification with its SIAN line (T10/O0, T11/O1); 409 ``classification_time_required`` for a
+    past day with exits and no time."""
 
     permission_classes = [roles_required(*STAFF)]
 

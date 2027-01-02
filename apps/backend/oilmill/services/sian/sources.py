@@ -399,10 +399,12 @@ def _spec(source_key, **fields) -> dict:
 
 
 def _derived(spec, tank_id, owner_id, policy, *, with_end=False):
-    """The category of an unload from the register's stock of (tank, owner) on its day; with
+    """The category of an unload from the register's stock of (tank, owner) at its moment; with
     ``with_end`` (a transfer, a mix) the category at the end is the same (the office may change it
     where the code allows it)."""
-    category = ledger.derived_category(tank_id, owner_id, on=spec["operation_date"], exclude_key=spec["source_key"], policy=policy)
+    # the stock just before the unload's moment: an exit before a classification of its day leaves "in attesa"
+    category = ledger.derived_category(tank_id, owner_id, on=spec["operation_date"], at=spec["moment"], exclude_key=spec["source_key"],
+                                       policy=policy)
     spec["category"] = category
     spec["category_mode"] = "derived"
     if with_end:
@@ -1123,8 +1125,7 @@ def classification_spec(classification_id, policy):
     else:
         code = "T11" if third else "O1"
 
-    cutoff = Q(moved_at__lt=start_of(item.classified_on + timedelta(days=1)))
-    group = merged(groups_until(item.tank_id, cutoff, owner_id=item.owner_id))
+    group = merged(groups_until(item.tank_id, Q(moved_at__lte=classification_moment(item)), owner_id=item.owner_id))
     label = oil_categories.label(item.category_to) or item.category_to
     notes = f"Classificazione: {label}" + (f"; analisi {item.analysis_ref}" if item.analysis_ref else "") + "."
     # the test report the classification rests on, as the document of the line (how the official
@@ -1147,13 +1148,15 @@ def classification_spec(classification_id, policy):
 
 
 def classification_moment(item):
-    """The moment of a classification in the register: its recording, at the latest the end of its day."""
-    return min(timezone.make_aware(datetime.combine(item.classified_on, time.max)), item.created_at)
+    """The moment of a classification in the register: ``classified_at``, else its recording, at the latest the end of its day."""
+    if item.classified_at is not None:
+        return item.classified_at
+    return min(ledger.end_of_day(item.classified_on), item.created_at)
 
 
 def ddt_moment(note):
     """The moment of a DDT in the register: its creation, within the day it is issued on."""
-    return max(start_of(note.issued_on), min(note.created_at, timezone.make_aware(datetime.combine(note.issued_on, time.max))))
+    return max(start_of(note.issued_on), min(note.created_at, ledger.end_of_day(note.issued_on)))
 
 
 def lot_liters_before(run, item):
@@ -1183,6 +1186,8 @@ def lot_classification_spec(classification_id, run_id, policy):
     item = run.reclassified_by
     if item.reversed_at is not None or _before_start(item.classified_on, policy):
         return None
+    if not before_lot_classification(item, run.performed_at):
+        return None  # bottled after the classification's moment: its TL carries the category already
     liters = lot_liters_before(run, item)
     if liters <= 0:
         return None
@@ -1273,8 +1278,9 @@ def run_spec(run_id, policy):
     third = run.owner_id is not None
     code = ("TL" if run.labelled else "TL1") if third else ("L" if run.labelled else "L1")
     # a lot reclassified with its tank was bottled "in attesa": its TL/L stays the fact of that day, and the
-    # lot's own O0/T10 carries the change (docs/specs/confezionato-lampante-e-attesa.md §3.1)
-    category = oil_categories.PENDING if run.reclassified_by_id else normalize_category(run.category)
+    # lot's own O0/T10 carries the change (docs/specs/confezionato-lampante-e-attesa.md §3.1); a lot bottled
+    # after the classification's moment takes its category
+    category = lot_category(run, run.performed_at)
     spec = _spec(run_key(run.id), code=code, operation_date=run.performed_on, moment=run.performed_at,
                  customer_id=run.owner_id, is_third_party=third, tank_id=run.tank_id, bottling_run_id=run.id,
                  tank_movement_id=run.tank_movement_id, oil_kg=quantize(run.bulk_kg), oil_liters=quantize(run.liters_obtained),

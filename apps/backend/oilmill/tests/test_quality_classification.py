@@ -350,3 +350,61 @@ def test_q5_the_classification_reads_the_limits_of_its_own_day(monkeypatch, clie
     done = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id, classified_on="2026-11-15"))
     assert done.status_code == 201, done.content
     assert done.json()["category_to"] == "evo"
+
+
+# --- the moment of the classification, not its day -----------------------------------------------------------------
+
+
+def _tank_at_eight(monkeypatch):
+    rome = sh.ROME
+    at(monkeypatch, datetime(2026, 11, 25, 8, 0, tzinfo=rome))
+    customer, tank, _ticket, _batch = qh.stocked_tank(when=datetime(2026, 11, 25, 8, 0, tzinfo=rome))
+    return customer, tank
+
+
+def test_a_sample_taken_after_the_moment_of_the_classification_is_refused(monkeypatch, client):
+    rome = sh.ROME
+    customer, tank = _tank_at_eight(monkeypatch)
+    at(monkeypatch, datetime(2026, 11, 25, 10, 30, tzinfo=rome))
+    _sample, analysis = qh.sample_and_analysis(tank, customer, sampled_at=datetime(2026, 11, 25, 10, 30, tzinfo=rome))
+    at(monkeypatch, datetime(2026, 11, 25, 17, 0, tzinfo=rome))
+    office = sh.login(client, "office")
+    refused = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id, classified_at="2026-11-25T09:00"))
+    assert (refused.status_code, refused.json()["code"], refused.json()["detail"]) == (
+        409, "analysis_after_classification", "Il campione è successivo alla classificazione.")
+    assert not OilClassification.objects.exists()
+    done = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id, classified_at="2026-11-25T11:00"))
+    assert done.status_code == 201, done.content
+
+
+def test_a_load_after_the_moment_of_the_classification_does_not_make_the_sample_older_than_the_oil(monkeypatch, client):
+    rome = sh.ROME
+    customer, tank = _tank_at_eight(monkeypatch)
+    at(monkeypatch, datetime(2026, 11, 25, 8, 30, tzinfo=rome))
+    _sample, analysis = qh.sample_and_analysis(tank, customer, sampled_at=datetime(2026, 11, 25, 8, 30, tzinfo=rome))
+    at(monkeypatch, datetime(2026, 11, 25, 12, 0, tzinfo=rome))
+    sh.complete(customer=customer, kg="100.00", destination="t0b", storage=tank, when=datetime(2026, 11, 25, 12, 0, tzinfo=rome))
+    at(monkeypatch, datetime(2026, 11, 25, 17, 0, tzinfo=rome))
+    office = sh.login(client, "office")
+    done = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id, classified_at="2026-11-25T09:00"))
+    assert done.status_code == 201, done.content
+    assert (done.json()["kg"], done.json()["warnings"]) == ("480.00", [])
+
+
+def test_a_partita_loaded_after_the_moment_of_the_classification_leaves_its_sample_representative(monkeypatch, client):
+    rome = sh.ROME
+    customer, tank = sh.producer(), sh.tank()
+    at(monkeypatch, datetime(2026, 11, 25, 7, 0, tzinfo=rome))
+    first, _batch = sh.complete(customer=customer, kg="200.00", destination="t0b", storage=tank,
+                                when=datetime(2026, 11, 25, 7, 0, tzinfo=rome))
+    sample = quality.create_sample({"ticket_id": first.id, "purpose": "classification"}, actor=None)
+    at(monkeypatch, datetime(2026, 11, 25, 12, 0, tzinfo=rome))
+    sh.complete(customer=customer, kg="150.00", destination="t0b", storage=tank, when=datetime(2026, 11, 25, 12, 0, tzinfo=rome))
+    at(monkeypatch, datetime(2026, 11, 25, 17, 0, tzinfo=rome))
+    analysis, _w = quality.create_analysis({"sample_id": sample.id, "report_number": "81/26", "report_date": "2026-11-25",
+                                            "laboratory_id": LaboratoryFactory().id, "panel_id": TastingPanelFactory().id,
+                                            **qh.EVO_AT_LIMIT}, actor=None)
+    office = sh.login(client, "office")
+    done = sh.post(office, URL, body(tank, customer, analysis_id=analysis.id, classified_at="2026-11-25T09:00"))
+    assert done.status_code == 201, done.content
+    assert (done.json()["kg"], done.json()["warnings"]) == ("200.00", [])

@@ -127,6 +127,27 @@ def parse_day(value, field, *, required=True, not_future=True):
     return day
 
 
+def parse_moment(value, field, *, future_detail="La data non può essere futura.", time_required=False):
+    """An ISO moment, local time when naive (a date alone: its midnight, unless ``time_required``), at most a minute after
+    now; None when empty."""
+    if value in (None, ""):
+        return None
+    try:
+        if isinstance(value, datetime):
+            moment = value
+        else:
+            raw = str(value).strip()
+            if len(raw) == 10 and time_required:
+                raise SianError(400, "invalid_date", "Indica anche l'ora: AAAA-MM-GGTHH:MM.", field=field)
+            moment = datetime.combine(date.fromisoformat(raw), datetime.min.time()) if len(raw) == 10 else datetime.fromisoformat(raw)
+    except ValueError:
+        raise SianError(400, "invalid_date", "Data nel formato AAAA-MM-GG o AAAA-MM-GGTHH:MM.", field=field) from None
+    moment = moment if timezone.is_aware(moment) else timezone.make_aware(moment)
+    if moment > timezone.now() + timedelta(minutes=1):
+        raise SianError(400, "date_in_future", future_detail, field=field)
+    return moment
+
+
 def lines_for_update(ids):
     """The lines ``ids`` with their relations, after locking every row of their source keys by
     increasing id (§1.4; the revisions of a key are written under the same locks)."""
@@ -271,15 +292,17 @@ def _deadline_reason(value):
     return {"code": code, "text": text_value}
 
 
-def needs_two(line, policy) -> bool:
-    """Four eyes: the policy for every line, or ``sian_rettifica_four_eyes`` for a revision of a
-    line already sent."""
+def four_eyes(policy, *, revision, sent_before) -> bool:
+    """Four eyes: the policy for every line, or ``sian_rettifica_four_eyes`` for a revision of a line already sent
+    (``sent_before``: a callable, read only when it decides)."""
     if policy.sian_four_eyes:
         return True
-    if policy.sian_rettifica_four_eyes and line.revision > 0:
-        return SianOperation.objects.filter(source_key=line.source_key, revision__lt=line.revision,
-                                            status__in=SENT_STATUSES).exists()
-    return False
+    return bool(policy.sian_rettifica_four_eyes and revision > 0 and sent_before())
+
+
+def needs_two(line, policy) -> bool:
+    return four_eyes(policy, revision=line.revision, sent_before=lambda: SianOperation.objects.filter(
+        source_key=line.source_key, revision__lt=line.revision, status__in=SENT_STATUSES).exists())
 
 
 def _parse_acknowledge(value):
@@ -346,7 +369,8 @@ def confirm(ids, *, actor, acknowledge=None, deadline_reason=None):
             for line_id in dropped:
                 active.pop(line_id)
         now = _now()
-        confirmed = sorted(active.values(), key=lambda line: (line.operation_date, line.id))
+        # the numbers of the lines confirmed together follow the register's order (the file's)
+        confirmed = sorted(active.values(), key=ledger.order_key)
         for line in confirmed:
             before = register.audit_data(line)
             warnings = [result["code"] for result in checks.failed(results[line.id], checks.WARN)]
@@ -634,6 +658,9 @@ def record_manual_without_fact(data, *, actor):
         raise SianError(400, "invalid_code", f"Senza un fatto del gestionale si registrano a mano solo {', '.join(sorted(MANUAL_CODES))}.",
                         field="code", allowed=sorted(MANUAL_CODES))
     number, day, reason = _manual_number(data), _manual_day(data), clean_reason(data.get("reason"))
+    from .classifications import moment_in_day, parse_when
+
+    at, order = parse_when(data, "fact_at", day=day, future_detail="L'operazione non può essere futura.")
     code = register.code_row(code_value, day)
     if code is None:
         raise SianError(400, "invalid_code", "Codice dell'operazione sconosciuto.", field="code")
@@ -687,6 +714,14 @@ def record_manual_without_fact(data, *, actor):
             notes=notes.strip(), created_by=user_or_none(actor),
         )
         line.operation_date, line.campaign = day, Campaign.for_date(day)
+        # no fact to read it from: the time given; a classification or a change of category as one recorded here, among
+        # the exits of its day (the 409 writes nothing); a Z at its recording, within its day
+        if at is not None:
+            line.fact_at = at
+        elif code_value in CHANGE_CODES and tank is not None:
+            line.fact_at = moment_in_day(day, order, tank=tank, owner=customer)
+        else:
+            line.fact_at = timezone.now() if day == timezone.localdate() else ledger.end_of_day(day)
         if code_value in CHANGE_CODES:
             # a classification or a change of category rests on its analysis as the draft of a milling does
             line.category_analysis = _category_analysis(category_end, policy, line)
@@ -862,7 +897,8 @@ def milled_category_choices(line, policy) -> list:
 
 
 def _category_analysis(category, policy, line):
-    """The analysis that proves ``category`` on the milled oil of ``line`` (None without one), or the refusal."""
+    """The analysis that proves ``category`` on the oil of ``line`` (None without one), or the refusal: the milled oil of a
+    T0A/T0B draft, the oil of a tank of a T10/O0/T11/O1 recorded by hand without a fact."""
     if category == oil_categories.PENDING:
         return None
     analyses = _line_analyses(line)
@@ -879,7 +915,7 @@ def _category_analysis(category, policy, line):
                             field="category", category=category, analysis_ids=[item.id for item in analyses],
                             **({"missing": missing} if missing else {}))
         raise SianError(409, "category_requires_classification",
-                        "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi.",
+                        "Senza analisi l'olio resta in attesa: registra la classificazione con l'analisi.",
                         field="category", category=category)
     return analysis
 

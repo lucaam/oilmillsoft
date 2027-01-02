@@ -20,6 +20,7 @@ from . import (
     SianError,
     adapters,
     checks,
+    ledger,
     names_subject,
     register,
 )
@@ -76,7 +77,7 @@ def export(ids, *, actor):
         failed = [{"id": line_id, "checks": results} for line_id, results in sorted(failures.items()) if results]
         if failed:
             raise SianError(409, "export_check_failed", "Alcune righe non superano i controlli dell'esportazione.", failures=failed)
-        ordered = sorted(lines, key=lambda line: (line.operation_date, line.registration_seq or 0, line.id))
+        ordered = sorted(lines, key=ledger.order_key)  # the register's order (DM 23/12/2013 art. 5 c. 4)
         numbers = _original_numbers(ordered)
         for line in ordered:
             line.original_sian_number = numbers.get(line.id, "")

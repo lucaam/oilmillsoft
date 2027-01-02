@@ -4682,6 +4682,9 @@ class SianOperation(models.Model):
     revision = models.PositiveSmallIntegerField(default=0, db_default=0)
     registration_seq = models.PositiveIntegerField(null=True, blank=True, unique=True)
     operation_date = models.DateField()
+    # the moment of the fact within its day, the register's order (DM 23/12/2013 art. 5 c. 4): written by the sync
+    # of an open line, never part of what the SIAN receives; null is the end of the day
+    fact_at = models.DateTimeField(null=True, blank=True)
     campaign = models.ForeignKey(Campaign, on_delete=models.PROTECT, related_name="sian_operations")
     due_date = models.DateField()
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="sian_operations")
@@ -4804,11 +4807,13 @@ class OilClassification(models.Model):
     """A classification of the oil of one owner in one tank: the category attributed after the
     analysis to oil "in attesa di classificazione" (T10, O0 for the mill's), or a change of category
     (T11, O1), guida v6 §8.11.4 and §8.13.8. ``owner`` null = the mill; ``kg`` the owner's stock in
-    the tank at the end of ``classified_on``. Never edited nor deleted, only reversed with a reason."""
+    the tank at ``classified_at``, its moment on ``classified_on``. Never edited nor deleted, only
+    reversed with a reason."""
 
     tank = models.ForeignKey(StorageTank, on_delete=models.PROTECT, related_name="oil_classifications")
     owner = models.ForeignKey(Customer, on_delete=models.PROTECT, null=True, blank=True, related_name="oil_classifications")
     classified_on = models.DateField()
+    classified_at = models.DateTimeField(null=True, blank=True)
     category_from = models.CharField(max_length=16)
     category_to = models.CharField(max_length=16)
     kg = models.DecimalField(max_digits=10, decimal_places=2)

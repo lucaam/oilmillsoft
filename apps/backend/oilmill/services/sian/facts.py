@@ -4,6 +4,7 @@ never a line, the last one discarded or rejected, or sent as a cancellation. Rea
 
 from datetime import timedelta
 
+from django.db.models import Q
 from django.utils import timezone
 
 from ...models import (
@@ -115,6 +116,46 @@ def _silent_batches(keys) -> set:
             registers = batch["ticket__account"] != QueueTicket.ACCOUNT_OWN and batch["sian_mode"] != MillingBatch.SIAN_MODE_OWN and oil
         if not registers:
             silent.add(key)
+    return silent
+
+
+def _silent_links(keys) -> set:
+    """The keys whose fact lost the record it registers from, which ``register._fact_keys`` does not read (the rules of
+    ``sources.sale_spec``, ``pomace_inventory_spec`` and ``movement_spec``, one query each)."""
+    from ...models import BulkOilSaleLine, OilPurchase, PomaceMovement
+
+    groups = _groups(keys)
+    silent = set()
+    sales = _ids(groups, "sale")
+    if sales:
+        live = set(BulkOilSaleLine.objects.filter(pk__in=sales, tank_movement__reversed_by__isnull=True).values_list("id", flat=True))
+        silent.update(key for key, group in groups.items() if group["sale"] and int(group["sale"]) not in live)
+    counted = _ids(groups, "pomace_inventory")
+    if counted:
+        first = {}  # the first difference of each inventory, as the spec reads it
+        for inventory_id, reversal in (PomaceMovement.objects.filter(inventory_id__in=counted, kind__in=[
+                PomaceMovement.KIND_LOSS, PomaceMovement.KIND_SURPLUS]).order_by("inventory_id", "id")
+                .values_list("inventory_id", "reversed_by")):
+            first.setdefault(inventory_id, reversal)
+        silent.update(key for key, group in groups.items() if group["pomace_inventory"]
+                      and first.get(int(group["pomace_inventory"]), True) is not None)
+    movements = _ids(groups, "movement")
+    moved = dict(TankMovement.objects.filter(pk__in=movements, kind__in=[
+        TankMovement.KIND_PURCHASE_LOAD, TankMovement.KIND_SOLD_TO_MILL_UNLOAD, TankMovement.KIND_TRANSFER_OUT])
+        .values_list("id", "kind")) if movements else {}
+    if moved:
+        bought = set()
+        for load, unload in OilPurchase.objects.filter(voided_at__isnull=True).filter(
+                Q(load_movement_id__in=list(moved)) | Q(unload_movement_id__in=list(moved))).values_list("load_movement_id",
+                                                                                                         "unload_movement_id"):
+            bought.update((load, unload))
+        paired = set(TankMovement.objects.filter(pair_id__in=list(moved), kind=TankMovement.KIND_TRANSFER_IN,
+                                                 reversed_by__isnull=True).values_list("pair_id", flat=True))
+        for key, group in groups.items():
+            movement_id = int(group["movement"]) if group["movement"] else None
+            kind = moved.get(movement_id)
+            if kind is not None and movement_id not in (paired if kind == TankMovement.KIND_TRANSFER_OUT else bought):
+                silent.add(key)
     return silent
 
 
@@ -288,7 +329,7 @@ def facts_without_line(params, *, policy=None) -> list:
         if reason is not None and (not reasons or reason in reasons):
             found.append((key, reason))
     candidates = [key for key, _reason in found]
-    silent = _silent_batches(candidates) | _silent_uncertain(found, policy)
+    silent = _silent_batches(candidates) | _silent_links(candidates) | _silent_uncertain(found, policy)
     found = [item for item in found if item[0] not in silent]
     if needle:
         texts = _key_texts([key for key, _reason in found])
@@ -298,11 +339,20 @@ def facts_without_line(params, *, policy=None) -> list:
 
 def bodies_of(page, *, policy=None) -> list:
     """The facts of ``page`` as the API gives them (a fact that turns out to register nothing is left out)."""
+    from .review import four_eyes
+
     policy = policy or register.policy_now()
     page = [(key, reason, spec) for key, reason in page if (spec := sources.spec_for(key, policy=policy)) is not None]
     # the line each fact would make, unsaved (as register.fresh_copy): its source is the one of its future line
     lines = [register._new_line(spec, actor=None) for _key, _reason, spec in page]
     related = _related([spec for _key, _reason, spec in page])
+    # the revision an entry by hand would write and whether the SIAN held an earlier one (review.record_manual), one query
+    heads, sent = {}, set()
+    rows = SianOperation.objects.filter(source_key__in=[key for key, _reason, _spec in page]).order_by()
+    for key, revision, status in rows.values_list("source_key", "revision", "status"):
+        heads[key] = max(heads.get(key, -1), revision)
+        if status in SENT_STATUSES:
+            sent.add(key)
     result = []
     for (key, reason, spec), line in zip(page, lines, strict=True):
         for field in ("customer_id", "tank_id", "bottling_run_id", "ticket_id", "tank_movement_id"):
@@ -330,5 +380,7 @@ def bodies_of(page, *, policy=None) -> list:
             "oil_liters": text(line.oil_liters),
             "pomace_kg": text(line.pomace_kg),
             "actions": ["manual", *(["rebuild"] if reason in DRAFTABLE else [])],
+            # the entry by hand waits for a second user's confirmation
+            "four_eyes_required": four_eyes(policy, revision=heads.get(key, -1) + 1, sent_before=lambda key=key: key in sent),
         })
     return result
