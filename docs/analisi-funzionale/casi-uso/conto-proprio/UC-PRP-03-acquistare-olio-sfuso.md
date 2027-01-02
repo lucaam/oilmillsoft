@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-31
-codice: 30246f49
+versione: 5
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-PRP-03 · Comprare olio sfuso
@@ -73,6 +73,7 @@ Il sistema registra il carico nella botte del frantoio, prepara la riga SIAN (C0
 | R24 | Registrano e stornano gli acquisti l'ufficio e gli amministratori. | Permesso |
 | R25 | Documento della riga C: il DDT del fornitore, se indicato. Per l'olio di un cliente «vedasi note». | Automatico |
 | R26 | «Data e ora dell'acquisto» non può essere nel futuro (la scelta arriva fino a oggi): altrimenti, sotto il campo, «La data non può essere futura.». | Blocco · cambiata il 31/12/2026 |
+| R27 | Quando il salvataggio chiede di confermare degli avvisi (R6, R8), gli avvisi compaiono sotto «Conferma questi avvisi per proseguire» e il cursore ci va da solo. «Conferma e salva» si attiva solo dopo 0,6 secondi e con un motivo valido, e Invio non conferma: un doppio clic su «Salva» non basta a confermare avvisi non letti. | Conferma · cambiata il 02/01/2027 |
 
 ## Esempio
 Il cliente n. 123 ha 500,00 kg di olio in deposito nella botte S1. Il frantoio ne compra 200,00 kg a 7,5000 €/kg, nella stessa botte.
@@ -113,7 +114,7 @@ Il cliente n. 123 ha 500,00 kg di olio in deposito nella botte S1. Il frantoio n
 - Viste: `views/purchases.py` `purchases/oil-purchases/` GET/POST, `{id}/void/` (`purchases.write`). Il servizio accetta `purchased_at` (`purchases.parse_moment`: un'ora senza fuso è locale, mai oltre 2 minuti nel futuro: da 6e8c1216 400 `date_in_future` con `field`, letto in `purchases.errors.date_in_future`, e 400 `invalid_date` solo per una data mancante o malformata), che da a28ea79 `OilPurchasesTab.jsx` invia dal campo `oil-purchase-purchased-at` (`DateField withTime`, `max` oggi alle 23:59) e mostra il rifiuto sotto il campo; vale per `purchased_at`, `occurred_at` del movimento, `campaign` e `amount_fixed_on`.
 - SIAN: `services/sian/sources.py` `purchase_load_spec` (`PURCHASE_CODES`), `sold_to_mill_spec` (T6, `PURCHASE_T6_NOTE`, `INVOICE_PLACEHOLDER`).
 - Scadenza: `services/purchases.py` `payable_of` (olio: `AGRI_PAYMENT_DAYS_NON_PERISHABLE` = 60).
-- UI: `features/purchases/OilPurchasesTab.jsx` (da 2a1e9b4 `source`, `origin_code` e `unit_price` hanno `defaultHidden`, lo stato stornato sta accanto al numero, `VoidedNumber`); etichette `purchases.oil.*`.
+- UI: `features/purchases/OilPurchasesTab.jsx` (da 2a1e9b4 `source`, `origin_code` e `unit_price` hanno `defaultHidden`, lo stato stornato sta accanto al numero, `VoidedNumber`; da 4c8d4c74, #165, il 409 `confirmation_required` passa da `useConfirmation` di `src/ui`, R27: `ConfirmWarnings` di `Warnings.jsx` in `ConfirmationNotice` con il focus, «Conferma e salva» `armed` dopo `CONFIRM_ARM_MS` 600 ms e non più un pulsante di invio, `guardSubmit` sul modulo); etichette `purchases.oil.*`.
 - Test: `apps/backend/oilmill/tests/test_bulk_oil.py` (P-08, P-15), `test_own_account_edits_bulk_sales.py`; E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §1.2 punti 6-7, P-08, P-15. Domanda esterna Q-H-ICQRF-4 (T6 più C0 nella stessa botte).
 

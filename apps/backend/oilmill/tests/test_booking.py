@@ -1201,7 +1201,10 @@ def test_a_calendar_is_validated_and_needs_a_line_with_capacity(client, office):
         response = _json(client, "post", f"{OFFICE}calendars/", body)
         assert response.status_code == 400 and response.json()["code"] == "invalid_calendar", body
     too_short = _json(client, "post", f"{OFFICE}calendars/", bad[0]).json()["errors"]
-    assert too_short == {"weekly_hours": "mon: la fascia 08:00-08:30 è più corta della durata della fascia oraria (60 minuti)."}
+    assert too_short == {"weekly_hours": "Lunedì: l'apertura 08:00-08:30 è più corta di una fascia oraria (60 minuti)."}
+    overlapping = _json(client, "post", f"{OFFICE}calendars/", {
+        "line_id": line.id, "weekly_hours": {"sat": [["08:00", "12:00"], ["11:00", "13:00"]]}}).json()["errors"]
+    assert overlapping == {"weekly_hours": "Sabato: gli orari di apertura si sovrappongono."}
     assert not BookingCalendar.objects.filter(line=line).exists()
     created = _json(client, "post", f"{OFFICE}calendars/", {"line_id": line.id, "slot_minutes": 120,
                                                             "weekly_hours": {"mon": [["14:00", "18:00"], ["08:00", "12:00"]]},

@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Ufficio, Amministrazione, Titolare, Pesatore]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 11
-aggiornato: 2026-12-31
-codice: 30246f49
+versione: 12
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-PRP-01 · Comprare olive (contratti e assunzioni)
@@ -157,7 +157,7 @@ Commerciante che compra alle 08:10: il limite parte dalle 09:00. Consegna alle 1
 - Validazione: `services/weighings.validate` (una pesata `own` senza cliente passa: `customer_required` solo per il conto terzi), `cooperative.on_weighing_validating`.
 - Viste: `apps/backend/oilmill/views/purchases.py` (`purchases/contracts/…`, `purchases/weighings/{id}/account/`, `…/checks/`, `purchases/intakes/…`); capability `purchases.write` (STAFF), `purchases.prices` (ADMINS, lettura STAFF).
 - Politiche: `AdminPolicy.purchase_contract_required` (`confirm`), `a1_aggregation` (`per_weighing`); `AppConfiguration.expected_yield_percent` (null). Soglie `AGRI_CONTRACT_MIN_MONTHS=12`, `OLIVE_TRADER_DELIVERY_HOURS=6` (migrazione `0112`).
-- SIAN: `services/sian/sources.py` `intake_spec`, `intake_day_spec`, `_intake_line`, `receipt_numbers`, `INTAKE_CODES`.
+- SIAN: `services/sian/sources.py` `intake_spec`, `intake_day_spec`, `_intake_line`, `receipt_numbers`, `INTAKE_CODES`; da 111e9e94 il codice A1/A2/A3 o AP lo sceglie `intake_code`, che usa anche l'elenco dei fatti senza riga del registro.
 - UI: `apps/web-ui/src/pages/PurchasesPage.jsx`, `features/purchases/WeighingAccountPanel.jsx`, `IntakesTab.jsx` (da 5c10e84 e a71fd19 valorizzazione, «Approva il prezzo» e «Revoca l'approvazione» solo con `kind === 'purchase'`; da 35fa79bb la revoca (`intake-revoke`) torna per ogni `price_status=approved` senza `payable.paid`, e da 4fda021c non con `invoiced` (campo di `intake_payload` da f831e61f), R42; il fallimento senza codice dice `purchases.intakes.revoke_approval_failed` «Approvazione non revocata»; da c6e44e9f `intake_payload` ha `queue_number` (con `weighing__queue_ticket` in `_intakes`) e da 25eeb220 la scheda lo mostra con `partitaText` (`purchases.intakes.partita_number` «n. {{number}}», «—» se manca, R44); da f971ec16 la scheda non mostra più `sian_key` («Riga SIAN: intake:9»); le olive con `intakeKgText`, tre decimali, R45; testo `purchases.intakes.not_valued_<kind>`; `purchases.errors.intake_not_purchase`; da 41e2a006 e a467f5ad `purchases.errors.intake_invoiced` nomina la bozza, l'autofattura scartata e il documento del fornitore, perché il server rifiuta la nota di credito di un'autofattura con `credit_note_self_invoice_not_supported`; da 3e46031f `purchases.intakes.revoke_help` nomina il documento del fornitore), `ContractsTab.jsx` (da b0d919d il campo `cultivar_id` del contratto e la maggiorazione `cultivar` con la sua cultivar, da `GET /cultivars/?active=1`), `OwnAccountPolicyPanel.jsx`; etichette `purchases.*` in `locales/it/purchases.json` (da 40c741c5 l'avviso `purchases.warnings.contract_missing`, R6, e gli aiuti `purchases.policy.help.purchase_contract_required` e `a1_aggregation` non citano più le norme).
 - Test: `apps/backend/oilmill/tests/test_purchases.py` (P-01…P-17), `test_own_account_self_invoice.py`, `test_own_account_edits_bulk_sales.py`, `test_purchases.py`; E2E `tests/e2e/purchases.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §1.2 punti 2-4, §1.4, §1.5; `docs/specs/revisione-dominio-ondata-h.md` (B-6, deviazioni WH-P). Scelta provvisoria 21 di `docs/piano-ripresa.md` §4.

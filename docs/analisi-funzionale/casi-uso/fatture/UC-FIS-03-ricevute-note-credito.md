@@ -7,7 +7,7 @@ revisori: [Amministrazione]
 stato: da revisionare
 versione: 7
 aggiornato: 2026-12-31
-codice: 30246f49
+codice: 8299aad4
 ---
 
 # UC-FIS-03 · Seguire la fattura allo SdI: ricevute, scarti e note di credito

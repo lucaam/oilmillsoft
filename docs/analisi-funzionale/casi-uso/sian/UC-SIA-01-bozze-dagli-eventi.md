@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Sistema, Amministrazione, Ufficio]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 5
-aggiornato: 2026-12-30
-codice: 30246f49
+versione: 6
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-SIA-01 · Preparare le registrazioni SIAN dagli eventi
@@ -81,7 +81,7 @@ Le bozze si trovano nella pagina «Registro SIAN», scheda «Da rivedere». L'am
 | R32 | Quando il fatto cambia, la bozza riprende dal fatto quantità, soggetto, botte, lotto, provenienza e la categoria delle uscite. Documento, note e categoria dei carichi scritti dall'ufficio restano. | Automatico |
 | R33 | Un fatto annullato annulla la sua bozza («Fatto annullato»); se era già inviata nasce l'annullamento da inviare ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md)). | Automatico |
 | R34 | I fatti precedenti all'«Inizio del registro» non creano bozze. | Automatico · configurabile |
-| R35 | Una partita con righe già inviate al SIAN non si può togliere dalla coda: «La partita ha righe già inviate al registro SIAN: non si può rimuovere dalla coda». | Blocco |
+| R35 | Una partita con righe già inviate al SIAN non si può togliere dalla coda: «La partita ha righe già inviate al registro SIAN: non si può togliere dalla coda.». | Blocco |
 | R36 | «Ricrea bozze» crea solo le bozze che mancano, dal giorno indicato o, se vuoto, dall'inizio del registro. Non cambia le bozze esistenti e non ricrea quelle scartate. | Automatico |
 | R37 | «Ricrea bozze» lo usano solo amministratori e titolare, anche quando le regole lasciano confermare all'ufficio. | Permesso |
 | R38 | Nessuna registrazione parte da sola verso il SIAN. | Automatico |

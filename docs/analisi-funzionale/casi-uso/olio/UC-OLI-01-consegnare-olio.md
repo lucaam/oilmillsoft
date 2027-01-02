@@ -5,9 +5,9 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Molitura, Amministrazione]
 revisori: [Ufficio, Titolare]
 stato: da revisionare
-versione: 9
-aggiornato: 2026-12-31
-codice: 30246f49
+versione: 10
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-OLI-01 · Consegnare l'olio al cliente
@@ -37,7 +37,7 @@ L'olio lasciato in deposito si ritira dopo, anche a più riprese, con il **ritir
 4. Per l'olio in deposito indica l'«Olio ritirato ora»: il resto rimane in deposito («0 se il cliente non ritira nulla»).
 5. Se registra la consegna in un giorno successivo, indica la «Data della consegna».
 6. Il sistema mostra «Molenda», «Olio da restituire» (o «Olio ritirato»), «In deposito» e «Da pagare in denaro».
-7. Se ci sono avvisi da confermare, l'ufficio li conferma (alcuni con un motivo) e preme «Registra la consegna».
+7. L'ufficio preme «Registra la consegna». Se il sistema chiede di confermare degli avvisi, li mostra sotto il titolo «Conferma questi avvisi per registrare la consegna»: l'ufficio li legge, scrive il motivo dove serve e preme «Conferma e registra» (R42).
 8. La partita diventa «Ritirato» e la scheda mostra «Consegnata» oppure «Molenda N kg».
 
 **Ritiro dal deposito**
@@ -103,6 +103,7 @@ L'olio lasciato in deposito si ritira dopo, anche a più riprese, con il **ritir
 | R39 | Una consegna o un ritiro dal deposito oltre il termine SIAN senza un motivo valido sono rifiutati con il termine in vigore: per la consegna «Registrazione oltre il termine di 6 giorni: indica il motivo (da 10 a 200 caratteri).», per il ritiro «Per una data di oltre 6 giorni fa serve il motivo (da 10 a 200 caratteri).». Con «Frantoio in zona senza banda larga» i giorni sono 7. | Blocco · configurabile · cambiata il 29/12/2026 |
 | R40 | Dopo l'annullamento il sistema conferma «Consegna della partita n. 12 annullata» e dice che cosa è successo agli addebiti: «Gli addebiti chiusi dalla consegna sono di nuovo aperti.» oppure «Gli addebiti, chiusi prima della consegna, restano chiusi.» (R22). Se la partita resta ritirata (R21) la conferma è «Consegna della partita n. 12 annullata: la partita era già ritirata e resta ritirata». | Avviso · cambiata il 30/12/2026 |
 | R41 | Se la partita era stata segnata «Ritirata» prima della consegna (R21), la conferma di «Annulla consegna» dice che resta ritirata. Se gli addebiti li aveva chiusi la consegna: «I movimenti di botte della consegna vengono stornati e gli addebiti riaperti; la partita, ritirata prima della consegna, resta ritirata.» Se erano già chiusi prima: «I movimenti di botte della consegna vengono stornati e la partita, ritirata prima della consegna, resta ritirata; gli addebiti, chiusi prima della consegna, restano chiusi.» | Conferma |
+| R42 | Quando la consegna chiede di confermare degli avvisi, la pagina porta gli avvisi in vista, e «Conferma e registra» si attiva solo un attimo dopo (poco più di mezzo secondo): un doppio clic su «Registra la consegna» non basta a confermare avvisi non letti. | Blocco |
 
 ## Esempio
 Olio prodotto 37,79 kg in deposito nella botte S1, molenda al 10 %.
@@ -149,7 +150,7 @@ Olio prodotto 37,79 kg in deposito nella botte S1, molenda al 10 %.
 
 <!-- tecnico -->
 ## Riferimenti tecnici
-- Consegna e annullamento: `services/molenda.py` (`plan`, `preview`, `record`, `undo` che restituisce anche se ha riaperto gli addebiti, `status_after_undo` che `undo` segue per lo stato di arrivo, `delivery_moment`, `_check_deliverable`, `_movements`; `undo` chiama `stock.refuse_in_ddt` su ogni `return_bulk` prima di `stock.reverse_all`, e `pricing.reopen` solo con `OilSettlement.charges_closed_by_delivery`, migrazione `0140_delivery_closed_the_charges`, `db_default=False`); viste `views/molenda.py` (`GET queue-tickets/{id}/delivery/preview/`, `POST queue-tickets/{id}/delivery/`, `POST .../delivery/undo/` con `charges_reopened` e `charges_closed`, cioè `charges_closed_at` della partita riletta dopo la riapertura, 20881c21; `settlement_data` con `charges_closed_by_delivery`, 7d9e3289; `QueueTicketSerializer.get_settlement` con `charges_closed_by_delivery`, e279c879, e `status_after_undo`, 02b59f10, `serializers.py:495-497`), solo STAFF. Codici: `delivery_not_allowed`, `already_delivered`, `own_partita_not_supported`, `correction_pending`, `reconciliation_open`, `invalid_withdrawal`, `stock_negative`, `late_reason_required`, `invalid_date` (data malformata, oltre un anno o prima della fine della molitura), `date_in_future` (data futura, da 6e8c1216; prima `invalid_date`), `credit_has_payments`, `charges_invoiced`.
+- Consegna e annullamento: `services/molenda.py` (`plan`, `preview`, `record`, `undo` che restituisce anche se ha riaperto gli addebiti, `status_after_undo` che `undo` segue per lo stato di arrivo, `delivery_moment`, `_check_deliverable`, `_movements`; `undo` chiama `stock.refuse_in_ddt` su ogni `return_bulk` prima di `stock.reverse_all`, e `pricing.reopen` solo con `OilSettlement.charges_closed_by_delivery`, migrazione `0140_delivery_closed_the_charges`, `db_default=False`); viste `views/molenda.py` (`GET queue-tickets/{id}/delivery/preview/`, `POST queue-tickets/{id}/delivery/`, `POST .../delivery/undo/` con `charges_reopened` e `charges_closed`, cioè `charges_closed_at` della partita riletta dopo la riapertura, 20881c21; `settlement_data` con `charges_closed_by_delivery`, 7d9e3289; `QueueTicketSerializer.get_settlement` con `charges_closed_by_delivery`, e279c879, e `status_after_undo`, 02b59f10, `serializers.py:500-503`), solo STAFF. Codici: `delivery_not_allowed`, `already_delivered`, `own_partita_not_supported`, `correction_pending`, `reconciliation_open`, `invalid_withdrawal`, `stock_negative`, `late_reason_required`, `invalid_date` (data malformata, oltre un anno o prima della fine della molitura), `date_in_future` (data futura, da 6e8c1216; prima `invalid_date`), `credit_has_payments`, `charges_invoiced`.
 - Blocchi di riconciliazione: `services/reconciliation.delivery_blockers` filtra per `customer_id`, non per partita; politica `AdminPolicy.reconciliation_item_policies` (default `{}`).
 - Date: `services/stock.registration_moment` (`MAX_BACK_DAYS = 365`, `LATE_DAYS = 6` come ripiego; 400 `date_in_future` per il futuro, `invalid_date` oltre un anno o prima di `not_before`), tradotti in `molenda.errors` e `stock.errors` (`date_in_future` da 6e8c1216); termine da `registration_days` (soglie `SIAN_REG_DAYS`, `SIAN_REG_DAYS_NO_BROADBAND`, politica `sian_no_broadband`).
 - Ritiro con saldo aperto: `services/credits.pickup_check`, `pickup_warnings` (politica `pickup_open_balance_policy`, `block_tablet` → 409 `open_balance` per i non STAFF), chiamato da `views/queue.py` set-status; UI `features/credits/usePickupGuard.jsx`. Credito provvisorio: `credits.on_collected`; definitivo: `credits.on_delivered`.
@@ -161,7 +162,7 @@ Olio prodotto 37,79 kg in deposito nella botte S1, molenda al 10 %.
 - Prima registrazione dell'olio dopo il ritiro (V3, eb1d5197): `compliance.oil_edit_allowed` rifiuta `oil_locked` su una partita `collected` solo se l'olio c'è già (`_has_oil`); `queue.record_oil` chiama `stock.on_oil_recorded` anche per `collected`.
 - Guardia `collected → completed` con consegna: `services/queue.transition` e `allowed_transitions`.
 - SIAN: `sian_hooks.on_delivery`, `on_delivery_undone`; codici in `services/sian/sources.py` (`return_bulk` e `molenda_unload` → T6, `molenda_load` → C4, molenda senza botte → C4 con `settlement_key`).
-- UI: `features/molenda/DeliveryButton.jsx` (conferma di R38 e R41), `DeliveryModal.jsx` (namespace `molenda`; `deliveryErrorText` usa `molenda.errors.late_reason_required_term` se il rifiuto porta `term_days`, come fa da 7d9e3289: `stock.clean_reason` aggiunge `days` e `term_days` al 400 `late_reason_required` di `registration_moment`); `features/stock/StockOperationFlyout.jsx` (termine SIAN da `useSianTerm`), `CustomerStockPanel.jsx`; testo del ritardo `stock.errors.late_reason_required` con `{{term}}`, che `stockFormat.codeValues` prende da `term_days` del corpo d'errore e altrimenti da `LATE_DAYS = 6`.
+- UI: `features/molenda/DeliveryButton.jsx` (conferma di R38 e R41), `DeliveryModal.jsx` (namespace `molenda`; da 4c8d4c74 il 409 `confirmation_required` passa da `useConfirmation` (`src/ui/useConfirmation.jsx`, `CONFIRM_ARM_MS = 600`): `confirmation.ask` mostra gli avvisi in `ConfirmationNotice` (`delivery-confirmation`), che prende il focus e si porta in vista, e `delivery-confirm` («Conferma e registra», `molenda.confirm_anyway`) resta disattivato finché la conferma non è `armed` (R42); `deliveryErrorText` usa `molenda.errors.late_reason_required_term` se il rifiuto porta `term_days`, come fa da 7d9e3289: `stock.clean_reason` aggiunge `days` e `term_days` al 400 `late_reason_required` di `registration_moment`); `features/stock/StockOperationFlyout.jsx` (termine SIAN da `useSianTerm`), `CustomerStockPanel.jsx`; testo del ritardo `stock.errors.late_reason_required` con `{{term}}`, che `stockFormat.codeValues` prende da `term_days` del corpo d'errore e altrimenti da `LATE_DAYS = 6`.
 - Test: `apps/backend/oilmill/tests/test_molenda.py`, `test_stock.py`, `test_stock_policy.py`; E2E `tests/e2e/molenda.spec.js`, `stock.spec.js`.
 - Specifiche: `docs/specs/amministrazione-sian-pacchetti.md` §4.3 (F6+ADM-2), `docs/specs/fase-2-funzioni-competitor.md` F6, `docs/specs/fase-2-pagamenti-e-limiti.md` §2.8. DDT delle restituzioni T0A: scelta provvisoria 8 di `docs/piano-ripresa.md` §4.
 

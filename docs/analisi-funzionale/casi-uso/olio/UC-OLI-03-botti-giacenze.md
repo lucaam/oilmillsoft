@@ -5,9 +5,9 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Molitura, Amministrazione]
 revisori: [Ufficio, Molitura, Titolare]
 stato: da revisionare
-versione: 3
-aggiornato: 2026-12-30
-codice: 30246f49
+versione: 4
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-OLI-03 · Gestire botti e giacenze
@@ -76,6 +76,7 @@ Ogni botte del frantoio contiene olio di uno o più proprietari: i clienti (olio
 | R31 | Ogni movimento entra nel «Registro attività» e, quando serve, prepara la bozza SIAN (ritiro T6, travaso T12 o T16 per i clienti, M1 o M2 per il frantoio, perdita, molenda). | Registro |
 | R32 | Nella «Nuova botte» «Codice botte», «Nome» e «Capacità» sono obbligatori: senza, «Salva botte» non registra nulla e sotto il campo vuoto compare «Campo obbligatorio.». Un campo che il sistema rifiuta mostra il motivo sotto quel campo. | Blocco · cambiata il 29/12/2026 |
 | R33 | Nei dettagli della botte un movimento nato da un'altra operazione non ha «Storna»: dice come si corregge, per esempio «Si corregge riaprendo la molitura», «Si corregge annullando l'acquisto di olio», «Si corregge annullando la vendita di sfuso» (vedi R12). | Avviso · cambiata il 29/12/2026 |
+| R34 | Quando un travaso o un cambio di destinazione chiede di confermare degli avvisi (per esempio la provenienza diversa, R17), gli avvisi vengono portati in vista e il pulsante di conferma, «Conferma e registra» o «Conferma e cambia», si attiva solo un attimo dopo (poco più di mezzo secondo). Il tasto Invio non li conferma: un doppio clic su «Registra il travaso» o su «Cambia destinazione» non basta a confermare avvisi non letti. | Blocco |
 
 ## Esempio
 Botte S1 da 1.000 L. Il cliente n. 123 ha 500,00 kg; il frantoio 0.
@@ -126,7 +127,7 @@ Botte S1 da 1.000 L. Il cliente n. 123 ha 500,00 kg; il frantoio 0.
 - Botti: `services/tanks.py` (`create_tank`, `update_tank`, `delete_tank`; audit `tank.created|updated|deleted`); `views/tanks.py` (`StorageTankViewSet` STAFF, tablet in lettura con `TabletTankSerializer`; `retired_at` solo ADMINS con `fields_require`; `TankMovementViewSet` 405 `movement_immutable`, `reverse` con `policy_roles("stock_adjustment_roles")`).
 - Viste del deposito: `views/stock.py` (`stock/withdrawals/` e `stock/transfers/` STAFF; `stock/losses/` e `stock/opening-balances/` con `stock_adjustment_roles`; `customers/{id}/stock-statement/`; `milling-batches/{id}/destination/` QUEUE_OPERATORS; `admin-policy/stock/`).
 - `StorageTank.status` non è letto da `services/stock.py`; `capacity_kg` solo da `services/quality_tanks.py` e dal registro SIAN; `reserved_for` solo in `services/purchases.py` e `services/bulk_oil.py` (`tank_reserved_mismatch`, solo `RESERVED_THIRD_PARTY`).
-- UI: `pages/TanksPage.jsx` (solo creazione, `emptyTankForm` senza `reserved_for`; campi obbligatori e rifiuti per campo, d9048dd), `features/stock/TankDetailFlyout.jsx` (storno con `stock.adjust`, ritiro della botte con `stock.admin`), `StockOperationFlyout.jsx` (giacenza iniziale con `category` tra `OPENING_CATEGORIES`, 8ca60cb), `CustomerStockPanel.jsx`, `stockFormat.js` (`KIND_GROUPS` con `own_account`, `own_milling_load` tra `milling`, `emptying_load` tra `bottling`; `kindGroup` → `adjustments` per i tipi non elencati, e266c0a).
+- UI: `pages/TanksPage.jsx` (solo creazione, `emptyTankForm` senza `reserved_for`; campi obbligatori e rifiuti per campo, d9048dd), `features/stock/TankDetailFlyout.jsx` (storno con `stock.adjust`, ritiro della botte con `stock.admin`), `StockOperationFlyout.jsx` (giacenza iniziale con `category` tra `OPENING_CATEGORIES`, 8ca60cb; da 4c8d4c74 il 409 `confirmation_required` del travaso passa da `useConfirmation` (`src/ui/useConfirmation.jsx`, `CONFIRM_ARM_MS = 600`): gli avvisi in `ConfirmationNotice` (`stock-transfer-confirmation`) con il focus, il pulsante «Conferma e registra» (`stock.form.save_confirm`) disattivato finché la conferma non è `armed`, e Invio che con una domanda aperta non invia nulla (`guardSubmit`); R34), `DestinationBadge.jsx` (cambio di destinazione dalla scheda della coda, stessa guardia su «Conferma e cambia», `stock.destination.save_confirm`, `stock-destination-confirmation`), `CustomerStockPanel.jsx`, `stockFormat.js` (`KIND_GROUPS` con `own_account`, `own_milling_load` tra `milling`, `emptying_load` tra `bottling`; `kindGroup` → `adjustments` per i tipi non elencati, e266c0a).
 - Etichette `stock.kinds.own_milling_load`, `purchase_load`, `sold_to_mill_unload`, `sale_unload` e `stock.source_action.reopen_milling`, `void_oil_purchase`, `void_bulk_sale` in `locales/it/stock.json` (e266c0a); filtro `tanks.chip_own_account`.
 - Test: `apps/backend/oilmill/tests/test_stock.py`, `test_tanks_api.py`, `test_destination.py`, `test_stock_policy.py`; E2E `tests/e2e/stock.spec.js`, `tanks.spec.js`.
 - Specifica: `docs/specs/amministrazione-sian-pacchetti.md` §4 (F6+ADM-2).

@@ -1,8 +1,8 @@
 ---
 titolo: Regole configurabili
-versione: 8
-aggiornato: 2027-01-01
-codice: 30246f49
+versione: 9
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # Regole configurabili
@@ -61,7 +61,7 @@ Regole amministrative › «Conformità», riquadro «Conformità e olio». Nell
 |---|---|---|---|---|---|
 | AUT1 | «Tetto del frantoio» | vuoto: vale la soglia di legge (oggi 350 kg di olio per produttore e campagna) | un numero di kg maggiore di zero, mai sopra la soglia di legge | Abbassa la quantità di olio oltre la quale il cliente deve avere il fascicolo aziendale | UC-OLI-04, UC-MOL-02 |
 | AUT2 | «Preavviso» | 0,80 (si avvisa dall'80 % del tetto) | da 0,50 a 0,99 | Da quale parte del tetto il cliente compare come vicino al limite | UC-OLI-04 |
-| AUT3 | «Oltre la soglia, all'avvio della molitura» | «Chiedi un motivo, che va nell'audit» | «Avvisa e lascia partire», «Chiedi un motivo, che va nell'audit», «Blocca» | Che cosa succede quando si avvia la molitura di un cliente senza fascicolo che con l'olio previsto supera il tetto, o che non tiene l'olio solo per sé; e, alla consegna, quando un cliente senza fascicolo paga in olio, qualunque sia la quantità | UC-OLI-04, UC-MOL-02, UC-OLI-02 |
+| AUT3 | «Oltre la soglia, all'avvio della molitura» | «Chiedi un motivo, che resta nel Registro attività» | «Avvisa e lascia partire», «Chiedi un motivo, che resta nel Registro attività», «Blocca» | Che cosa succede quando si avvia la molitura di un cliente senza fascicolo che con l'olio previsto supera il tetto, o che non tiene l'olio solo per sé; e, alla consegna, quando un cliente senza fascicolo paga in olio, qualunque sia la quantità | UC-OLI-04, UC-MOL-02, UC-OLI-02 |
 | AUT4 | «Modalità» (resa prudente) | «Dallo storico (la resa più alta)» | «Dallo storico (la resa più alta)», «Valore manuale» | Come si stima l'olio che daranno le olive non ancora molite, per la previsione dell'autoconsumo | UC-OLI-04 |
 | AUT5 | «Resa manuale» | vuoto | da più di 0 a 60 % | La resa usata con la modalità manuale, o quando manca lo storico | UC-OLI-04 |
 | AUT6 | «Resa di ripiego» | 20 % | da più di 0 a 60 % | La resa usata quando mancano sia lo storico sia la resa manuale | UC-OLI-04 |
@@ -77,7 +77,7 @@ Regole amministrative › «Giacenze». Il tablet della molitura legge solo GIA1
 |---|---|---|---|---|---|
 | GIA1 | «Destinazione predefinita» | «Restituzione immediata (T0A)» | «Restituzione immediata (T0A)», «In deposito (T0B)» | La scelta proposta quando si completa la molitura: olio consegnato subito o messo in una botte. L'operatore può cambiarla | UC-MOL-04, UC-OLI-01, UC-OLI-03 |
 | GIA2 | «Botti con più proprietari» | «Avvisa» | «Avvisa», «Blocca» | Che cosa succede quando in una botte con l'olio di un cliente si carica l'olio di un altro | UC-OLI-03, UC-OLI-02 |
-| GIA3 | «Possono rettificare» | «Solo gli amministratori» | «Solo gli amministratori», «Anche l'ufficio» | Chi registra perdite e giacenze iniziali e storna i movimenti di botti e sottoprodotti, e chi storna un confezionamento senza DDT | UC-OLI-03, UC-SOT-01, UC-SOT-02, UC-SOT-03, UC-PRO-01 |
+| GIA3 | «Possono rettificare» | «Solo gli amministratori» | «Solo gli amministratori», «Anche l'ufficio» | Chi registra perdite e giacenze iniziali e storna i movimenti di botti e sottoprodotti, chi storna un confezionamento senza DDT, e da 3215ee6c chi registra rotture e omaggi del prodotto confezionato (scelta 91 del piano di ripresa) | UC-OLI-03, UC-SOT-01, UC-SOT-02, UC-SOT-03, UC-PRO-01, UC-PRO-04 |
 | GIA4 | «La molenda va sempre in una botte del frantoio» | Sì · decisa dall'integratore il 30/12/2026 (n. 3) | Sì, No | Acceso: la consegna con molenda si registra solo se l'olio della molenda va in una botte del frantoio. Spento: senza botte resta solo un avviso | UC-OLI-02, UC-OLI-01 |
 | GIA5 | «Botti con olio di provenienza diversa (BIO, DOP/IGP)» | «Chiedi conferma» | «Chiedi conferma», «Avvisa soltanto» | Che cosa succede quando in una botte si carica olio di provenienza diversa da quello che contiene (biologico, DOP/IGP, convenzionale) | UC-OLI-03 |
 | GIA6 | «Frantoio in zona senza banda larga (7 giorni, guida SIAN §7.3)» | No (termine di 6 giorni) | Sì, No | Acceso: il termine per registrare le operazioni al SIAN passa da 6 a 7 giorni | UC-SIA-05, UC-SIA-01 |
@@ -131,7 +131,7 @@ Regole amministrative › «Registro SIAN». Nessuna registrazione parte senza l
 | ID | Impostazione | Valore iniziale | Valori possibili | Che cosa cambia | Casi d'uso |
 |---|---|---|---|---|---|
 | SIA1 | «Chi conferma» | «Amministratori» | «Amministratori», «Amministratori e ufficio» | Chi conferma, ritira, scarta, rettifica ed esporta le registrazioni SIAN | UC-SIA-02, UC-SIA-04, UC-PAG-06 |
-| SIA2 | «Quattro occhi su ogni riga: un secondo utente conferma» | No | Sì, No | Acceso: ogni registrazione va confermata da due utenti diversi | UC-SIA-02 |
+| SIA2 | «Quattro occhi su ogni riga: un secondo utente conferma» | No | Sì, No | Acceso: ogni registrazione va confermata da due utenti diversi, anche quella fatta a mano. Lo spegne solo un superuser; un amministratore lo può solo accendere (scelta 94 del piano di ripresa) | UC-SIA-02, UC-SIA-04 |
 | SIA3 | «Giorni di preavviso» | 2 giorni | da 0 a 30 giorni | Le registrazioni che scadono entro questi giorni compaiono «in scadenza» | UC-SIA-05 |
 | SIA4 | «Controlli» | vedi la tabella SIC qui sotto | «Blocco», «Avviso» per ciascuno dei 17 controlli configurabili | Se una riga che non supera il controllo non si può confermare (blocco) o si conferma dopo aver visto l'avviso | UC-SIA-02 |
 | SIA5 | «Formato del file» | il formato provvisorio, non ufficiale | oggi solo quello | Il formato del file da caricare sul portale SIAN. Quello ufficiale arriverà con il tracciato del SIAN | UC-SIA-04 |
@@ -139,7 +139,7 @@ Regole amministrative › «Registro SIAN». Nessuna registrazione parte senza l
 | SIA7 | «CUAA del frantoio» | vuoto | 16 caratteri (codice fiscale) o 11 cifre (partita IVA) | Il codice del frantoio come tenutario del registro. Nel «Registro attività» resta solo «impostato» | UC-SIA-04 |
 | SIA8 | «Inizio del registro» | vuoto: tutti i fatti | una data | Per i fatti precedenti a questa data non nasce nessuna bozza SIAN | UC-SIA-01, UC-PAG-06, UC-SOT-02 |
 | SIA9 | «Origine predefinita» | «Macro-area 1» (Italia) | macro-aree da 1 a 14 | La provenienza dell'olio nelle bozze quando nessuno l'ha indicata | UC-SIA-01, UC-PRO-01, UC-PRP-04 |
-| SIA10 | «Quattro occhi sulle rettifiche di righe già inviate» | Sì | Sì, No | Acceso: la rettifica di una riga già inviata va confermata da un secondo utente | UC-SIA-04 |
+| SIA10 | «Quattro occhi sulle rettifiche di righe già inviate» | Sì | Sì, No | Acceso: la rettifica di una riga già inviata va confermata da un secondo utente. Lo spegne solo un superuser; un amministratore lo può solo accendere (scelta 94 del piano di ripresa) | UC-SIA-04 |
 | SIA11 | Tolleranza tra olio misurato e registrato (senza un campo nella scheda) | 0,00 % | da 0 a 100 %, al massimo 2 decimali | Oltre questo scostamento tra l'olio misurato al completamento e quello registrato dopo una correzione, la riga SIAN sarebbe segnata «misurato ≠ registrato». Con 0 ogni correzione è oltre. Oggi nessuna pagina mostra il segnale né permette di cambiare il valore (vedi N18) | UC-SIA-02 |
 
 **Controlli del registro SIAN (dettaglio di SIA4).** Nove controlli sono fissi e non si configurano: «Codice dell'operazione valido», «Campagna della data», «Data non futura», «Unità coerenti», «Quantità maggiori di zero», «Lotto e DDT collegati», «Sorgente invariata», «Riga originale acquisita» (tutti blocchi) e «Da rivedere dopo una modifica» (avviso). Gli altri:
