@@ -18,6 +18,7 @@ from django.utils.dateparse import parse_date
 
 from ... import oil_categories
 from ...models import AdminPolicy, Campaign, Customer, OilAnalysis, SianOperation, SianOperationCode, StorageTank
+from ...permissions import SUPERUSER, has_role
 from ..audit import record as audit
 from ..common import start_of, user_or_none
 from . import (
@@ -1081,6 +1082,7 @@ def set_subject_code(customer_id, value, *, actor):
 
 SECTION = "sian"
 ROLE_VALUES = tuple(value for value, _label in AdminPolicy.ROLE_GROUP_CHOICES)
+FOUR_EYES_FIELDS = ("sian_four_eyes", "sian_rettifica_four_eyes")
 
 
 def policy_body(policy=None) -> dict:
@@ -1112,7 +1114,7 @@ def _policy_errors(body):
             errors[key] = "Campo non di questa sezione."
         elif key == "sian_confirm_roles" and value not in ROLE_VALUES:
             errors[key] = f"Valori ammessi: {', '.join(ROLE_VALUES)}."
-        elif key in ("sian_four_eyes", "sian_rettifica_four_eyes") and not isinstance(value, bool):
+        elif key in FOUR_EYES_FIELDS and not isinstance(value, bool):
             errors[key] = "Vero o falso."
         elif key == "sian_due_warning_days" and (isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 30):
             errors[key] = "Un numero di giorni da 0 a 30."
@@ -1173,8 +1175,8 @@ def _masked(values):
 
 
 def update_policy(body, *, actor):
-    """``PATCH /admin-policy/sian/`` (ADMINS): only the fields of the section, under the row's lock;
-    audit ``policy.changed`` with the operator's CUAA masked."""
+    """``PATCH /admin-policy/sian/`` (ADMINS; the four eyes switched off by a superuser only): only the fields of
+    the section, under the row's lock; audit ``policy.changed`` with the operator's CUAA masked."""
     body = body if isinstance(body, dict) else {}
     errors = _policy_errors(body)
     if errors or not body:
@@ -1182,6 +1184,10 @@ def update_policy(body, *, actor):
     with transaction.atomic():
         AdminPolicy.get_current()
         policy = AdminPolicy.objects.select_for_update().get(pk=1)
+        for field in FOUR_EYES_FIELDS:
+            # an administrator switching them off could confirm alone and switch them back on: a superuser decides
+            if body.get(field) is False and getattr(policy, field) and not has_role(actor, SUPERUSER):
+                raise SianError(403, "superuser_required", "Solo un superuser spegne i quattro occhi.", field=field)
         fields = AdminPolicy.SECTIONS[SECTION]
         before = {field: getattr(policy, field) for field in fields}
         for key, value in body.items():
