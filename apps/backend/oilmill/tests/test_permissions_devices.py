@@ -19,7 +19,7 @@ KEYS = {
     "scale_token": "scale-key-0123456789abcdefghij",  # ingest, scale_config
     "forklift_token": "forklift-key-0123456789abcdefgh",  # ingest
     "temperature_token": "temperature-key-0123456789abcdef",  # temperature
-    "wrong_scale_key": "scale-key-0123456789abcdefXXXX",  # the scale's prefix, another key
+    "wrong_scale_key": "scale-key-0123456789abcdefzzzz",  # the scale's prefix, another key
     "unknown_key": "nobody-key-0123456789abcdefghij",
 }
 ROLES = {"superuser": "superuser", "admin": "admin", "office": "office", "tablet": "tablet", "forklift": "forklift",
