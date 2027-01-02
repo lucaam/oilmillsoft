@@ -218,6 +218,8 @@ def test_the_classification_body_gives_its_moment(client, oil):
     ({"classified_on": "2026-11-24", "classified_at": "2026-11-25T09:00"}, "invalid_date", "classified_at"),
     ({"classified_at": "2026-11-27T10:05"}, "date_in_future", "classified_at"),
     ({"classified_at": "ieri alle nove"}, "invalid_date", "classified_at"),
+    # a date alone is a day, not a moment: it would be midnight and skip the question on the exits
+    ({"classified_at": "2026-11-25"}, "invalid_date", "classified_at"),
 ])
 def test_a_wrong_time_of_the_classification_is_refused_and_writes_nothing(client, oil, when, code, field):
     _at(oil.monkeypatch, 10, day=27)

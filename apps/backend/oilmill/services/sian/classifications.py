@@ -137,7 +137,8 @@ def _when(data):
     """``(day or None, moment or None, order)`` of the request: ``classified_at``, or ``classified_on`` with ``order_in_day``."""
     from .review import parse_day, parse_moment
 
-    moment = parse_moment(data.get("classified_at"), "classified_at", future_detail="La classificazione non può essere futura.")
+    moment = parse_moment(data.get("classified_at"), "classified_at", future_detail="La classificazione non può essere futura.",
+                          time_required=True)
     order = data.get("order_in_day") or ""
     if order not in ("", *ORDERS_IN_DAY):
         raise SianError(400, "invalid_value", f"Valori ammessi: {', '.join(ORDERS_IN_DAY)}.", field="order_in_day",

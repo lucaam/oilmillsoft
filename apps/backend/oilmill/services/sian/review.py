@@ -127,8 +127,9 @@ def parse_day(value, field, *, required=True, not_future=True):
     return day
 
 
-def parse_moment(value, field, *, future_detail="La data non può essere futura."):
-    """An ISO moment, local time when naive (a date alone: its midnight), at most a minute after now; None when empty."""
+def parse_moment(value, field, *, future_detail="La data non può essere futura.", time_required=False):
+    """An ISO moment, local time when naive (a date alone: its midnight, unless ``time_required``), at most a minute after
+    now; None when empty."""
     if value in (None, ""):
         return None
     try:
@@ -136,6 +137,8 @@ def parse_moment(value, field, *, future_detail="La data non può essere futura.
             moment = value
         else:
             raw = str(value).strip()
+            if len(raw) == 10 and time_required:
+                raise SianError(400, "invalid_date", "Indica anche l'ora: AAAA-MM-GGTHH:MM.", field=field)
             moment = datetime.combine(date.fromisoformat(raw), datetime.min.time()) if len(raw) == 10 else datetime.fromisoformat(raw)
     except ValueError:
         raise SianError(400, "invalid_date", "Data nel formato AAAA-MM-GG o AAAA-MM-GGTHH:MM.", field=field) from None
