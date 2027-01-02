@@ -173,6 +173,16 @@ def test_the_t6_confirmed_alone_before_the_t10_of_a_classification_before_it_is_
     assert (consistent["problems"], consistent["expected"]) == (["not_in_stock"], ["pending"])
 
 
+def test_a_t10_before_a_t6_of_its_day_already_sent_warns_of_the_chronological_order(oil):
+    for key in (oil.t0b.source_key, oil.t6_key):
+        mark_sent(line(key))
+    item = _classified_at_nine(oil)
+    t10 = line(sources.classification_key(item.id))
+    results = {result["code"]: result for result in checks.run([t10], policy=AdminPolicy.get_current())[t10.id]}
+    assert (results["chronological_order"]["passed"], results["chronological_order"]["severity"],
+            results["chronological_order"].get("count")) == (False, "warn", 1)
+
+
 # --- AC2.3: a past day with exits -----------------------------------------------------------------------------------
 
 

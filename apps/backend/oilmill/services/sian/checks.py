@@ -660,15 +660,17 @@ def _order_checks(results, lines, request_ids):
     others = list(
         SianOperation.objects.filter(tank_id__in=tanks).exclude(pk__in=list(request_ids))
         .filter(status__in=(DRAFT, AWAITING_SECOND) + SENT_STATUSES)
-        .values_list("id", "source_key", "tank_id", "customer_id", "operation_date", "status")
+        .values_list("id", "source_key", "tank_id", "customer_id", "operation_date", "status", "fact_at")
     )
     for line in tank_lines:
         older = [row[0] for row in others if row[2] == line.tank_id and row[3] == line.customer_id and row[1] != line.source_key
                  and row[5] in (DRAFT, AWAITING_SECOND) and row[4] < line.operation_date]
         results.add(line, "older_drafts_pending", not older, "Ci sono bozze più vecchie non inviate per la stessa botte e lo stesso proprietario.",
                     count=len(older) or None, operation_ids=sorted(older)[:10] or None)
+        # in the register's order: a line sent later the same day counts too (DM 23/12/2013 art. 5 c. 4)
+        position = (line.operation_date, ledger.fact_moment(line))
         newer = [row[0] for row in others if row[2] == line.tank_id and row[3] == line.customer_id and row[1] != line.source_key
-                 and row[5] in SENT_STATUSES and row[4] > line.operation_date]
+                 and row[5] in SENT_STATUSES and (row[4], row[6] or ledger.end_of_day(row[4])) > position]
         results.add(line, "chronological_order", not newer, "Ci sono righe già inviate più recenti per la stessa botte e lo stesso proprietario.",
                     count=len(newer) or None)
 
