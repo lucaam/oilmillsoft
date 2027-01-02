@@ -222,3 +222,38 @@ def test_the_migration_of_the_live_event_per_exit_goes_back_and_forward():
     finally:
         MigrationExecutor(connection).migrate([("oilmill", leaf)])
     assert constraints() == (True, 1)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_moment_of_a_classification_goes_to_its_recording_within_its_day_and_back():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from oilmill.models import OilClassification
+    from oilmill.tests.factories import StorageTankFactory
+
+    rome = ZoneInfo("Europe/Rome")
+    leaf = leaf_migration()
+    storage = StorageTankFactory()
+    values = {"tank": storage, "category_from": "pending", "category_to": "evo", "kg": D("600.00"), "reason": "Analisi del laboratorio"}
+    same_day = OilClassification.objects.create(classified_on=date(2026, 11, 25), **values)
+    later = OilClassification.objects.create(classified_on=date(2026, 11, 12), **values)
+    OilClassification.objects.filter(pk=same_day.pk).update(created_at=datetime(2026, 11, 25, 17, 0, tzinfo=rome))
+    OilClassification.objects.filter(pk=later.pk).update(created_at=datetime(2026, 11, 14, 9, 0, tzinfo=rome))
+    try:
+        migrate("0160_user_seen_version")
+        assert "classified_at" not in table_columns("oilmill_oilclassification")
+        assert "fact_at" not in table_columns("oilmill_sianoperation")
+        apps = migrate("0161_classified_at_fact_at")
+        Item = apps.get_model("oilmill", "OilClassification")
+        assert set(Item.objects.values_list("classified_at", flat=True)) == {None}
+        apps = migrate("0162_oil_classification_classified_at_data")
+        Item = apps.get_model("oilmill", "OilClassification")
+        # recorded on its day: that moment; recorded two days later: the end of its day
+        assert Item.objects.get(pk=same_day.pk).classified_at == datetime(2026, 11, 25, 17, 0, tzinfo=rome)
+        assert Item.objects.get(pk=later.pk).classified_at == datetime(2026, 11, 12, 23, 59, 59, 999999, tzinfo=rome)
+        apps = migrate("0161_classified_at_fact_at")
+        assert set(apps.get_model("oilmill", "OilClassification").objects.values_list("classified_at", flat=True)) == {None}
+    finally:
+        migrate(leaf)
+    assert OilClassification.objects.get(pk=later.pk).classified_at == datetime(2026, 11, 12, 23, 59, 59, 999999, tzinfo=rome)
