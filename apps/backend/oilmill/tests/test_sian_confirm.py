@@ -553,6 +553,8 @@ def test_a_classification_recorded_by_hand_without_its_analysis_follows_the_poli
     admin = login(client, "admin")
     response = post(admin, f"{URL}manual/", _without_fact_body(storage))
     assert (response.status_code, response.json()["code"], response.json()["category"]) == (409, "category_requires_classification", "evo")
+    # the oil of a tank, not of a milling: the refusal says it of any oil
+    assert response.json()["detail"] == "Senza analisi l'olio resta in attesa: registra la classificazione con l'analisi."
     assert not SianOperation.objects.filter(source_key__startswith="manual:").exists()
     AdminPolicy.objects.filter(pk=1).update(classification_analysis_required="confirm")
     response = post(admin, f"{URL}manual/", _without_fact_body(storage))

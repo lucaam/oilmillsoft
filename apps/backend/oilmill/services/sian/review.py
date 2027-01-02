@@ -862,7 +862,8 @@ def milled_category_choices(line, policy) -> list:
 
 
 def _category_analysis(category, policy, line):
-    """The analysis that proves ``category`` on the milled oil of ``line`` (None without one), or the refusal."""
+    """The analysis that proves ``category`` on the oil of ``line`` (None without one), or the refusal: the milled oil of a
+    T0A/T0B draft, the oil of a tank of a T10/O0/T11/O1 recorded by hand without a fact."""
     if category == oil_categories.PENDING:
         return None
     analyses = _line_analyses(line)
@@ -879,7 +880,7 @@ def _category_analysis(category, policy, line):
                             field="category", category=category, analysis_ids=[item.id for item in analyses],
                             **({"missing": missing} if missing else {}))
         raise SianError(409, "category_requires_classification",
-                        "Senza analisi l'olio molito resta in attesa: registra la classificazione con l'analisi.",
+                        "Senza analisi l'olio resta in attesa: registra la classificazione con l'analisi.",
                         field="category", category=category)
     return analysis
 
