@@ -1,5 +1,5 @@
 """The migrations of the quality, the e-invoicing and the HACCP (0088-0109), back and forward with their
-seeds, the unique live replacement of an e-invoice, and the default date of a draft (0170)."""
+seeds, the unique live replacement of an e-invoice, and the default date of a draft (0161)."""
 
 from datetime import date
 from decimal import Decimal
@@ -297,7 +297,7 @@ def test_the_deferred_series_and_nature_migrations_go_back_and_forward():
         migrate(leaf)
 
 
-DEFAULT_DATE = "0170_einvoice_issued_on_is_default"
+DEFAULT_DATE = "0161_einvoice_issued_on_is_default"
 
 
 @pytest.mark.django_db(transaction=True)
