@@ -735,7 +735,7 @@ def _plan_allocations(customer, amount, manual, *, auto, ticket_ids=()):
             raise CreditError(400, "allocation_exceeds_payment", "Le imputazioni superano l'importo dell'incasso.")
         return plan
     if not auto:
-        locked_credits((), ticket_ids=ticket_ids)
+        _lock_partite_of((), ticket_ids)
         return []
     ids = list(PartitaCredit.objects.filter(customer=customer, status=PartitaCredit.STATUS_OPEN).values_list("id", flat=True))
     credits = sorted(locked_credits(ids, ticket_ids=ticket_ids).values(),
@@ -1239,7 +1239,7 @@ def allocate(payment_id, data, *, actor):
             raise CreditError(409, "payment_fully_allocated", "L'incasso è già tutto imputato.", payment_id=payment.id)
         partite = _payment_partite(payment)
         if sale_entry is not None:
-            locked_credits((), ticket_ids=partite)
+            _lock_partite_of((), partite)
             return _allocate_bulk_sale(payment, *sale_entry, available, actor=actor)
         if manual is not None and manual[0][1] > available:
             raise CreditError(400, "allocation_exceeds_payment", "L'imputazione supera la parte non imputata dell'incasso.",
@@ -1331,7 +1331,7 @@ def unallocate(payment_id, allocation_id, *, actor):
             raise CreditError(404, "not_found", "Imputazione non trovata.")
         partite = _payment_partite(payment)
         if allocation.bulk_sale_id is not None:
-            locked_credits((), ticket_ids=partite)
+            _lock_partite_of((), partite)
             sale = lock_bulk_sales([allocation.bulk_sale_id])[allocation.bulk_sale_id]
             allocation = PaymentAllocation.objects.select_for_update().get(pk=allocation.pk)
             amount = allocation.amount
