@@ -664,3 +664,17 @@ def test_with_the_deadline_a_block_a_late_entry_under_four_eyes_is_still_closed_
                               when=NOW - timedelta(days=10))
     (row,) = _confirm(second, [batch_line(other).id], acknowledge=[*ACK, "deadline"], deadline_reason=reason).json()["results"]
     assert (row["outcome"], [check["code"] for check in row["checks"]]) == ("check_failed", ["deadline"])
+
+
+def test_the_withdrawal_of_a_pending_entry_by_hand_needs_a_reason_and_keeps_the_number_withdrawn(client):
+    pending, _batch, first = _pending_entry(client)
+    refused = post(first, f"{URL}{pending.id}/unconfirm/", {})
+    assert (refused.status_code, refused.json()["code"]) == (400, "reason_required")
+    pending.refresh_from_db()
+    assert pending.content_snapshot["manual_pending"]["sian_operation_number"] == "2026/555"
+    response = post(first, f"{URL}{pending.id}/unconfirm/", {"reason": "Numero SIAN letto male dal portale"})
+    assert (response.status_code, response.json()["status"], response.json()["manual_pending"]) == (200, "draft", None)
+    event = AuditEvent.objects.get(event_type="sian.manual_withdrawn")
+    assert (event.actor_id, event.target_id, event.payload["sian_operation_number"], event.payload["operation_date"],
+            event.payload["reason"]) == (first.user.id, str(pending.id), "2026/555", TODAY.isoformat(), "Numero SIAN letto male dal portale")
+    assert not AuditEvent.objects.filter(event_type="sian.unconfirmed").exists()

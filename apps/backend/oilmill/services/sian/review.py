@@ -392,7 +392,8 @@ def _immutable(line):
 
 
 def unconfirm(pk, *, reason, actor):
-    """A line ``confirmed`` or ``awaiting_second``, not exported yet, back to ``draft``."""
+    """A line ``confirmed`` or ``awaiting_second``, not exported yet, back to ``draft``; an entry by hand waiting for
+    its second user is withdrawn (``sian.manual_withdrawn`` with the number withdrawn)."""
     reason = clean_reason(reason)
     with transaction.atomic():
         line = line_for_update(pk)
@@ -401,12 +402,20 @@ def unconfirm(pk, *, reason, actor):
         if line.status not in (CONFIRMED, AWAITING_SECOND):
             raise SianError(409, "not_confirmed", "La riga non è confermata.", operation_id=line.id, current_status=line.status)
         before = register.audit_data(line)
+        pending = register.manual_pending(line)
         # an entry by hand of no fact waiting for its second user is withdrawn: as a draft it would leave in a file
         line.status = CANCELLED if sources.is_manual_key(line.source_key) else DRAFT
         register.clear_confirmation(line)
         line.save()
-        audit("sian.unconfirmed", {**register.audit_data(line), "previous_status": before["status"], "reason": reason},
-              actor=actor, target=line, before=before, after=register.audit_data(line))
+        if pending is not None:
+            # the operation the office said was on the portal leaves the register: who, why and which number
+            audit("sian.manual_withdrawn", {**register.audit_data(line), "previous_status": before["status"], "reason": reason,
+                                            "sian_operation_number": pending["sian_operation_number"],
+                                            "operation_date": pending["operation_date"]},
+                  actor=actor, target=line, before=before, after=register.audit_data(line))
+        else:
+            audit("sian.unconfirmed", {**register.audit_data(line), "previous_status": before["status"], "reason": reason},
+                  actor=actor, target=line, before=before, after=register.audit_data(line))
         register.publish([line.id], actor=actor)
     return line
 
