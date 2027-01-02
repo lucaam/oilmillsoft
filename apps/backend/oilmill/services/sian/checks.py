@@ -76,6 +76,8 @@ CHECKS = {
     "deadline": (WARN, False),
     "density_range": (WARN, False),
     "code_unverified": (WARN, False),
+    # the classification of a lot in litres, whatever the code's verification for the tanks
+    "lot_form_unverified": (WARN, True),
     "fascicolo": (WARN, False),
     "establishment_code": (WARN, False),
 }
@@ -256,7 +258,7 @@ def packaged_form(line) -> bool:
 def lot_change_form(line) -> bool:
     """Whether ``line`` classifies a packaged lot: a change code in litres with the lot and no tank."""
     # the code table has the kg of a tank; the lot in litres follows docs/specs/confezionato-lampante-e-attesa.md
-    # §3.1, to be verified with the ICQRF (the code stays unverified)
+    # §3.1, to be verified with the ICQRF (lot_form_unverified)
     return (ledger.code_of(line) in CATEGORY_CHANGE_CODES - TRANSFER_CODES and line.bottling_run_id is not None
             and line.tank_id is None and line.oil_liters is not None and line.oil_kg is None)
 
@@ -735,6 +737,9 @@ def run(lines, *, policy, request_ids=None, today=None, official=False, suggesti
                         operation_date=line.operation_date.isoformat(), today=today.isoformat())
         _unit_checks(results, line)
         _lot_checks(results, line)
+        if lot_change_form(line):
+            results.add(line, "lot_form_unverified", False, "La classificazione di un lotto in litri è da verificare con l'ICQRF.",
+                        operation_code=ledger.code_of(line))
         # the olives have no category (B3's oil has)
         if ((ledger.code_of(line) not in ("", "Z") or line.needs_code) and not is_pomace(line)
                 and ledger.code_of(line) not in OLIVE_ONLY_CODES):

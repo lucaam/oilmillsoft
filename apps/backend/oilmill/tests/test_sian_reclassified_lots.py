@@ -303,3 +303,18 @@ def test_an_evo_exit_of_a_lot_before_its_o0_fails_category_consistent(monkeypatc
     s9.refresh_from_db()
     result = _check([lot_o0, s9], "category_consistent")[s9.id]
     assert (result["passed"], result["problems"], result["expected"]) == (False, ["not_in_stock"], ["pending"])
+
+
+def test_the_lots_o0_keeps_its_own_warning_when_the_code_o0_is_verified(monkeypatch):
+    from oilmill.models import SianOperationCode
+    from oilmill.services.sian import review
+
+    run, _fmt, _purchase, _l_line, tank_o0 = _reclassified_lot(monkeypatch, l_sent=True)
+    SianOperationCode.objects.filter(code="O0").update(verified=True)  # verified for the tanks
+    lot_o0 = line(sources.lot_classification_key(int(tank_o0.source_key.split(":")[1]), run.id))
+    results = {result["code"]: result for result in checks.run([lot_o0], policy=AdminPolicy.get_current())[lot_o0.id]}
+    assert results["code_unverified"]["passed"]
+    assert (results["lot_form_unverified"]["passed"], results["lot_form_unverified"]["severity"]) == (False, "warn")
+    assert "lot_form_unverified" not in {result["code"] for result in checks.run([tank_o0], policy=AdminPolicy.get_current())[tank_o0.id]}
+    (row,), _status = review.confirm([lot_o0.id], actor=UserFactory(role="admin"), acknowledge=["deadline"])
+    assert (row["outcome"], [warning["code"] for warning in row["warnings"]]) == ("confirmation_required", ["lot_form_unverified"])
