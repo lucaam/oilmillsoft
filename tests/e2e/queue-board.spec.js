@@ -247,25 +247,22 @@ test.describe('Bacheca della coda', () => {
       // dies with this test's page context. Any pending browser-context retry still gets the 500.
       // q.* uses page.request (APIRequestContext), which page.route() does not intercept at all.
       if (opCreated) {
-        outboxClear = await page.waitForFunction(
-          ([id]) => new Promise((res) => {
-            try {
-              const r = indexedDB.open('oilmill-offline')
-              r.onerror = () => res(true)
-              r.onsuccess = (e) => {
-                const db = e.target.result
-                if (!db.objectStoreNames.contains('outbox')) return res(true)
-                const all = db.transaction('outbox', 'readonly').objectStore('outbox').getAll()
-                all.onsuccess = (f) => res(f.target.result.every(
-                  (item) => item.state === 'done' || !String(item.request?.path ?? '').includes(`/queue-tickets/${id}/`),
-                ))
-                all.onerror = () => res(false)
-              }
-            } catch { res(true) }
-          }),
-          [oldest.id],
-          { timeout: 15_000 },
-        ).then(() => true, () => false)
+        // page.evaluate awaits the read (waitForFunction took the returned promise itself as truthy)
+        const clear = (id) => new Promise((res) => {
+          const r = indexedDB.open('oilmill-offline')
+          r.onerror = () => res(false)
+          r.onsuccess = (e) => {
+            const db = e.target.result
+            if (!db.objectStoreNames.contains('outbox')) return res(false)
+            const all = db.transaction('outbox', 'readonly').objectStore('outbox').getAll()
+            all.onsuccess = (f) => res(f.target.result.every(
+              (item) => item.state === 'done' || !String(item.request?.path ?? '').includes(`/queue-tickets/${id}/`),
+            ))
+            all.onerror = () => res(false)
+          }
+        })
+        outboxClear = await expect.poll(() => page.evaluate(clear, oldest.id), { timeout: 15_000 }).toBe(true)
+          .then(() => true, () => false)
       }
     }
     // Both asserts are after the finally so the test's own error is reported first when the try
