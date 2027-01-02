@@ -244,15 +244,15 @@ def test_the_moment_of_a_classification_goes_to_its_recording_within_its_day_and
         migrate("0160_user_seen_version")
         assert "classified_at" not in table_columns("oilmill_oilclassification")
         assert "fact_at" not in table_columns("oilmill_sianoperation")
-        apps = migrate("0161_classified_at_fact_at")
+        apps = migrate("0162_classified_at_fact_at")
         Item = apps.get_model("oilmill", "OilClassification")
         assert set(Item.objects.values_list("classified_at", flat=True)) == {None}
-        apps = migrate("0162_oil_classification_classified_at_data")
+        apps = migrate("0163_oil_classification_classified_at_data")
         Item = apps.get_model("oilmill", "OilClassification")
         # recorded on its day: that moment; recorded two days later: the end of its day
         assert Item.objects.get(pk=same_day.pk).classified_at == datetime(2026, 11, 25, 17, 0, tzinfo=rome)
         assert Item.objects.get(pk=later.pk).classified_at == datetime(2026, 11, 12, 23, 59, 59, 999999, tzinfo=rome)
-        apps = migrate("0161_classified_at_fact_at")
+        apps = migrate("0162_classified_at_fact_at")
         assert set(apps.get_model("oilmill", "OilClassification").objects.values_list("classified_at", flat=True)) == {None}
     finally:
         migrate(leaf)

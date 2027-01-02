@@ -1,4 +1,4 @@
-"""The classifications recorded before 0161 get the moment the register gave them: their recording, at the latest the
+"""The classifications recorded before 0162 get the moment the register gave them: their recording, at the latest the
 end of their day in Europe/Rome (``services.sian.sources.classification_moment`` before the field), so no line moves.
 Backwards the field is emptied: that moment is read again from ``classified_on`` and ``created_at``."""
 
@@ -27,7 +27,7 @@ def backward(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("oilmill", "0161_classified_at_fact_at"),
+        ("oilmill", "0162_classified_at_fact_at"),
     ]
 
     operations = [
