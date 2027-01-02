@@ -991,17 +991,23 @@ def _subject_matches(sample, tank, owner) -> bool:
     return False
 
 
-def loads_after(sample, tank, day):
-    """The live loads into ``tank`` after the sampling, up to the end of ``day``, of any owner (the
-    oil in a tank is one mass: another owner's load changes it too)."""
+def _until(day, moment) -> Q:
+    """The movements up to ``moment`` (the classification's), else up to the end of ``day``."""
+    return Q(moved_at__lte=moment) if moment is not None else Q(moved_at__lt=start_of(day + timedelta(days=1)))
+
+
+def loads_after(sample, tank, day, *, moment=None):
+    """The live loads into ``tank`` after the sampling, up to ``moment`` (the end of ``day`` without it), of any owner
+    (the oil in a tank is one mass: another owner's load changes it too)."""
     from .stock import LOAD_KINDS
 
     return TM.objects.filter(storage_tank_id=tank.id, kind__in=LOAD_KINDS, reversed_by__isnull=True,
-                             moved_at__gt=sample.sampled_at, moved_at__lt=start_of(day + timedelta(days=1)))
+                             moved_at__gt=sample.sampled_at).filter(_until(day, moment))
 
 
-def partita_mixing(sample, tank, day) -> dict | None:
-    """What makes a partita's sample not represent its T0B tank on ``day`` (Reg. UE 2022/2105 art. 5 par. 2), else None."""
+def partita_mixing(sample, tank, day, *, moment=None) -> dict | None:
+    """What makes a partita's sample not represent its T0B tank at ``moment`` (the end of ``day`` without it; Reg. UE
+    2022/2105 art. 5 par. 2), else None."""
     from django.db.models import Sum
 
     from .stock import LOAD_KINDS, SIGNED_KG
@@ -1014,8 +1020,7 @@ def partita_mixing(sample, tank, day) -> dict | None:
     before = quantize(TM.objects.filter(storage_tank_id=tank.id).filter(earlier).order_by()
                       .aggregate(total=Sum(SIGNED_KG))["total"] or 0)
     later = list(
-        TM.objects.filter(storage_tank_id=tank.id, kind__in=LOAD_KINDS, reversed_by__isnull=True,
-                          moved_at__lt=start_of(day + timedelta(days=1)))
+        TM.objects.filter(storage_tank_id=tank.id, kind__in=LOAD_KINDS, reversed_by__isnull=True).filter(_until(day, moment))
         .filter(Q(moved_at__gt=own.moved_at) | Q(moved_at=own.moved_at, id__gt=own.id))
         .exclude(ticket_id=sample.ticket_id).order_by("moved_at", "id").values_list("id", flat=True)
     )
@@ -1061,8 +1066,8 @@ def _check(policy_value, warning):
     return {**warning, "severity": "warning" if policy_value == AdminPolicy.QUALITY_CONFIRM else "info"}
 
 
-def classification_check(data, *, tank, owner, day, category_to, policy):
-    """The quality checks of a classification (module doc), inside its transaction and under the
+def classification_check(data, *, tank, owner, day, category_to, policy, moment=None):
+    """The quality checks of a classification at ``moment`` of ``day`` (module doc), inside its transaction and under the
     tank's lock. Returns a ``ClassificationQuality``; raises ``QualityError``."""
     from ..models import AdminPolicy
 
@@ -1091,21 +1096,22 @@ def classification_check(data, *, tank, owner, day, category_to, policy):
         if not _subject_matches(sample, tank, owner):
             raise QualityError(409, "analysis_subject_mismatch", "Il campione è di un'altra botte o di un altro proprietario.",
                                analysis_id=analysis.id, sample_tank_id=sample.tank_id, tank_id=tank.id)
-        if sampling_day(sample) > day:
-            raise QualityError(409, "analysis_after_classification", "Il campione è successivo alla data della classificazione.",
+        # the moment decides which exits leave classified: never one before the oil was sampled
+        if (sample.sampled_at > moment) if moment is not None else (sampling_day(sample) > day):
+            raise QualityError(409, "analysis_after_classification", "Il campione è successivo alla classificazione.",
                                analysis_id=analysis.id)
         # the limits of the sampling and of the classification's day, the stricter of the two
         proposal = evaluate_stricter(analysis_values(analysis), [sampling_day(sample), day])
         proposed = proposal["category"]
         gaps = _category_refusal(proposal, category_to, analysis)
         if sample.tank_id is not None:
-            later = loads_after(sample, tank, day).order_by("moved_at", "id").values_list("id", flat=True).first()
+            later = loads_after(sample, tank, day, moment=moment).order_by("moved_at", "id").values_list("id", flat=True).first()
             if later is not None:
                 to_confirm.append(_require(policy.analysis_sample_after_last_load, "analysis_predates_load",
                                            "Il campione è stato prelevato prima di un carico successivo nella botte.",
                                            analysis_id=analysis.id, movement_id=later))
         else:
-            mixing = partita_mixing(sample, tank, day)
+            mixing = partita_mixing(sample, tank, day, moment=moment)
             if mixing is not None:
                 to_confirm.append(_require(policy.analysis_representativeness, "analysis_not_representative",
                                            "Il campione della partita non rappresenta l'olio della botte: contiene anche altri "
