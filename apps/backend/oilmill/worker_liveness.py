@@ -1,16 +1,7 @@
-"""Liveness of the Celery worker: a file that its event heartbeat touches.
-
-Celery's consumer sends a ``worker-heartbeat`` event every 2 seconds from the worker's main
-loop, and the signal ``heartbeat_sent`` comes with each one (config/celery.py connects
-``mark_alive``). The file goes stale when that loop is stuck, or while the worker has lost its
-broker connection (the consumer stops its heartbeat until it reconnects). ``health_check()``,
-the probe of the Helm chart and the healthcheck of docker-compose.prod.yml, fails when the file
-is older than 5 minutes: unlike ``celery inspect ping`` it starts no Celery or Django process
-and asks the broker nothing, so a slow broker does not restart a healthy worker.
-
-The same scheme as the scale reader (oilmill/socket_reader_service.py). Standard library only:
-config/celery.py imports it before Django is set up.
-"""
+"""Liveness of the Celery worker: a file its event heartbeat touches (``heartbeat_sent``, connected by
+config/celery.py). ``health_check()``, the probe of the chart and of docker-compose.prod.yml, fails when the
+file is older than 5 minutes: unlike ``celery inspect ping`` it asks the broker nothing. Standard library
+only: config/celery.py imports it before Django is set up."""
 
 from __future__ import annotations
 
