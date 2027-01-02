@@ -115,7 +115,6 @@ test.describe.serial('Registro SIAN: fatti senza riga', () => {
     await loginAs(page, 'admin')
     const adm4 = sianApi(page)
     const { customer, ticket, key, batchId } = await factWithoutLine(adm4)
-    let draftId = null
     try {
       await page.goto(registry({ tab: 'facts' }))
       await page.locator('[data-test-subj="sian-facts-search"]').fill(customer.customer_number)
@@ -129,7 +128,7 @@ test.describe.serial('Registro SIAN: fatti senza riga', () => {
       expect(answer.request().postDataJSON()).toEqual({ source_key: key })
       const counts = await answer.json()
       expect(counts).toMatchObject({ created: 1, existing: 0, skipped: 0 })
-      draftId = counts.operation_ids[0]
+      const [draftId] = counts.operation_ids
       await expect(page.locator('[data-test-subj="toast"]').filter({ hasText: /Bozza creata per|Draft created for/ })).toBeVisible()
       await expect(row).toHaveCount(0)
       expect((await adm4.lines(`ticket_id=${ticket.id}`)).map((item) => [item.id, item.source_key, item.code?.code, item.status]))
@@ -140,7 +139,8 @@ test.describe.serial('Registro SIAN: fatti senza riga', () => {
       const again = await adm4.client.post('/sian/operations/rebuild/', { source_key: key })
       expect(await again.json()).toMatchObject({ created: 0, existing: 1 })
     } finally {
-      if (draftId) await adm4.discard(draftId)
+      // whatever failed on the way: no draft of this partita is left to the other tests
+      for (const line of await adm4.lines(`ticket_id=${ticket.id}&status=draft`)) await adm4.discard(line.id)
     }
   })
 })
