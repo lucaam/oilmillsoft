@@ -8,11 +8,11 @@ from django.dispatch import receiver
 
 from config.current_user import get_current_user
 
-from .models import Customer, QueueTicket, UserProfile, Weighing
-from .notification_prefs import default_preferences_for
+from .models import Customer, QueueTicket, Weighing
 from .public_payloads import WEIGHING_KG, decimal_text
 from .push_notifications import queue_push_event
 from .realtime import send as _publish  # the name the tests replace
+from .services.profiles import _get_or_create_profile
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -122,10 +122,7 @@ def broadcast_queue_event(sender, instance: QueueTicket, created: bool, **kwargs
 @receiver(post_save, sender=User)
 def create_user_profile(sender, instance, created: bool, **kwargs):
     if created:
-        role = UserProfile.ROLE_SUPERUSER if instance.is_superuser else UserProfile.ROLE_VIEWER
-        UserProfile.objects.get_or_create(
-            user=instance, defaults={"role": role, "notification_preferences": default_preferences_for(role)}
-        )
+        _get_or_create_profile(instance)
 
 
 @receiver(user_logged_in)
