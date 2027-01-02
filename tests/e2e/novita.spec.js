@@ -103,7 +103,7 @@ test.describe('Novità della versione', () => {
   // image answers 404
   for (const [server, answer] of [['del server di sviluppo', null], ['404 di nginx', { status: 404, contentType: 'text/html', body: 'Not Found' }]]) {
     test(`senza il file delle novità (${server}) la shell non mostra né banner né errori`, async ({ page }) => {
-      // a person who has seen no version: with the file, the current version's news would show
+      // a person who has seen no version: with the file, the latest news would show
       await loginAs(page, 'office')
       await asRelease(page)
       if (answer) await page.route('**/novita.json', (route) => route.fulfill(answer))
@@ -131,7 +131,7 @@ test.describe('Novità della versione', () => {
 test.describe('Novità della versione sul tablet @tablet', () => {
   test.use({ viewport: { width: 1280, height: 800 }, hasTouch: true })
 
-  test('@tablet una persona nuova vede solo la versione corrente, con bersagli da 48 px', async ({ page }) => {
+  test('@tablet una persona nuova vede le ultime versioni con novità, con bersagli da 48 px', async ({ page }) => {
     await asNewPerson(page, 'tablet', async () => {
       await asRelease(page)
       await serveNews(page)
@@ -144,7 +144,8 @@ test.describe('Novità della versione sul tablet @tablet', () => {
       await banner.getByTestId('novita-banner-open').tap()
       const dialog = page.getByTestId('novita-dialog')
       await expect(dialog.getByTestId('novita-version-0.6.1')).toBeVisible()
-      await expect(dialog.locator('[data-test-subj^="novita-version-"]')).toHaveCount(1)
+      // no version seen yet: the latest ones up to the current, not only the current
+      await expect(dialog.locator('[data-test-subj^="novita-version-"]')).toHaveCount(3)
       await expectTouchTarget(dialog.getByTestId('novita-dialog-close'), 'Chiudi in the dialog')
       await expectTouchTarget(dialog.getByTestId('novita-dialog-all'), 'Tutte le novità')
 
