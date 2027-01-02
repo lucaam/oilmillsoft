@@ -114,7 +114,11 @@ def _moment(day, order, *, tank, owner):
         return now
     exits = _exits(tank, owner, day)
     if exits and order == BEFORE_EXITS:
-        return max(start_of(day), exits[0][1] - timedelta(seconds=1))
+        before = exits[0][1] - timedelta(seconds=1)
+        if before < start_of(day):  # no second of the day before the first exit
+            raise SianError(400, "invalid_value", "La prima uscita è all'inizio del giorno: indica l'ora della classificazione.",
+                            field="order_in_day")
+        return before
     if day == timezone.localdate():
         return now
     if exits and order != AFTER_EXITS:

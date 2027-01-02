@@ -203,6 +203,18 @@ def test_the_time_or_the_order_among_the_exits_places_a_classification_of_a_past
     assert str(line(sources.classification_key(item.id)).oil_kg) == kg
 
 
+def test_before_the_exits_is_refused_when_the_first_exit_is_at_the_start_of_the_day(oil):
+    stock.withdraw(customer=oil.customer, tank=oil.tank, kg=D("50.00"), occurred_on=datetime(2026, 11, 24, 0, 0, tzinfo=ROME),
+                   reason="Ritiro registrato il giorno dopo", actor=oil.admin)
+    with pytest.raises(SianError) as refused:
+        _classify(oil, classified_on="2026-11-24", order_in_day="before_exits")
+    assert (refused.value.status, refused.value.code, refused.value.extra["field"]) == (400, "invalid_value", "order_in_day")
+    assert not OilClassification.objects.exists()
+    # the time, or after the exits, still place it
+    assert _classify(oil, classified_on="2026-11-24", order_in_day="after_exits").classified_at == datetime(
+        2026, 11, 24, 23, 59, 59, 999999, tzinfo=ROME)
+
+
 def test_the_classification_body_gives_its_moment(client, oil):
     _at(oil.monkeypatch, 10, day=27)
     client.force_login(oil.admin)
