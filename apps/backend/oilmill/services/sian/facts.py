@@ -95,7 +95,7 @@ def _silent_batches(keys) -> set:
     of ``sources.batch_spec``, read in one query)."""
     groups = {key: group for key, group in _groups(keys).items() if group["batch"]}
     batches = {row["id"]: row for row in MillingBatch.objects.filter(pk__in=_ids(groups, "batch")).values(
-        "id", "sian_mode", "own_codes", "oil_kg", "oil_liters", "storage_tank_id", "ticket__account")}
+        "id", "sian_mode", "own_codes", "oil_kg", "oil_liters", "storage_tank_id", "ticket__account", "ticket__olives_kg")}
     silent = set()
     for key, group in groups.items():
         batch = batches.get(int(group["batch"]))
@@ -107,7 +107,9 @@ def _silent_batches(keys) -> set:
         mode = group["mode"]
         if mode in sources.OWN_BATCH_CODES:
             codes = ("B0", "B2") if batch["own_codes"] == MillingBatch.OWN_CODES_B0_B2 else ("B3",)
-            registers = own and batch["storage_tank_id"] is not None and mode in codes and (mode == "B0" or oil)
+            olives = bool(batch["ticket__olives_kg"] and batch["ticket__olives_kg"] > 0)
+            registers = (own and batch["storage_tank_id"] is not None and mode in codes and (mode == "B0" or oil)
+                         and (mode == "B2" or olives))
         else:
             registers = batch["ticket__account"] != QueueTicket.ACCOUNT_OWN and batch["sian_mode"] != MillingBatch.SIAN_MODE_OWN and oil
         if not registers:
@@ -115,22 +117,21 @@ def _silent_batches(keys) -> set:
     return silent
 
 
-def _silent_changes(found, policy) -> set:
-    """The declassifications and the mixes of ``found`` (``[(key, reason)]``) that register nothing. A transfer whose line
-    exists was synced with its declassifications: those that never had a line need none; the others, and the mixes
-    (few), read their fact."""
+def _silent_uncertain(found, policy) -> set:
+    """The facts of ``found`` (``[(key, reason)]``) of the kinds whose register line rests on quantities read from their
+    fact (a declassification, a labelling, the O0 of a lot, an S0): they read it. A transfer whose line exists was
+    synced with its declassifications: those that never had a line need none."""
     reasons = dict(found)
     groups = _groups(reasons)
     synced = set(SianOperation.objects.filter(source_key__in=[sources.movement_key(pk) for pk in _ids(groups, "declass")])
                  .values_list("source_key", flat=True))
     silent = set()
     for key, group in groups.items():
-        if group["declass"]:
-            never = reasons[key] == NONE and sources.movement_key(group["declass"]) in synced
-            if never or sources.spec_for(key, policy=policy) is None:
-                silent.add(key)
-        elif group["mix"] and sources.spec_for(key, policy=policy) is None:
+        if group["declass"] and reasons[key] == NONE and sources.movement_key(group["declass"]) in synced:
             silent.add(key)
+        elif group["declass"] or group["run_step"] or group["classification_run"] or group["retail_run"]:
+            if sources.spec_for(key, policy=policy) is None:
+                silent.add(key)
     return silent
 
 
@@ -202,7 +203,7 @@ def facts_without_line(params, *, policy=None) -> list:
         if reason is not None and (not reasons or reason in reasons):
             found.append((key, reason))
     candidates = [key for key, _reason in found]
-    silent = _silent_batches(candidates) | _silent_changes(found, policy)
+    silent = _silent_batches(candidates) | _silent_uncertain(found, policy)
     found = [item for item in found if item[0] not in silent]
     if needle:
         texts = _key_texts([key for key, _reason in found])
