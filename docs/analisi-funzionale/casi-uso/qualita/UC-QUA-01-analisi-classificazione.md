@@ -5,9 +5,9 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 8
-aggiornato: 2026-12-31
-codice: 30246f49
+versione: 9
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-QUA-01 · Campioni, analisi e classificazione dell'olio
@@ -103,7 +103,7 @@ Analisi con tutti i valori al limite dell'extra vergine: acidità 0,80, perossid
 
 ## Che cosa resta registrato
 - Laboratori e panel con le modifiche; campioni con codice, soggetto, kg, spedizione, storno; analisi con valori, proposta e motivi, rapporto allegato, storno.
-- Sulla classificazione: l'analisi usata e il riferimento del rapporto nella riga SIAN.
+- Sulla classificazione: l'analisi usata e il riferimento del rapporto nella riga SIAN, anche in quella di ogni lotto confezionato «in attesa» che la classificazione riclassifica ([UC-PRO-01](../prodotto/UC-PRO-01-confezionamento.md) R52).
 - Nel «Registro attività»: ogni scrittura e ogni conferma data, con codici e motivo, mai nomi di persone o di file.
 
 ## Impostazioni che cambiano il comportamento
@@ -140,9 +140,9 @@ Analisi con tutti i valori al limite dell'extra vergine: acidità 0,80, perossid
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/quality.py` (`limits_on`, `meets`, `_assess`, `_proposal`, `evaluate`, `evaluate_stricter`, `laboratory_state`, `panel_state`, `save_laboratory`, `save_panel`, `create_sample`, `update_sample`, `void_sample`, `create_analysis`, `attach_certificate`, `void_analysis`, `analyses`, `_subject_matches`, `loads_after`, `partita_mixing`, `_category_refusal`, `classification_check`, `on_classified`, `retention_report`); comuni in `services/quality_common.py` (`REASON_MIN=10`, `REASON_MAX=300`, `MAX_BACK_DAYS=366`; `parse_day` su `common.parse_day` da 445ca836, `parse_moment`: una data futura è 400 `date_in_future` da 6e8c1216, prima `invalid_date`).
 - Limiti: `OilQualityLimit` seminati da `migrations/0089_g0_seed_line_cold_quality_limits.py` (2022/2104 dal 24/11/2022 al 23/10/2026; 2026/2358 dal 24/10/2026 con le cere), `0104_wg_fix_quality_haccp.py` (`waxes_c40_c46`).
-- Classificazione: `services/sian/classifications.record` chiama `quality.classification_check` sotto il lock della botte. Bozza della molitura (commit 582a6a5c, c8ae5b14): `services/sian/review._assessment` legge le analisi della partita, della molitura o della botte con `evaluate_stricter` su `sampling_day` e sul giorno della riga, senza `classification_check` (UC-SIA-02 R39, R45).
+- Classificazione: `services/sian/classifications.record` chiama `quality.classification_check` sotto il lock della botte. Da 111e9e94 la classificazione sincronizza anche l'O0/T10 di ogni lotto che riclassifica (`sources.classification_keys`), con il rapporto dell'analisi come documento `lab_report` (`sources.lot_classification_spec`; UC-PRO-01 R52). Bozza della molitura (commit 582a6a5c, c8ae5b14): `services/sian/review._assessment` legge le analisi della partita, della molitura o della botte con `evaluate_stricter` su `sampling_day` e sul giorno della riga, senza `classification_check` (UC-SIA-02 R39, R45).
 - Analisi di partita (e916455, 2bfabc12): `quality.analyses` (`services/quality.py:884`) con `tank_id` anche su `sample__ticket__batch__storage_tank_id` e `customer_id` anche su `sample__ticket__customer_id`; `owner=mill` (riga 894) prende `sample__owner__isnull=True, sample__tank__isnull=False` oppure `sample__ticket__account=own`. `_subject_matches` (riga 981): un campione di partita vale per un cliente se `ticket.customer_id` è il proprietario, per il frantoio se `ticket.account == ACCOUNT_OWN`, e in entrambi i casi se `batch.storage_tank_id` è la botte. Test `test_quality_analyses.py` (commit 2bfabc12).
-- Conservazione (92c0335): `quality.retention_report` (`services/quality.py:1189`, `campaign__end_date` prima di `years_before(oggi, quality_document_retention_years)`, anche i campioni stornati; `automatic_purge: false`), `GET /api/v1/quality/retention/` (`views/quality.py:381`, `quality.policy` ADMINS). UI (commit c2e337a): `QualityPolicyPanel.jsx`, componente `Retention` (`policy-quality-retention`, `-cutoff`, `-counts`, `-none`), mostrato solo con `quality.policy` e riletto dopo ogni salvataggio; `qualityApi.paths.retention`; E2E in `tests/e2e/quality.spec.js`.
+- Conservazione (92c0335): `quality.retention_report` (`services/quality.py:1189`, `campaign__end_date` prima di `years_before(oggi, quality_document_retention_years)`, anche i campioni stornati; `automatic_purge: false`), `GET /api/v1/quality/retention/` (`RetentionView`, `views/quality.py:388`, `quality.policy` ADMINS). UI (commit c2e337a): `QualityPolicyPanel.jsx`, componente `Retention` (`policy-quality-retention`, `-cutoff`, `-counts`, `-none`), mostrato solo con `quality.policy` e riletto dopo ogni salvataggio; `qualityApi.paths.retention`; E2E in `tests/e2e/quality.spec.js`.
 - Valori fuori limite (commit 8f39fe5d): `qualityApi.outOfRangeText` e `measureLabel` (`features/quality/qualityApi.js:118-129`: i decimali del valore dell'API, il separatore della lingua), usati da `AnalysisFlyout` (`quality-analysis-out-<parametro>-<categoria>`) e dalla colonna della proposta di `AnalysesTab`; test `qualityTabs.test.jsx` («writes the values out of a limit and the limits with the language's separator…»).
 - Viste: `apps/backend/oilmill/views/quality.py` (`quality/limits/`, `quality/laboratories/`, `quality/panels/`, `quality/samples/`, `.../void/`, `quality/analyses/`, `.../preview/`, `.../void/`, `.../certificate/`, `admin-policy/quality/`). Permessi `quality.read`, `quality.write` (STAFF), `quality.policy` (ADMINS).
 - Codici: 409 `no_stock`, `lot_reversed`, `sample_voided`, `sample_has_analyses`, `certificate_present`, `analysis_in_use`, `analysis_required`, `analysis_voided`, `analysis_subject_mismatch`, `analysis_after_classification`, `analysis_does_not_support`, `organoleptic_missing`, `analysis_predates_load`, `analysis_not_representative`, `parameter_missing`, `confirmation_required`; 400 `aliquot_location_required`, `field_not_editable`, `invalid_subject`, `invalid_date` (data malformata, troppo vecchia o in un ordine sbagliato), `date_in_future` (prelievo, rapporto o ricezione nel futuro, `quality.errors.date_in_future` con il campo). Avvisi `lab_not_accredited`, `panel_not_recognized`, `analysis_stale`, `classification_below_analysis`, `purity_out_of_range`, `lab_category_differs`, `limits_missing`.

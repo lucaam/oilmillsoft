@@ -5,9 +5,9 @@ area: Qualità e HACCP
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-31
-codice: 30246f49
+versione: 5
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-QUA-04 · Tenere i registri HACCP
@@ -46,7 +46,7 @@ Il piano di autocontrollo del frantoio prevede registri (acqua, infestanti, puli
 | R1 | I registri iniziali sono dieci. Attivi, perché obbligo: «Piano di autocontrollo e revisioni», «Formazione del personale», «Acqua: potabilità (pozzo o acquedotto)», «Lotta agli infestanti», «Non conformità e azioni correttive». | Automatico |
 | R2 | Non attivi, perché buona prassi: «Ritiro e richiamo (simulazioni)», «Pulizia e sanificazione», «Temperature: pasta in gramola, sala di stoccaggio», «MOCA e fornitori», «Taratura degli strumenti (termometri, sonde)». Tutti sono «Da verificare». | Automatico |
 | R3 | Attivare o disattivare un registro e fissarne la frequenza attesa lo fanno solo gli amministratori. | Permesso |
-| R4 | Disattivare un registro obbligatorio chiede la conferma «Disattivare un registro obbligatorio?». | Conferma |
+| R4 | Disattivare un registro obbligatorio chiede la conferma «Disattivare un registro obbligatorio?». Il pulsante «Disattiva» si attiva solo un attimo dopo che la domanda compare (poco più di mezzo secondo): un doppio clic su «Salva» del registro non basta a disattivarlo. | Conferma · cambiata il 02/01/2027 |
 | R5 | Un registro attivo senza attività entro la sua frequenza (da 1 a 3.650 giorni) mostra «Nessuna attività recente». All'inizio nessun registro ha una frequenza: nessun avviso. | Avviso · configurabile |
 | R6 | Piano, formazione e MOCA si tengono con i documenti; le non conformità sono un registro a sé; gli altri con le registrazioni. Una registrazione sul tipo sbagliato è rifiutata. | Blocco |
 | R7 | Un registro non attivo non riceve registrazioni. | Blocco |
@@ -120,7 +120,7 @@ Il piano di autocontrollo del frantoio prevede registri (acqua, infestanti, puli
 - Viste: `apps/backend/oilmill/views/haccp.py` (`haccp/registers/`, `haccp/entries/`, `.../void/`, `.../attachment/`, `haccp/non-conformities/`, `.../close/`, `.../verify/`, `haccp/documents/`, `haccp/training/` (paginati come le altre liste, con `warning_days` e `training` nella pagina; la UI li legge 25 alla volta e propone di sostituire tutti i documenti in vigore del tipo: commit b49cdf9 e cb082c4), `haccp/temperatures/`, `haccp/retention/`, `admin-policy/haccp/`). Capability `haccp.write` (STAFF), `haccp.policy`, `haccp.training` (ADMINS).
 - Codici: 400 `date_in_future` (momento, apertura della non conformità o data del corso nel futuro; da 6e8c1216, prima `future_date`), `area_required`, `invalid_values`, `outcome_required`, `register_uses_documents`, `register_uses_non_conformities`, `corrective_action_required`, `invalid_validity`, `personal_document`, `person_name_required`; 409 `register_inactive`, `non_conformity_closed`, `entry_already_linked`, `already_closed`, `not_closed`, `already_verified`, `already_superseded`, `confirmation_required` (`obligation_deactivated`). Avvisi `ko_without_nc`, `temperature_out_of_range`, `register_stale`.
 - Impostazioni: `AdminPolicy.haccp_retention_years` (5), `haccp_expiry_warning_days` (30), `haccp_storage_min_celsius`/`max` (null).
-- UI: `apps/web-ui/src/pages/HaccpPage.jsx`, `apps/web-ui/src/features/haccp/` (`RegistersTab.jsx`, `NonConformitiesTab.jsx`, `DocumentsTab.jsx`, `TemperaturesTab.jsx`, `HaccpPolicyPanel.jsx`); `EntryFlyout.jsx`, `NcFlyout.jsx` e `DocumentFlyout.jsx` mostrano la data futura con `haccp.errors.date_in_future` (prima `haccp.errors.future_date`, 6e8c1216).
+- UI: `apps/web-ui/src/pages/HaccpPage.jsx`, `apps/web-ui/src/features/haccp/` (`RegistersTab.jsx`, `NonConformitiesTab.jsx`, `DocumentsTab.jsx`, `TemperaturesTab.jsx`, `HaccpPolicyPanel.jsx`: da 4c8d4c74 in `Registers` il pulsante `policy-haccp-confirm` («Disattiva», `haccp.policy.confirm_off`) è disattivato finché `useConfirmation(confirming)` non è `armed`, `CONFIRM_ARM_MS = 600`, R4); `EntryFlyout.jsx`, `NcFlyout.jsx` e `DocumentFlyout.jsx` mostrano la data futura con `haccp.errors.date_in_future` (prima `haccp.errors.future_date`, 6e8c1216).
 - Da 21d0c88d (#101) `DocumentFlyout` legge i documenti in vigore prima di salvare (R25): finché non li ha letti «Salva» è disattivato con `haccp.documents.save_waits_in_force`, e una lettura che non riesce si vede con `supersedes_failed` e «Riprova», così un documento nuovo non lascia in vigore anche quello che sostituisce. `NcFlyout`, `EntryFlyout` e `DocumentFlyout` mostrano una lettura fallita delle scelte con «Riprova» invece di una scelta vuota (`haccpApi.js`).
 - Test: `apps/backend/oilmill/tests/test_haccp.py`; E2E `tests/e2e/haccp.spec.js` (H-01…H-04, H-1, H-2).
 - Specifiche: `docs/specs/parere-ondata-g.md` §4. Domande esterne (consulente HACCP o ASL, piano-ripresa §7): registri obbligatori, frequenze, formazione regionale, conservazione, analisi delle acque.

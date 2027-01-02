@@ -5,9 +5,9 @@ area: Olio (ritiro, molenda, botti, autoconsumo)
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 4
-aggiornato: 2026-12-30
-codice: 30246f49
+versione: 5
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-OLI-02 · Pagare la molitura in olio (molenda)
@@ -31,7 +31,7 @@ Il cliente può pagare la molitura lasciando al frantoio una parte dell'olio: la
 3. Il sistema propone le «Righe pagate in olio» e calcola i kg di «Molenda».
 4. Con l'«Importo convertito a un valore dell'olio» l'ufficio può togliere o aggiungere righe; con gli altri modi le righe sono quelle della molitura e le caselle sono bloccate (R7). In tutti i modi può usare «Modifica i kg della molenda» con un motivo.
 5. Sceglie la «Botte del frantoio per la molenda» (per l'olio in deposito è proposta «La stessa botte»).
-6. Conferma gli avvisi e registra la consegna.
+6. Conferma gli avvisi e registra la consegna ([UC-OLI-01](UC-OLI-01-consegnare-olio.md) R42).
 
 ## Varianti
 | ID | Situazione | Che cosa cambia |
@@ -95,7 +95,7 @@ Il cliente può pagare la molitura lasciando al frantoio una parte dell'olio: la
 | «La molenda va sempre in una botte del frantoio» (Regole amministrative › Giacenze) | Sì | R12 |
 | «Botti con più proprietari» (Regole amministrative › Giacenze) | «Avvisa» | R14 |
 | «Botti con olio di provenienza diversa (BIO, DOP/IGP)» (Regole amministrative › Giacenze) | «Chiedi conferma» | R15 |
-| «Oltre la soglia, all'avvio della molitura» (Regole amministrative › Conformità) | «Chiedi un motivo, che va nell'audit» | Vale anche per la molenda (R17) |
+| «Oltre la soglia, all'avvio della molitura» (Regole amministrative › Conformità) | «Chiedi un motivo, che resta nel Registro attività» | Vale anche per la molenda (R17) |
 | «Prezzi del listino» (Regole amministrative › Crediti e incassi) | «IVA inclusa» | Gli importi da convertire (R5) |
 
 ## Casi d'uso collegati
@@ -135,4 +135,4 @@ Il cliente può pagare la molitura lasciando al frantoio una parte dell'olio: la
 | X3 | R25 | I parametri della molenda di un listino in uso restano modificabili (API e UI), mentre le voci sono congelate. | Congelare anche la molenda con `price_list_in_use`, secondo D4. |
 | X4 | R5 | Con prezzi IVA esclusa la molenda a valore converte l'importo netto ma salda il lordo delle righe coperte: l'IVA di quelle righe non è pagata né in olio né in denaro. Oggi non succede (default «IVA inclusa»). | Convertire il lordo (`amount_gross`); da verificare con il commercialista. |
 | X5 | R10 | Il motivo della molenda modificata non ha un minimo, gli altri motivi del deposito 10 caratteri. | Allineare a 10-200, secondo D6. |
-| X6 | R7 | Trovata nell'aggiornamento del 29/12/2026. `DeliveryModal.jsx` non legge `covered_selectable` né conosce `covered_not_selectable`: con percentuale e quintale le caselle delle «Righe pagate in olio» restano attive (`DeliveryModal.jsx:279-293`), e solo dopo il clic l'anteprima fallisce con il testo del server e «Registra la consegna» si disattiva finché l'ufficio non rimette le righe. **Risolta in 27995abf il 29/12/2026** (R7). | Caselle in sola lettura quando `covered_selectable` è falso, e il testo di `covered_not_selectable` in `molenda.errors`. |
+| X6 | R7 | Trovata nell'aggiornamento del 29/12/2026. `DeliveryModal.jsx` non legge `covered_selectable` né conosce `covered_not_selectable`: con percentuale e quintale le caselle delle «Righe pagate in olio» restano attive (`DeliveryModal.jsx:279-293`; oggi `:326-340`), e solo dopo il clic l'anteprima fallisce con il testo del server e «Registra la consegna» si disattiva finché l'ufficio non rimette le righe. **Risolta in 27995abf il 29/12/2026** (R7). | Caselle in sola lettura quando `covered_selectable` è falso, e il testo di `covered_not_selectable` in `molenda.errors`. |

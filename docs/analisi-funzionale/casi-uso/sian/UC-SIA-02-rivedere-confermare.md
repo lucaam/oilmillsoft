@@ -5,9 +5,9 @@ area: Registro SIAN
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 12
-aggiornato: 2026-12-31
-codice: 30246f49
+versione: 13
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-SIA-02 · Rivedere, correggere e confermare le registrazioni
@@ -71,9 +71,9 @@ Ogni registrazione SIAN nasce come bozza ([UC-SIA-01](UC-SIA-01-bozze-dagli-even
 | R23 | Per una riga oltre la scadenza servono il «Motivo della registrazione tardiva» («Malfunzionamento del SIAN attestato da AGEA» o «Altro motivo») e una «Spiegazione» da 10 a 300 caratteri, uguali per tutte le righe confermate insieme. | Conferma |
 | R24 | Le righe confermate insieme si controllano insieme: un T6 si conferma insieme alla sua T0B ancora in bozza, da solo no. | Calcolo |
 | R25 | La prima conferma dà alla riga il «Numero di registrazione interno», progressivo e mai riusato; resta anche se la conferma viene ritirata. | Calcolo |
-| R26 | Con «Quattro occhi su ogni riga» spento, come all'inizio, basta una conferma. | Permesso · configurabile |
+| R26 | Con «Quattro occhi su ogni riga» spento, come all'inizio, basta una conferma. Li spegne solo un superuser («Solo un superuser spegne i quattro occhi.»); acceso, il pannello dice «Acceso: lo spegne solo un superuser.», e un amministratore li può solo accendere. | Permesso · configurabile · scelta provvisoria · cambiata il 02/01/2027 |
 | R27 | Con i quattro occhi accesi la riga «Attende la seconda conferma»; la seconda la dà un altro utente: «La seconda conferma la dà un altro utente». | Blocco · configurabile |
-| R28 | Rettifiche e annullamenti di righe già inviate chiedono sempre due utenti diversi (all'inizio acceso). | Conferma · configurabile |
+| R28 | Rettifiche e annullamenti di righe già inviate chiedono sempre due utenti diversi (all'inizio acceso). Li spegne solo un superuser («Solo un superuser spegne i quattro occhi.»); acceso, il pannello dice «Acceso: lo spegne solo un superuser.», e un amministratore li può solo accendere. | Conferma · configurabile · scelta provvisoria · cambiata il 02/01/2027 |
 | R29 | La seconda conferma la può dare chiunque abbia il ruolo di «Chi conferma». | Permesso |
 | R30 | Se il fatto cambia dopo la conferma, la riga torna in bozza con «Da rivedere» e perde la conferma, anche la prima dei quattro occhi. | Automatico |
 | R31 | «Ritira la conferma» riporta in bozza una riga confermata o in attesa della seconda conferma, finché non è esportata; chiede un motivo ed è dei ruoli di «Chi conferma». | Permesso |
@@ -95,7 +95,8 @@ Ogni registrazione SIAN nasce come bozza ([UC-SIA-01](UC-SIA-01-bozze-dagli-even
 | R47 | Se all'ultima analisi mancano dei valori della categoria scelta, il rifiuto di R39 li nomina, per esempio «Le analisi non dimostrano «Olio extra vergine di oliva»: all'ultima mancano Mediana del difetto (Md), Mediana del fruttato (Mf).». Senza valori mancanti resta «Le analisi dell'olio non dimostrano questa categoria.». | Blocco |
 | R48 | Sotto la data di T0A e T0B la pagina scrive i giorni ammessi (R10), per esempio «Dal 23/11/26 al 24/11/26 (dalla prima pesata alla fine della molitura).»; se la prima pesata e la fine della molitura sono lo stesso giorno, «Solo il 29/12/26 (dalla prima pesata alla fine della molitura).». | Avviso |
 | R49 | Aperto per una partita, per esempio dalla «Riconciliazione», il «Registro SIAN» mostra solo le sue righe e la nomina con numero e campagna: «Partita n. 12 (2026/2027)». Se il sistema non trova la partita, il filtro dice «Partita (id 40)», con il numero interno del gestionale. | Registro |
-| R50 | Il dettaglio di una riga la nomina con il codice e la sua descrizione, il soggetto e il numero della riga («#…»), e dice in «Sorgente», a parole, il fatto da cui nasce, per esempio «Molitura #6 (T0B) della partita 12 · 2026/2027», con «Apri» per andarci. Sotto, in piccolo, la «Chiave della sorgente», per esempio «batch:5:T0B», con «Copia»: è la chiave che chiede «Registra a mano» › «Su un fatto del gestionale» ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md) R40). Il titolo e la «Sorgente» non la mostrano, e una riga che non nasce da un fatto del gestionale non ha chiave da copiare ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md) R34). | Registro · cambiata il 30/12/2026 |
+| R50 | Il dettaglio di una riga la nomina con il codice e la sua descrizione, il soggetto e il numero della riga («#…»), e dice in «Sorgente», a parole, il fatto da cui nasce, per esempio «Molitura #6 (T0B) della partita 12 · 2026/2027», con «Apri» per andarci. Sotto, in piccolo, la «Chiave della sorgente», per esempio «batch:5:T0B», con «Copia»: resta per un'altra versione, poi si toglie, perché «Registra a mano» › «Su un fatto del gestionale» ora sceglie il fatto da un elenco ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md) R40). Il titolo e la «Sorgente» non la mostrano, e una riga che non nasce da un fatto del gestionale non ha chiave da copiare ([UC-SIA-04](UC-SIA-04-invio-esiti-rettifiche.md) R34). | Registro · scelta provvisoria · cambiata il 02/01/2027 |
+| R51 | La conferma di più righe dice quante sono confermate, quante in attesa della seconda conferma e quante registrazioni a mano sono state accettate: «Confermate: N; in attesa della seconda conferma: N; registrazioni a mano accettate: N.». | Registro · cambiata il 02/01/2027 |
 
 ## Esempio
 Partita del cliente n. 123: prima pesata il 7/11/2026, molitura finita il 10/11/2026 con 41,25 litri (37,79 kg). La T0A è confermata.
@@ -145,6 +146,8 @@ Partita del cliente n. 123: prima pesata il 7/11/2026, molitura finita il 10/11/
 | D9 | Con «Lampante senza analisi» a «Blocca», la bozza accetta «lampante» con un'analisi qualsiasi, senza leggerne i valori (R40). Va bene? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 70 del piano di ripresa): il titolare può cambiarla. Il lampante è la categoria più bassa, e un'analisi che dimostra di più non lo vieta. |
 | D10 | Con «Extra vergine e vergine senza analisi» a «Chiedi una conferma», la bozza accetta extra vergine o vergine con il solo motivo della modifica, anche se un'analisi della partita ha un valore fuori dai loro limiti, mentre «Classifica olio» li rifiuta (R44). Va bene, o la bozza deve rifiutare almeno la categoria che l'analisi smentisce? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 70 del piano di ripresa): il titolare può cambiarla. Con quell'impostazione la bozza non fa nessun controllo. |
 | D11 | Se all'analisi manca un parametro chimico, la bozza lascia l'olio «in attesa», mentre «Classifica olio» lo lascia confermare con un motivo (R45). Va bene che la bozza sia più severa, e che per quell'olio si passi dalla classificazione? | Titolare | Decisa dall'integratore il 30/12/2026 (scelta 70 del piano di ripresa): il titolare può cambiarla. La regola della classificazione è la domanda D3 di [UC-QUA-01](../qualita/UC-QUA-01-analisi-classificazione.md). |
+| D12 | Il programma ora fa così (R26, R28): i quattro occhi del registro SIAN li spegne solo un superuser; un amministratore li può solo accendere. Va bene? | Titolare | È una scelta provvisoria (scelta 94 del piano di ripresa): la conferma il titolare. |
+| D13 | La «Chiave della sorgente» copiabile nel dettaglio della riga resta per un'altra versione, poi si toglie, perché «Registra a mano» ora sceglie il fatto da un elenco (R50). Va bene, o vi serve ancora? | Titolare, Amministrazione | È una scelta provvisoria dell'integratore del 2/1/2027: la conferma il titolare. |
 
 <!-- tecnico -->
 ## Riferimenti tecnici
@@ -157,6 +160,7 @@ Partita del cliente n. 123: prima pesata il 7/11/2026, molitura finita il 10/11/
 - UI: `apps/web-ui/src/features/sian/SianOperationsTab.jsx`, `SianOperationFlyout.jsx` (titolo `codeLabel` · `subjectLabel`; dal commit f971ec16 il sottotitolo è la descrizione del codice e `#id`, senza `source_key`, `SianOperationFlyout.jsx:435`, e la sorgente si legge solo da `sourceText` in `sian-op-source`, `:472`, R50; vitest `sianRegistry.test.jsx` «the category of a milling's oil» controlla che `batch:5:T0B` non compaia; `patchBody` invia solo i campi cambiati; aiuto della data `boundsHelp`, `:375`, con `formatDate`, `sian.flyout.date_bounds` e, per un giorno solo, `date_bounds_day`, commit 48bc92ee; senza fine il limite è oggi), `SianConfirmModal.jsx` (avvisi raggruppati per codice), `SianOperationsTable.jsx` (colonna del luogo: `tanksLabel` e il codice del lotto in uno `span` che non va a capo, `SianOperationsTable.module.css`, commit d73bd76d). Capability `sian.edit` (STAFF), `sian.confirm` (policy).
 - Test: `apps/backend/oilmill/tests/test_sian_confirm.py`, `test_sian_api.py`, `test_sian_register_rules.py`, `test_sian_drafts.py` (P02, P10); E2E `tests/e2e/sian.spec.js` ADM4-1, ADM4-2, ADM4-2b, ADM4-4, ADM4-4c (olio misurato), ADM4-7b (categoria della T0B).
 - Specifiche: `docs/specs/amministrazione-sian.md` (decisioni del titolare del 12/11/2026), `docs/specs/amministrazione-parere-ondata-f.md` §2 «Decisioni» 1-7, `docs/specs/amministrazione-sian-pacchetti.md` §9.3. Conservazione dei registri: domanda per l'ICQRF e il commercialista (piano-ripresa §7).
+- Da 111e9e94 (#167) solo un superuser spegne `sian_four_eyes` e `sian_rettifica_four_eyes` (403 `superuser_required`, `SianPolicyPanel.jsx` con `sian.policy.four_eyes_superuser`); l'esito `accepted` della conferma accetta una registrazione a mano in attesa (R51, `sian.confirm.partial_accepted`, `done_accepted`).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |

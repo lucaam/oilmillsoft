@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Titolare, Amministrazione, Ufficio]
 revisori: [Titolare, Amministrazione]
 stato: da revisionare
-versione: 7
-aggiornato: 2026-12-31
-codice: 30246f49
+versione: 8
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-PAG-01 · Gestire il listino
@@ -144,7 +144,7 @@ Listino «Campagna 2026/27», valido dal 01/10/2026, prezzi IVA inclusa.
 - Molenda alla consegna: `services/molenda.py` legge i parametri dal listino di `pricing.summary(ticket)["price_list"]`.
 - UI: `apps/web-ui/src/pages/PriceListPage.jsx` (`ITEM_KINDS` con `finished_product` e l'articolo da `loadArticles`, 9f94894; `OUTSIDE_CHARGES` e `itemEditable`: su un listino `in_use` «Nuova voce» offre solo sottoprodotto e prodotto finito e «Modifica» solo su quelle voci, cc9af54; `ListFormModal` solo nuovo/duplica, `MolendaPanel` scrivibile anche in uso; testo `price_list.page.vat_mode_help`); `features/pricing/pricingFormat.js`; capability `price_list.write` (ADMINS). Regole del prodotto finito: `pricing._check_article_item` (codici `product_article_*` in `price_list.by_product_errors`, 400; il doppione attivo `by_product_item_exists` / `product_article_item_exists` è 409 da 40d71018; `vat_rate_required` è comune ai due tipi e il suo testo li nomina entrambi, 2feecde9). I testi italiani dicono «predefinita», mai «default» (e7979156, con un test sulle traduzioni).
 - Test: `apps/backend/oilmill/tests/test_pricing.py`, `test_charges.py`; E2E `tests/e2e/price-list.spec.js`, `weighings-price.spec.js`.
-- Specifica: `docs/specs/fase-2-funzioni-competitor.md` F3; `docs/specs/parere-ondata-h.md` §5.2 (H0-10).
+- Specifica: `docs/specs/fase-2-funzioni-competitor.md` F3; `docs/specs/parere-ondata-h.md` §5.2 (H0-10); parere del 2/1/2027 sulla modalità IVA in `docs/specs/limiti-novembre-pareri.md` §1 (X7).
 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
@@ -155,6 +155,7 @@ Listino «Campagna 2026/27», valido dal 01/10/2026, prezzi IVA inclusa.
 | X4 | R10 | Un listino senza voce di molitura attiva fa prendere alle pesate il prezzo delle Impostazioni (0,00 di default) senza alcun avviso. | Avviso nella pagina «Listino» e nella validazione delle pesate a prezzo zero; da decidere con D3. |
 | X5 | R30 | Il server permette di cambiare nome, data e note di un listino non in uso (PATCH), la pagina no. | Aggiungere la modifica in UI, oppure togliere il PATCH di questi campi. |
 | X6 | R13 | Il testo della pagina dice che la modalità IVA «si cambia in Regole amministrative > Crediti», ma la scheda si chiama «Crediti e incassi» (`price_list.page.vat_default_text`). **Risolta in ef9ee42 il 29/12/2026** (`price_list.page.vat_mode_help`: «… le Regole amministrative, scheda Crediti e incassi.»). | Correggere il testo. |
+| X7 | R13, R17 | Trovata nell'aggiornamento del 02/01/2027 (limite di novembre, piano-ripresa §6). La modalità IVA è una sola per tutto il frantoio (`AdminPolicy.price_list_vat_mode`) e `VatContext` la rilegge a ogni calcolo, ma cambiarla non ricalcola i crediti provvisori: il credito nato al ritiro (`credits.on_collected`) segue solo un cambio degli addebiti (`on_amount_changed`), e il PATCH della politica non lo tocca. Per una partita ritirata con addebiti aperti riepilogo, portale e bozza della fattura mostrano subito il lordo nuovo e il credito quello vecchio; al primo cambio degli addebiti, o alla chiusura, il credito salta alla modalità nuova, e con una riapertura capita anche a una partita già chiusa. Una partita servita a 15,00 € IVA inclusa finisce così per costarne 15,60, o viceversa. **Difetto noto, parere del 2/1, §1**: difetto reale di coerenza, perché credito e documento non coincidono e il prezzo pattuito cambia dopo il servizio; priorità MEDIA. | La modalità IVA per versione del listino (`PriceList.vat_mode`, il parere §1, R1.1-R1.6): le partite seguono il listino del giorno del servizio e un cambio si fa con un listino nuovo. In ripiego, rifiutare il cambio della politica finché ci sono partite non consegnate con addebiti aperti. Il parere sconsiglia di ricalcolare i crediti. |
 
 Nota della verifica del 28/12/2026: R36 viene da `PriceListDetailView.delete` (`views/pricing.py:247-260` al 31/12/2026) (`price_list_referenced` guarda solo le righe salvate) e dal calcolo delle righe automatiche con `applicable_price_list(day)`.
 

@@ -7,7 +7,7 @@ revisori: [Ufficio, Titolare]
 stato: da revisionare
 versione: 6
 aggiornato: 2026-12-31
-codice: 30246f49
+codice: 8299aad4
 ---
 
 # UC-SOT-01 · Produrre e vendere il nocciolino

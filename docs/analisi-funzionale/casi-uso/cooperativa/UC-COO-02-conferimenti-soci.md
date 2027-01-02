@@ -5,9 +5,9 @@ area: Cooperativa
 attori: [Ufficio, Pesatore, Amministrazione, Titolare]
 revisori: [Titolare, Ufficio]
 stato: da revisionare
-versione: 10
-aggiornato: 2026-12-31
-codice: 30246f49
+versione: 11
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-COO-02 · Conferimenti dei soci
@@ -131,7 +131,7 @@ Cooperativa accesa, regola «Conferimento». Il socio n. 12 consegna 2.000 kg il
 - Revoca (R28, R29): `services/purchases.py` `revoke_approval` (da f831e61f un `kind=contribution` torna `price_status=open` con `priced_at`, `price_mode`, `yield_*`, `oil_kg`, `analysis`, `category`, `unit_price`, `amount`, `amount_fixed_on` e `price_lines` vuoti, così `cooperative_settlement.compute` non dà più `contribution_priced_as_purchase`; un acquisto resta `priced`; l'audit `purchase.intake_approval_revoked` ha `price_status` e `before`/`after`), `intake_invoiced` (usato da `revoke_approval` e dal campo `invoiced` di `views/purchases.py` `intake_payload`, vero solo con `price_status=approved`). Pagina: `features/purchases/IntakesTab.jsx:59` `revocable = approved && !intake.invoiced && !(centsOf(intake.payable?.paid) > 0)` (35fa79bb, 4fda021c), `:187` senza `purchase &&`. Il `payable` di un conferimento è sempre nullo (`payable_of` solo `kind=purchase`): per un conferimento pagato come acquisto prima di 02303d5 la pagina offre la revoca e il server la rifiuta con `intake_paid`, che la finestra mostra. Test: `test_purchases.py` `test_a_contribution_approved_as_a_purchase_is_revoked_and_never_self_invoiced`, `purchasesTabs.test.jsx` («the intakes that are not purchases»), E2E WHP-7 (la revoca di un acquisto dalla pagina).
 - UI: `features/purchases/WeighingAccountPanel.jsx` (anteprima `member_delivery`, chiave `purchases.weighing.member_delivery_*`; da 3ae9ca9 la scelta `weighing-member-delivery-choice` chiama `setWeighingDelivery` di `cooperativeApi.js`, `POST cooperative/weighings/{id}/delivery/ {mode}`, poi rilegge i controlli; da a0757975, quando la pesata torna con un altro cliente, il pannello azzera `checks`, `delivery` e il conto scelto e non salvato, e riparte dal conto del server), `features/cooperative/ContributionsTab.jsx` (da 13bb2d4d l'errore di lettura `loadError` e il rifiuto di «Registra il conferimento» `error` sono separati: una rilettura, anche da un evento di un'altra postazione, non cancella il motivo del rifiuto; da f3671735 `CooperativePage.jsx` monta la scheda con la `key` di scheda e campagna, quindi un'altra campagna riparte senza righe, errori o risposte tardive della precedente); `features/purchases/IntakesTab.jsx` (da 5c10e84 e a71fd19 niente valorizzazione, approvazione né revoca per `kind !== 'purchase'`; da 35fa79bb la revoca torna per ogni assunzione approvata, R28).
 - Viste: `views/cooperative.py` `cooperative/contributions/` (`purchases.write`; `settled_value` solo con `cooperative.settlement`); registro attività: da 6d4a54ef `cooperative.contribution_recorded` e `cooperative.weighing_delivery_set` si leggono con `purchases.write` (`services/audit.AUDIT_EVENT_TYPES`, [UC-CTR-03](../controllo/UC-CTR-03-registro-attivita.md)); `views/purchases.py` `purchases/weighings/{id}/checks/` (`member_delivery`).
-- SIAN: `services/sian/sources.py` `_intake_line` (A1/A2/A3 per `kind=contribution`, AP solo per `own_harvest`).
+- SIAN: `services/sian/sources.py` `_intake_line`, che da 111e9e94 prende il codice da `intake_code` (A1/A2/A3 per `kind=contribution` dall'area del socio, AP solo per `own_harvest` o senza fornitore); lo stesso `intake_code` serve all'elenco dei fatti senza riga del registro.
 - Test: `test_cooperative.py` (C-01, C-09), `test_cooperative.py` (anteprima, sovventore), `test_cooperative.py` (`test_the_third_party_account_chosen_for_a_members_weighing_is_its_service`, `test_a_contribution_valued_as_a_purchase_is_never_settled_by_a_plan_too`); E2E `tests/e2e/cooperative.spec.js`.
 - Specifiche: `docs/specs/parere-ondata-h.md` §2.2 punti 1 e 8, C-01, C-09; `revisione-dominio-ondata-h.md` WH-C («la scelta tra conferimento e servizio solo via API, purché la UI mostri prima della validazione … la modalità che risulterà»). Domande esterne: A1 con prezzo da determinare, correzione da A1 a T0A (ICQRF).
 

@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Amministrazione, Titolare, Ufficio]
 revisori: [Amministrazione, Titolare]
 stato: da revisionare
-versione: 9
-aggiornato: 2027-01-01
-codice: 30246f49
+versione: 10
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-PAG-06 · Riconciliare molitura, incassi, documenti e SIAN
@@ -122,7 +122,7 @@ Partita n. 20 consegnata il 10/11 con 40,00 € di molenda e 20,00 € in contan
 <!-- tecnico -->
 ## Riferimenti tecnici
 - Servizio: `apps/backend/oilmill/services/reconciliation.py` (`CODES`, `ACTIONS`, `ADMIN_ACTIONS`, `severity_for`, `detect_payments`, `detect_documents`, `detect_milling`, `_sync` con `if pair in closed: continue`, `refresh`, `delivery_blockers` filtrato per `customer_id`, `open_items_older_than`, `apply_policy_severity`, `scan`, `nightly_scan` 06:45, `close_item` con `CLOSE_REASON_MIN_LENGTH = 10` e 409 `item_not_closable` (con `item_code`) per i codici di `NOT_CLOSABLE` = `PAYMENT_WITHOUT_DOCUMENT`, che `ACTIONS` e `actions_for` non offrono più e che `_sync` riapre dopo una chiusura (9772334), `actions_for`, `partite_queryset`, `partite_rows`); `services/reconciliation_sian.py` (`detect`: `MILLING_WITHOUT_SIAN` se nessuna riga non `cancelled`, la data di inizio del registro da `AdminPolicy.read_current()`, fac4e8ad; `SIAN_OIL_MISMATCH` solo con righe inviate; `oil_registered`).
-- Ricalcolo dalle operazioni: i servizi chiamano `reconciliation.refresh` attraverso `services/common.refresh_reconciliation` (445ca836), dopo i lock delle loro righe nell'ordine del §1.4 (clienti, incassi, partite, crediti, documento, poi le voci; UC-PAG-03). L'import di una ricevuta dello SdI che cambia lo stato della fattura (per esempio una NS: `einvoicing/issue._refresh_after`) prende quei lock prima delle voci, come `void_document`: prima andava in deadlock con l'imputazione di un incasso dello stesso documento (b5680022).
+- Ricalcolo dalle operazioni: i servizi chiamano `reconciliation.refresh` attraverso `services/common.refresh_reconciliation` (445ca836), dopo i lock delle loro righe nell'ordine del §1.4 (clienti, incassi, partite, crediti, documento, poi le voci; UC-PAG-03). L'import di una ricevuta dello SdI che cambia lo stato della fattura (per esempio una NS: `einvoicing/issue._refresh_after`) prende quei lock prima delle voci, come `void_document`: prima andava in deadlock con l'imputazione di un incasso dello stesso documento (b5680022); da 3c85007b lo fa con `credits.lock_customers` e `rt.locked_original`, le stesse righe. Il ricalcolo di un incasso scrive le voci delle partite di tutti i crediti che paga: da 0c0e8f95 (#141) imputazione, rimozione dell'imputazione e acconto alla consegna bloccano anche quelle partite, e una correzione dell'olio su una di esse non va più in deadlock. Da 43116200 (#143) un deadlock che il database annulla comunque è 503 `database_conflict`, da ripetere, non 500.
 - Altri rilevatori: `services/byproducts.detect_items`, `services/spreading.detect_items` (`customer_id: None`), `services/retail` (`RETAIL_WITHOUT_RT_DOCUMENT`, `RT_DAILY_TOTAL_MISMATCH`; `RETAIL_NOT_COLLECTED` da `detect_sale_items` per `amount_not_collected > 0`, azioni `open_retail_sale` e `close`, tra i `RETAIL_CODES`, aca2b5b5).
 - Viste: `apps/backend/oilmill/views/reconciliation.py` (`PartiteView`, `PartiteExportView` con `EXPORT_MAX_ROWS = 5000`, `ItemsView`, `ItemCloseView` con `policy_roles("reconciliation_close_roles")`, `ScanView` ADMINS). Politica in `views/credits.py` (`_validate_policy`: `reconciliation_item_policies` accetta ogni codice di `CODES`).
 - Blocco alla consegna: `services/molenda.record` (409 `reconciliation_open`). Promemoria: `services/staff_alerts.daily_digest` (07:30, `reconciliation.digest`).

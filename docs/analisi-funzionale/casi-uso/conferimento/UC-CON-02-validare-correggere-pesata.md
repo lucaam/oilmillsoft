@@ -7,7 +7,7 @@ revisori: [Ufficio, Titolare]
 stato: da revisionare
 versione: 10
 aggiornato: 2027-01-01
-codice: 30246f49
+codice: 8299aad4
 ---
 
 # UC-CON-02 · Validare, correggere o eliminare una pesata

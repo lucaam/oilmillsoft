@@ -5,9 +5,9 @@ area: Conto proprio
 attori: [Amministrazione, Ufficio, Titolare]
 revisori: [Amministrazione]
 stato: da revisionare
-versione: 8
-aggiornato: 2026-12-31
-codice: 30246f49
+versione: 9
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-PRP-05 · Pagare i fornitori e le autofatture
@@ -134,7 +134,7 @@ Olive consegnate il 3/11, prezzo a resa, molitura del 5/11: «Importo stabilito 
 ## Differenze trovate
 | ID | Dove | Differenza | Proposta |
 |---|---|---|---|
-| X1 | R23 | Le percentuali di compensazione non hanno versioni, l'endpoint delle soglie non le crea e l'admin non le mostra: ogni autofattura (acquisti e molenda) resta bloccata finché uno sviluppatore non carica i valori nel database. **In parte risolta in ac19302 il 29/12/2026**: il servizio delle soglie accetta la prima versione delle due percentuali (ADMINS, fonte obbligatoria, valore maggiore di 0 e al massimo 100: R27, R28) e le elenca in `to_set`; resta la pagina «Soglie di legge», che non le propone in «Nuova versione» (`features/compliance/ThresholdsPanel.jsx:165-166` legge solo `results`, `:176` ricava i codici dalle righe esistenti), quindi dall'interfaccia non si inseriscono ancora (R23). **Risolta in 0669142 e 763ba61 il 29/12/2026**: la tabella elenca le due percentuali «Da impostare» con «Imposta il valore» e la fonte obbligatoria; il rifiuto dell'autofattura dice dove inserirle (R23). | Seminare una versione vuota da completare, o permettere la prima versione da «Soglie di legge»; da decidere con D1. |
+| X1 | R23 | Le percentuali di compensazione non hanno versioni, l'endpoint delle soglie non le crea e l'admin non le mostra: ogni autofattura (acquisti e molenda) resta bloccata finché uno sviluppatore non carica i valori nel database. **In parte risolta in ac19302 il 29/12/2026**: il servizio delle soglie accetta la prima versione delle due percentuali (ADMINS, fonte obbligatoria, valore maggiore di 0 e al massimo 100: R27, R28) e le elenca in `to_set`; resta la pagina «Soglie di legge», che non le propone in «Nuova versione» (`features/compliance/ThresholdsPanel.jsx` legge solo `results` e ricava i codici dalle righe esistenti), quindi dall'interfaccia non si inseriscono ancora (R23). **Risolta in 0669142 e 763ba61 il 29/12/2026**: la tabella elenca le due percentuali «Da impostare» con «Imposta il valore» e la fonte obbligatoria; il rifiuto dell'autofattura dice dove inserirle (R23). | Seminare una versione vuota da completare, o permettere la prima versione da «Soglie di legge»; da decidere con D1. |
 | X2 | R26 | `self_invoice_deferred` si salva ma nessun servizio la legge (rinvio accettato nella revisione di dominio). L'impostazione fa credere a un comportamento che non c'è. **Risolta in 5b5361a il 29/12/2026** (la pagina in 55e1608). Scarto: l'impostazione non è nascosta né realizzata; resta visibile, ferma su «No» con «Non ancora disponibile.», e il sistema rifiuta «Sì» (R26). Da confermare con D6. | Nasconderla finché non c'è il percorso, o implementarlo; da decidere con D6. |
 | X3 | R20, R21 | Con il «Regime IVA» predefinito «Non indicato» un fornitore non ha né autofattura né avviso di documento mancante; l'aiuto del campo dice «Solo un attributo: nessun calcolo dell'IVA», ma ormai decide autofattura, documenti attesi e IVA dei soci. | Avvisare quando si valorizza un'assunzione di un fornitore con regime «Non indicato» e aggiornare l'aiuto. |
 | X4 | R14 | `supplier_payment_void_roles=staff` non vale per i pagamenti ai soci: `on_payment_voided` chiede sempre `cooperative.settlement` (ADMINS). È coerente con la riservatezza, ma la regola non lo dice. Il 29/12/2026 e63fd37 ha aggiunto solo un test di caratterizzazione (con `staff` l'ufficio riceve ancora 403 sullo storno di un pagamento a un socio): R14 non cambia, e l'aiuto della regola dice ancora «Amministratori di default.», quindi la proposta resta aperta. **Risolta in e42aa5a il 29/12/2026**: l'aiuto dice «Amministratori di default. Vale per i fornitori: i pagamenti ai soci li storna solo un amministratore.» Da e7979156 (30/12/2026) comincia con «Predefinito: amministratori.». | Scriverlo nell'aiuto della regola. |

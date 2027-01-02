@@ -83,7 +83,7 @@ Basta Node, senza installare nulla. I fascicoli sono generati e non si committan
 
 ## Come è stata fatta e quanto è affidabile
 
-**Fonte.** I casi d'uso descrivono il **codice** del programma alla versione indicata nel campo `codice:`, non le specifiche né le intenzioni. Dal 29/12/2026 è il rilascio `release/produzione`, al commit finale 1c1ff7ee, con la nuova interfaccia, i pacchetti di correzione del backend e i loro seguiti. Dal 02/01/2027 tutti i casi d'uso descrivono `main` 30246f49: dopo i checkpoint 10 e 11 dell'interfaccia, le decisioni del 30/12, la pulizia del backend e dell'interfaccia del 31/12, le correzioni del 31/12 e dell'1/1 e la revisione UX dell'1/1. La prima stesura del 28/12 descriveva 3d385a0. Dove il codice fa una cosa diversa da una specifica, da una decisione del titolare o da quello che la pagina promette, la differenza è scritta nella sezione tecnica, nella tabella «Differenze trovate».
+**Fonte.** I casi d'uso descrivono il **codice** del programma alla versione indicata nel campo `codice:`, non le specifiche né le intenzioni. Dal 29/12/2026 è il rilascio `release/produzione`, al commit finale 1c1ff7ee, con la nuova interfaccia, i pacchetti di correzione del backend e i loro seguiti. Dal 02/01/2027 tutti i casi d'uso descrivono `main` 8299aad4: dopo i checkpoint 10 e 11 dell'interfaccia, le decisioni del 30/12, la pulizia del backend e dell'interfaccia del 31/12, le correzioni e la revisione UX dell'1/1 e l'ondata del 2/1 (il registro SIAN, le novità delle versioni). La prima stesura del 28/12 descriveva 3d385a0. Dove il codice fa una cosa diversa da una specifica, da una decisione del titolare o da quello che la pagina promette, la differenza è scritta nella sezione tecnica, nella tabella «Differenze trovate».
 
 **Scrittura.** Ogni area è stata scritta leggendo servizi, viste, permessi, impostazioni e pagine, partendo da un caso d'uso pilota ([UC-CON-01](casi-uso/conferimento/UC-CON-01-registrare-pesata.md)) e dal [modello](modello-caso-uso.md).
 
@@ -106,7 +106,7 @@ La verifica ha anche corretto un errore ripetuto in tutti i file sul nome della 
 
 **Allineamento al rilascio (29/12/2026).** Dopo le correzioni del backend e il rifacimento dell'interfaccia, ogni caso d'uso è stato riletto sul rilascio:
 - prima le correzioni elencate dall'integratore;
-- poi i commit di correzione e di funzione delle altre sessioni, area per area: 189 fino a 0e683540, 127 fino a b5c45255 131 fino a 57dd78b2 63 fino a 8b5bf8ac 65 fino a e6775296, 25 fino a 1c1ff7ee, 35 su `main` fino a 66da5a92 (16 toccano il codice del programma) 31 fino a f64fee8f, la pulizia del 31/12, rilette da sei agenti, uno per gruppo di aree, 10 fino a 26fd266a e 6 fino a 30246f49, la revisione UX;
+- poi i commit di correzione e di funzione delle altre sessioni, area per area: 189 fino a 0e683540, 127 fino a b5c45255 131 fino a 57dd78b2 63 fino a 8b5bf8ac 65 fino a e6775296, 25 fino a 1c1ff7ee, 35 su `main` fino a 66da5a92 (16 toccano il codice del programma) 31 fino a f64fee8f, la pulizia del 31/12, rilette da sei agenti, uno per gruppo di aree, 10 fino a 26fd266a, 6 fino a 30246f49, la revisione UX, e 21 fino a 8299aad4, l'ondata del 2/1, rilette da quattro agenti;
 - infine, nel codice del rilascio, ogni differenza ancora aperta.
 
 Le regole cambiate sono marcate «cambiata il 29/12/2026» e sono evidenziate nei fascicoli. Le correzioni diverse dalla proposta hanno una domanda di conferma.
@@ -117,6 +117,8 @@ Le regole cambiate sono marcate «cambiata il 29/12/2026» e sono evidenziate ne
 - restano provvisorie 25 regole e 11 impostazioni, che aspettano una domanda in pausa o un dato del frantoio (§8): la loro domanda dice dove aspetta.
 
 Le domande già decise restano nei fascicoli, in fondo a ogni caso d'uso, e si riaprono solo se qualcuno vuole cambiarle.
+
+**Difetti noti (2/1/2027).** Il parere di dominio sui limiti di novembre ([specs/limiti-novembre-pareri.md](../specs/limiti-novembre-pareri.md)) giudica cinque di quei limiti difetti reali, con la specifica per correggerli: le differenze che li descrivono portano «Difetto noto, parere del 2/1, §N» (UC-PAG-01, UC-SIA-03, UC-COO-03, UC-QUA-02). Gli altri limiti del parere restano limiti d'uso o funzioni mancanti.
 
 **Limiti.**
 - Nessuna regola è stata provata sul programma in funzione: sono tutte lette nel codice. Prima di correggere un errore serve un test che lo dimostri.

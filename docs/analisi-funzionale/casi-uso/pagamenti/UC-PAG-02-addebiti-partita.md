@@ -5,9 +5,9 @@ area: Prezzi, addebiti e pagamenti
 attori: [Ufficio, Amministrazione, Titolare]
 revisori: [Ufficio, Amministrazione, Titolare]
 stato: da revisionare
-versione: 5
-aggiornato: 2026-12-30
-codice: 30246f49
+versione: 6
+aggiornato: 2027-01-02
+codice: 8299aad4
 ---
 
 # UC-PAG-02 · Calcolare gli addebiti della partita
@@ -71,7 +71,7 @@ Finché gli addebiti sono **aperti** il sistema li ricalcola. Quando si **chiudo
 | R21 | Con una consegna registrata non si riapre: «La partita ha una consegna registrata: annulla la consegna prima.» | Blocco |
 | R22 | Se gli addebiti sono in una fattura elettronica, anche solo in bozza, non si riaprono: «Gli addebiti della partita sono in una fattura elettronica (…): elimina la bozza, o storna la fattura con una nota di credito, poi riprova.», con il collegamento alla fattura. | Blocco |
 | R23 | Annullare la consegna riapre gli addebiti solo se li aveva chiusi la consegna. Se erano già chiusi prima, con «Chiudi addebiti», restano chiusi: li riapre solo un amministratore con «Riapri addebiti». La consegna la può annullare anche l'ufficio. | Automatico · cambiata il 29/12/2026 |
-| R24 | Una partita con righe di addebito non si toglie dalla coda: «La partita ha addebiti registrati: eliminali (con gli addebiti aperti) prima di rimuoverla dalla coda.» | Blocco |
+| R24 | Una partita con righe di addebito non si toglie dalla coda: «La partita ha addebiti registrati: eliminali (con gli addebiti aperti) prima di toglierla dalla coda.» | Blocco · cambiata il 02/01/2027 |
 | R25 | Le partite in conto proprio non hanno addebiti: il sistema rifiuta l'operazione spiegando che addebiti, crediti e consegna esistono solo per il conto terzi. | Blocco |
 | R26 | Per una partita ritirata senza consegna, il debito provvisorio del cliente segue gli addebiti quando si aggiunge o toglie una riga e quando si chiudono o riaprono. | Automatico |
 | R27 | Se cambia il prezzo di una pesata (a mano o con «Modifica prezzo» dei ricavi) di una partita ritirata con addebiti aperti, il debito provvisorio non si aggiorna. | Calcolo |
@@ -123,7 +123,7 @@ Cliente non socio, listino dell'esempio di [UC-PAG-01](UC-PAG-01-listino.md): mo
 - Servizio: `apps/backend/oilmill/services/pricing.py` (`_automatic_lines`, `_lines`, `summary`, `add_line`, `remove_line`, `close`, `reopen`, `_ticket_price_list`, `partita_day`, `CHARGEABLE_STATUSES`, `available_items`, `_amount_changed` → `credits.on_amount_changed`).
 - Viste: `apps/backend/oilmill/views/pricing.py` (`TicketChargesView` GET/POST, `TicketChargeLineView` DELETE, `TicketChargesCloseView` STAFF, `TicketChargesReopenView` ADMINS; nota massimo 80 caratteri, `invalid_note`).
 - Chiusura alla consegna e riapertura all'annullamento: `services/molenda.record` (`pricing.close`; `charges_closed_by_delivery` vero se `close` non era `already_applied`) e `services/molenda.undo` (`pricing.reopen` solo con `charges_closed_by_delivery` e `charges_closed_at`); campo `OilSettlement.charges_closed_by_delivery`, migrazione `0140_delivery_closed_the_charges` (`db_default=False`: le consegne di prima non riaprono); `DeliveryUndoView` in `views/molenda.py` è `roles_required(*STAFF)`.
-- Guardie con addebiti chiusi: `services/weighings._charges_open` e `CHARGED_FIELDS`, `services/partita.attach_weighings`, `views/queue.py` (customer/olives_kg), `services/queue.py` (ritorno in coda, rimozione), `services/analytics.reprice`.
+- Guardie con addebiti chiusi: `services/weighings._charges_open` e `CHARGED_FIELDS`, `services/partita.attach_weighings`, `views/queue.py` (customer/olives_kg), `services/queue.py` (ritorno in coda, rimozione: 409 `not_removable` con gli addebiti, testo del server mostrato com'è; da 29445948 i testi della coda dicono «togliere» come il pulsante «Togli dalla coda», R24), `services/analytics.reprice`.
 - Fattura elettronica: `services/einvoicing/drafts.invoiced_line` (409 `charges_invoiced` con `einvoice_id`); testo `einvoicing.errors.charges_invoiced` in `ChargesFlyout.jsx`, con `EInvoiceLink`.
 - Conto proprio: `services/partita.require_third_party` (409 `own_partita_not_supported`).
 - UI: `apps/web-ui/src/features/pricing/ChargesButton.jsx`, `ChargesFlyout.jsx` (testo `price_list.charges.close_confirm`), capability `charges.edit` (STAFF) e `charges.reopen` (ADMINS).
