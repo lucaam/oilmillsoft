@@ -553,3 +553,47 @@ def test_with_four_eyes_a_line_recorded_by_hand_without_a_fact_waits_and_its_wit
     assert row["outcome"] == "accepted", row
     line = SianOperation.objects.get(pk=again["id"])
     assert (line.status, line.manual_entry, line.sian_operation_number) == ("accepted", True, "2026/O0-1")
+
+
+# --- an entry by hand awaiting its second user is on the portal: the sync corrects it, never loses it ------------
+
+
+def _pending_entry(client):
+    """A T0A entered by hand under four eyes by one admin: ``(line, first user's client)``."""
+    AdminPolicy.objects.filter(pk=1).update(sian_four_eyes=True)
+    operation, batch = _draft()
+    first = login(client, "admin")
+    assert post(first, f"{URL}manual/", _manual(operation.source_key)).json()["status"] == "awaiting_second"
+    return SianOperation.objects.get(pk=operation.pk), batch, first
+
+
+def test_a_pending_entry_whose_fact_changes_gets_a_revision_and_the_second_user_still_closes_it(client):
+    from oilmill.models import MillingBatch
+
+    pending, batch, _first = _pending_entry(client)
+    MillingBatch.objects.filter(pk=batch.pk).update(oil_kg="47.00")  # the fact changed (its hook is what confirm re-runs)
+    (row,) = _confirm(login(Client(), "admin"), [pending.id], acknowledge=ACK).json()["results"]
+    assert row["outcome"] == "accepted", row
+    pending.refresh_from_db()
+    assert (pending.status, pending.sian_operation_number, str(pending.oil_kg)) == ("accepted", "2026/555", "48.00")
+    revision = SianOperation.objects.get(source_key=pending.source_key, revision=1)
+    assert (revision.action, revision.status, revision.corrects_id, str(revision.oil_kg)) == ("update", "draft", pending.id, "47.00")
+
+
+def test_a_reopened_milling_never_deletes_a_pending_entry(client):
+    from oilmill.services.sian import register
+
+    pending, batch, first = _pending_entry(client)
+    assert register.drop_unsent_for_ticket(batch.ticket_id, actor=first.user, reason="Molitura riaperta") == []
+    pending.refresh_from_db()
+    assert (pending.status, pending.content_snapshot["manual_pending"]["sian_operation_number"]) == ("awaiting_second", "2026/555")
+
+
+def test_a_pending_entry_whose_fact_disappears_gets_its_cancellation(client):
+    from oilmill.services.sian import register
+
+    pending, _batch, first = _pending_entry(client)
+    (cancel,) = register.sync(pending.source_key, actor=first.user, spec=None)
+    assert (cancel.revision, cancel.action, cancel.status, cancel.corrects_id) == (1, "cancel", "draft", pending.id)
+    pending.refresh_from_db()
+    assert (pending.status, pending.content_snapshot["manual_pending"]["sian_operation_number"]) == ("awaiting_second", "2026/555")

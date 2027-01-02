@@ -125,6 +125,11 @@ def manual_pending(line):
     return snapshot.get(MANUAL_PENDING)
 
 
+def at_sian(line) -> bool:
+    """Whether the SIAN holds ``line``: sent, or entered by hand on the portal and awaiting its second confirmation."""
+    return line.status in SENT_STATUSES or manual_pending(line) is not None
+
+
 def is_discarded(line) -> bool:
     """A line the office discarded (``discard``): cancelled with its marker, never brought back."""
     return line.status == CANCELLED and isinstance(line.content_snapshot, dict) and "discarded" in line.content_snapshot
@@ -473,7 +478,8 @@ def sync(source_key, *, actor, reason="", spec=MISSING, policy=None, _retry=True
         if not rows:
             return []
         head = rows[-1]
-        sent = [row for row in rows if row.status in SENT_STATUSES]
+        # an entry by hand awaiting its second user is on the portal already: a revision corrects it, as a line sent
+        sent = [row for row in rows if at_sian(row)]
         last_sent = sent[-1] if sent else None
         if spec is None:
             return _gone(head, last_sent, actor=actor, reason=reason)
@@ -483,10 +489,10 @@ def sync(source_key, *, actor, reason="", spec=MISSING, policy=None, _retry=True
 def _gone(head, last_sent, *, actor, reason):
     reason = reason or REASON_DEFAULT_GONE
     if last_sent is None or last_sent.action == CANCEL:
-        if head.status in OPEN_STATUSES:
+        if head.status in OPEN_STATUSES and not at_sian(head):
             return [_cancel(head, actor=actor, reason=reason)]
         return []
-    if head.status in OPEN_STATUSES:
+    if head.status in OPEN_STATUSES and not at_sian(head):
         if head.action == CANCEL:
             return []
         # the revision still open becomes the cancellation, with the original's quantities
@@ -514,15 +520,14 @@ def _previous_reason(line) -> str:
 
 def _present(head, last_sent, spec, *, actor, reason):
     registered = last_sent is not None and last_sent.action != CANCEL
-    if last_sent is not None and not registered and not is_discarded(head) and (
-            head.status in SENT_STATUSES or head.status == CANCELLED):
+    if last_sent is not None and not registered and not is_discarded(head) and (at_sian(head) or head.status == CANCELLED):
         # the SIAN holds the cancellation and no live registration of the fact, which is
         # back: it is registered again (a new insert), whatever the payload of the line cancelled
         line = _revision(head, spec, actor=actor, reason=reason or REASON_REINSERT, action=INSERT, base=head)
         return [line] if line is not None else []
     reason = reason or REASON_DEFAULT_CHANGE
     restorable = head.status == CANCELLED and not is_discarded(head) and last_sent is None
-    if head.status in OPEN_STATUSES or restorable:
+    if (head.status in OPEN_STATUSES and not at_sian(head)) or restorable:
         before = audit_data(head)
         previous = head.status
         changed = apply_spec(head, spec)
@@ -550,7 +555,7 @@ def _present(head, last_sent, spec, *, actor, reason):
     # a head sent, rejected, discarded, or cancelled after a line sent: a revision when needed
     base = last_sent if last_sent is not None else head
     candidate = _new_line(spec, actor=actor, revision=head.revision + 1, base=base)
-    reference = head if head.status in SENT_STATUSES or is_discarded(head) else base
+    reference = head if at_sian(head) or is_discarded(head) else base
     if head.status != REJECTED and payload(candidate) == payload(reference):
         return []
     action = UPDATE if registered else INSERT
@@ -591,7 +596,7 @@ def drop_unsent_for_ticket(ticket_id, *, actor, reason):
     deleted = []
     for key in keys:
         rows = lock_key(key)
-        if any(row.submission_id or row.manual_entry or row.status in SENT_STATUSES + (REJECTED,) for row in rows):
+        if any(row.submission_id or row.manual_entry or at_sian(row) or row.status == REJECTED for row in rows):
             continue
         ids = [row.id for row in rows]
         for row in sorted(rows, key=lambda item: -item.revision):
