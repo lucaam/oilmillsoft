@@ -15,7 +15,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 
 from ..models import AppConfiguration
-from . import images
+from . import pdf
 
 logger = logging.getLogger(__name__)
 
@@ -120,15 +120,13 @@ def mill_logo(config) -> Logo | None:
     """The mill's logo for an email, at most twice its box; None without one, or when it cannot be used."""
     if not config.mill_logo:
         return None
+    found = pdf.logo_data(config)
+    if found is None:
+        logger.warning("Mill logo missing, unreadable or too large for the emails: sent without it")
+        return None
     try:
-        with config.mill_logo.open("rb") as handle:
-            data = handle.read()
-        # a logo stored before the upload's size check must not be decoded either
-        images.check_size(BytesIO(data), field="mill_logo")
-        return _email_logo(data)
-    except images.ImageError:
-        logger.warning("Mill logo too large for the emails: sent without it")
-    except Exception as exc:  # missing, unreadable, not an image: the email carries the name instead
+        return _email_logo(found[0])
+    except Exception as exc:  # an image Pillow cannot reduce: the email carries the name instead
         logger.warning("Mill logo unreadable for the emails (%s): sent without it", type(exc).__name__)
     return None
 

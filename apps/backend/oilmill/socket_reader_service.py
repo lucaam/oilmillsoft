@@ -182,6 +182,7 @@ HEALTH_FILE = "/tmp/scale-reader.alive"  # noqa: S108 (the container's own /tmp,
 HEALTH_MAX_AGE_SECONDS = 300.0
 
 
+# worker_liveness.is_alive, copied: dev/simulators/tests loads this file alone, without the oilmill package
 def is_alive(path: str, max_age_seconds: float = HEALTH_MAX_AGE_SECONDS, now: Optional[float] = None) -> bool:
     try:
         touched = os.path.getmtime(path)

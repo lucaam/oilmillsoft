@@ -89,12 +89,12 @@ def _retail_customer_id(data):
     return RetailSale.objects.filter(pk=sale_id).values_list("customer_id", flat=True).first()
 
 
-def _locked_original(document_id):
+def locked_original(document_id):
     """The original of a void or a return, locked in the order of §1.4 after its customers: its payments, the
     partite of its links, the credits it links by id, then the document, as credits.void_document takes them."""
     credits.lock_document_payments(document_id)
-    credits._locked_credits(FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False)
-                            .values_list("credit_id", flat=True), ticket_ids=credits._document_partite(document_id))
+    credits.locked_credits(FiscalDocumentCredit.objects.filter(document_id=document_id, credit__isnull=False)
+                           .values_list("credit_id", flat=True), ticket_ids=credits.document_partite(document_id))
     return FiscalDocument.objects.select_for_update(of=("self",)).select_related("customer").filter(pk=document_id).first()
 
 
@@ -120,17 +120,6 @@ def _customer_ids(customer_id, original_id, links):
         found |= set(PartitaCredit.objects.filter(pk__in=credit_ids).values_list("customer_id", flat=True))
     # an own partita has no customer: its link is refused later (own_partita_not_supported)
     return {customer_id for customer_id in found if customer_id is not None}
-
-
-def _lock_customers(customer_ids):
-    """``{id: customer}`` of ``customer_ids`` locked by increasing id (credits.lock_customer: FOR NO
-    KEY UPDATE)."""
-    locked = {}
-    for pk in sorted(customer_ids):
-        customer = credits.lock_customer(pk)
-        if customer is not None:
-            locked[pk] = customer
-    return locked
 
 
 def _split(data):
@@ -228,7 +217,7 @@ class ManualRtAdapter(RtAdapter):
         with transaction.atomic():
             # the customers first (§1.4): the document cites its customer,
             # and a payment of the customer locks it before the credits locked below
-            locked = _lock_customers(_customer_ids(customer_id, original_id, links))
+            locked = credits.lock_customers(_customer_ids(customer_id, original_id, links))
             customer = None
             if customer_id is not None:
                 customer = locked.get(customer_id)
@@ -236,7 +225,7 @@ class ManualRtAdapter(RtAdapter):
                     raise EInvoiceError(400, "invalid_customer", "Cliente non trovato.", field="customer_id")
             original = None
             if original_id is not None:
-                original = _locked_original(original_id)
+                original = locked_original(original_id)
                 if original is None or original.kind != FiscalDocument.KIND_COMMERCIAL or original.rt_document_kind not in (
                         "", FiscalDocument.RT_SALE):
                     raise EInvoiceError(400, "rt_original_invalid", "Il documento originale è un documento commerciale di "

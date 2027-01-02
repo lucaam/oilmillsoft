@@ -35,7 +35,7 @@ from oilmill.models import (
     SupplierPaymentAllocation,
     Weighing,
 )
-from oilmill.services import cooperative, cooperative_settlement, purchases, weighings
+from oilmill.services import cooperative, cooperative_settlement, credits, purchases, weighings
 from oilmill.services.cooperative import CooperativeError
 from oilmill.services.einvoicing import issue, tables
 from oilmill.services.purchases import PurchaseError
@@ -1489,16 +1489,16 @@ def test_a_ristorno_allocated_again_between_the_read_and_the_locks_is_a_409_to_r
                                                        "total_amount": "100.00", "basis": "kg"}, actor=admin())
     cooperative_settlement.allocate_ristorno(ristorno.id, {"allocations": [{"member_id": first.id, "amount": "50.00"}]},
                                              actor=admin())
-    original = cooperative_settlement.lock_customers
+    original = credits.lock_customers
 
     def allocated_meanwhile(customers):
         # a new allocation, written after the customers were read and before their locks
         RistornoAllocation.objects.create(ristorno=ristorno, member=second, amount=D("50.00"), capital_amount=D("0.00"),
                                           cash_amount=D("50.00"))
-        monkeypatch.setattr(cooperative_settlement, "lock_customers", original)
+        monkeypatch.setattr(credits, "lock_customers", original)
         return original(customers)
 
-    monkeypatch.setattr(cooperative_settlement, "lock_customers", allocated_meanwhile)
+    monkeypatch.setattr(credits, "lock_customers", allocated_meanwhile)
     refused = _refused(cooperative_settlement.approve_ristorno, ristorno.id, {}, actor=admin())
     assert (refused.code, refused.extra["customer_ids"]) == ("plan_members_changed", [second.customer_id])
     # nothing written (the allocation of the simulation went with the refused transaction); the retry approves

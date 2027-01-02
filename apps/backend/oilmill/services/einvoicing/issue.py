@@ -503,7 +503,7 @@ def _lock_links(einvoice, *, link_payments):
             .values_list("id", flat=True))
         plan["payments"] = list(Payment.objects.select_for_update(of=("self",)).select_related("fiscal_document").filter(
             pk__in=candidate_ids).order_by("id"))
-    plan["credits"] = credits._locked_credits(credit_ids)
+    plan["credits"] = credits.locked_credits(credit_ids)
     return plan
 
 
@@ -745,8 +745,8 @@ def _refresh_after(einvoice, *, actor):
         return
     # the rows of §1.4 before the items: an allocation or a void of one of its payments holds the customer and the
     # payment and then refreshes the payment's items before the document's, the opposite of the order below
-    rt._lock_customers(credits.document_customers(document_row.id))
-    rt._locked_original(document_row.id)
+    credits.lock_customers(credits.document_customers(document_row.id))
+    rt.locked_original(document_row.id)
     reconciliation.refresh(document=document_row, actor=actor)
     for payment in Payment.objects.filter(fiscal_document=document_row).order_by("id"):
         reconciliation.refresh(payment=payment, actor=actor)

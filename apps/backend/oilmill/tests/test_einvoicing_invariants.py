@@ -289,7 +289,7 @@ def test_a_generation_and_the_void_of_its_payment_never_deadlock(monkeypatch):
         "document_pending_reason": "Fattura elettronica da emettere"}, actor=None)
     draft = h.partita_draft([ticket])
     held = threading.Event()
-    locked_credits = credits._locked_credits
+    locked_credits = credits.locked_credits
 
     def slow(credit_ids, **kwargs):
         result = locked_credits(credit_ids, **kwargs)
@@ -298,7 +298,7 @@ def test_a_generation_and_the_void_of_its_payment_never_deadlock(monkeypatch):
             threading.Event().wait(1.0)  # holds what it locked while the void starts
         return result
 
-    monkeypatch.setattr(credits, "_locked_credits", slow)
+    monkeypatch.setattr(credits, "locked_credits", slow)
     errors = []
 
     def run(name):
@@ -426,7 +426,7 @@ def test_a_void_and_the_allocation_of_its_payment_never_deadlock(monkeypatch):
                             "issued_on": timezone.localdate().isoformat(), "amount": "50.00"}}, actor=None)
     original_id = payment.fiscal_document_id
     held = threading.Event()
-    locked_credits = credits._locked_credits
+    locked_credits = credits.locked_credits
 
     def slow(credit_ids, **kwargs):
         result = locked_credits(credit_ids, **kwargs)
@@ -435,7 +435,7 @@ def test_a_void_and_the_allocation_of_its_payment_never_deadlock(monkeypatch):
             threading.Event().wait(1.0)
         return result
 
-    monkeypatch.setattr(credits, "_locked_credits", slow)
+    monkeypatch.setattr(credits, "locked_credits", slow)
     errors = []
 
     def run(name):

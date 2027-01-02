@@ -444,8 +444,7 @@ def _lock_document_customers(sale_id):
         # the RT void or return locks them (§1.4); an anonymous sale's document may certify a payment of another
         # customer, who, taken after the sale, deadlocks with the document's void (customers, then the sale)
         customer_ids |= credits.document_customers(row["fiscal_document_id"])
-    for customer_id in sorted(customer_ids):
-        credits.lock_customer(customer_id)
+    credits.lock_customers(customer_ids)
 
 
 def cancel(sale_id, *, actor):

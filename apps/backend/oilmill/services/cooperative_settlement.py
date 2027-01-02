@@ -453,11 +453,6 @@ def _plan_customers(plan) -> list:
     return sorted(pk for pk in customers if pk is not None)
 
 
-def lock_customers(customers):
-    for customer_id in customers:
-        credits.lock_customer(customer_id)
-
-
 def check_customers(locked, found, **ids):
     """The refusal of a customer that appeared between the read and the locks: never a row written
     without its customer's lock."""
@@ -494,7 +489,7 @@ def approve_plan(plan_id, data, *, actor):
     customers = _plan_customers(found)
     with transaction.atomic():
         # §1.4: the members' customers first (by id), then the plan; the set read again under the locks
-        lock_customers(customers)
+        credits.lock_customers(customers)
         plan = _draft(plan_id)
         check_customers(customers, _plan_customers(plan), plan_id=plan.id)
         lines, warnings, errors = compute(plan)
@@ -1442,7 +1437,7 @@ def approve_ristorno(ristorno_id, data, *, actor):
 
     customers = customers_of(ristorno_id)
     with transaction.atomic():
-        lock_customers(customers)
+        credits.lock_customers(customers)
         ristorno = _draft_ristorno(ristorno_id)
         # an allocation written in between (the draft is not locked before the customers)
         check_customers(customers, customers_of(ristorno.id), ristorno_id=ristorno.id)

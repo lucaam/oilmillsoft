@@ -298,6 +298,28 @@ def test_an_unreadable_logo_is_left_out(settings, tmp_path, broken):
     assert notice_email.mill_logo(config) is None
 
 
+@pytest.mark.parametrize("kind, subtype", [("PNG", "png"), ("JPEG", "jpeg"), ("GIF", "gif"), ("WEBP", "png"),
+                                           ("BMP", "png"), ("TIFF", "png")])
+def test_the_formats_of_a_small_logo(settings, tmp_path, kind, subtype):
+    logo = notice_email.mill_logo(_with_logo(settings, tmp_path, _image(100, 40, kind), name=f"logo.{kind.lower()}"))
+
+    assert (logo.subtype, logo.width, logo.height) == (subtype, 100, 40)
+
+
+@pytest.mark.parametrize("broken", ["too_large", "missing", "not_an_image"])
+def test_a_logo_left_out_of_the_emails_is_logged(settings, tmp_path, monkeypatch, caplog, broken):
+    data = {"too_large": bomb_png(5000, 10), "not_an_image": b"not an image at all"}.get(broken) or _image()
+    config = _with_logo(settings, tmp_path, data)
+    if broken == "missing":
+        (tmp_path / config.mill_logo.name).unlink()
+    monkeypatch.setattr(logging.getLogger("oilmill"), "propagate", True)  # to caplog, on the root logger
+
+    with caplog.at_level(logging.WARNING):
+        assert notice_email.mill_logo(config) is None
+
+    assert [record.levelno for record in caplog.records if "logo" in record.getMessage().lower()][-1:] == [logging.WARNING]
+
+
 def test_the_logo_is_the_header_image_with_the_mill_name_as_its_text(settings, tmp_path):
     config = _with_logo(settings, tmp_path, _image(400, 100))
     logo = notice_email.mill_logo(config)

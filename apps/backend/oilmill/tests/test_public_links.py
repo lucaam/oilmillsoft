@@ -127,7 +127,7 @@ def test_unlock_reveals_the_name_and_locks_after_repeated_failures(client):
     assert ok.status_code == 200 and ok.json()["unlocked_name"] == weighing.customer.full_name
     for day in range(10, 15):
         wrong = _unlock(client, token, f"1975-05-{day}")
-        assert (wrong.status_code, wrong.json()) == (403, {"detail": "Data di nascita non corrisponde", "code": "birth_date_mismatch"})
+        assert (wrong.status_code, wrong.json()) == (403, {"detail": "Data di nascita non corrisponde.", "code": "birth_date_mismatch"})
     cache.clear()  # the lockout lives in the database: a restart (cache reset) keeps it
     locked = _unlock(client, token, "1975-05-04")  # locked even with the right date
     assert (locked.status_code, locked.json()["code"], "disabled" in locked.json()) == (429, "too_many_attempts", False)
@@ -201,7 +201,7 @@ def test_the_unlock_of_a_weighing_without_a_birth_date_to_check_is_a_404(client,
     weighing = WeighingFactory(customer=None if customer == "none" else CustomerFactory(birth_date=None))
     link = PublicLink.for_weighing(weighing)
     response = _unlock(client, link.token, "1975-05-04")
-    assert (response.status_code, response.json()) == (404, {"detail": "Dati cliente non disponibili", "code": "unlock_unavailable"})
+    assert (response.status_code, response.json()) == (404, {"detail": "Dati cliente non disponibili.", "code": "unlock_unavailable"})
     link.refresh_from_db()
     assert (link.unlock_failures, link.unlock_locked_until) == (0, None)
 

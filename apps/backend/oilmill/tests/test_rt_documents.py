@@ -49,6 +49,17 @@ def test_f17_a_sale_of_30_cash_and_20_pos_is_compared_with_the_pos(client):
     assert customer.full_name not in str(event.payload)
 
 
+def test_the_document_cites_the_customer_it_locked_and_an_unknown_customer_is_a_400(client):
+    office = login(client, R.ROLE_OFFICE)
+    customer = CustomerFactory()
+    unknown = post(office, URL, _sale(customer_id=999999))
+    assert (unknown.status_code, unknown.json()["code"], unknown.json()["field"]) == (400, "invalid_customer", "customer_id")
+    assert not FiscalDocument.objects.exists()
+    created = post(office, URL, _sale(customer_id=customer.id))
+    assert created.status_code == 201, created.json()
+    assert FiscalDocument.objects.get(pk=created.json()["id"]).customer_id == customer.id
+
+
 def test_an_electronic_part_without_its_pos_payment_is_a_high_point(client):
     office = login(client, R.ROLE_OFFICE)
     customer = CustomerFactory()
