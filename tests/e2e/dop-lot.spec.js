@@ -103,9 +103,9 @@ test.describe('DOP lot', () => {
 
       const body = await answer.json()
       lot = body.lot_code
-      // The lot has a DOP origin code (13 = "atto a divenire DOP/IGP" without an active C9,
-      // 12 = certified DOP with an active C9).  Either is a DOP origin.
-      expect(['12', '13', '14'], `origin_code ${body.run.origin_code}`).toContain(body.run.origin_code)
+      // "13" = atto a divenire DOP/IGP: the tank has no active C9 (DopCertification), so
+      // bottling.py lot_origin() returns ORIGIN_DOP_IGP and certification_at() stays None.
+      expect(body.run.origin_code).toBe('13')
       expect(body.run.certification).toBe('dop')
       expect(body.run.certification_name).toBe('Terra di Bari')
       // 120 × BOT075 (0.75 L) = 90.00 L removed from the tank
