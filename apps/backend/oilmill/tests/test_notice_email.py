@@ -131,7 +131,7 @@ def test_only_web_addresses_become_links():
     assert _paragraphs(html) == ["javascript:alert(1) ftp://example.org/x www.example.org"]
 
 
-@pytest.mark.parametrize("language, label", [("it", "Apri l'area cliente"), ("en", "Open your area"), ("fr", "Apri l'area cliente")])
+@pytest.mark.parametrize("language, label", [("it", "Vedi la tua partita"), ("en", "See your batch"), ("fr", "Vedi la tua partita")])
 def test_the_portal_link_alone_on_a_line_is_the_button(language, label):
     body = f"Il suo olio è pronto.\n  {PORTAL}  \nA presto, il link è {PORTAL}."
 
@@ -148,10 +148,35 @@ def test_the_portal_link_in_a_sentence_stays_a_link_and_the_button_follows_the_t
 
     html = _layout(body, portal_url=PORTAL)
 
-    assert _links(html) == [(PORTAL, PORTAL, False), (PORTAL, "Apri l'area cliente", True)]
+    assert _links(html) == [(PORTAL, PORTAL, False), (PORTAL, "Vedi la tua partita", True)]
     assert _paragraphs(html) == [f'Lo stato della partita è qui: <a href="{PORTAL}">{PORTAL}</a><br>A presto.', "Grazie."]
-    button = html.index("Apri l&#x27;area cliente")
+    button = html.index("Vedi la tua partita")
     assert html.rindex("</p>") < button < html.index("<div>")  # after the text, before the footer
+
+
+@pytest.mark.parametrize("language, hint", [
+    ("it", "Con il PIN a 6 cifre della ricevuta vedi anche olio, addebiti e ricevuta."),
+    ("en", "With the 6-digit PIN on your receipt you also see the oil, the charges and the receipt."),
+])
+def test_under_the_button_the_email_says_what_the_receipt_pin_opens(language, hint):
+    html = _layout(f"Il suo olio è pronto.\n{PORTAL}", language=language, portal_url=PORTAL)
+
+    button = html.index('style="display:inline-block')
+    assert button < html.index(hint.replace("'", "&#x27;")) < html.index("<div>")
+    assert "Esempio" not in html and "Sample" not in html
+    assert hint not in _layout("Il suo olio è pronto.", language=language, portal_url=PORTAL)  # no button, no hint
+
+
+def test_on_sample_values_the_button_and_the_link_are_shown_and_never_followed():
+    sample = "https://coda.frantoio.example/public/weighing?t=esempio"
+    body = f"Lo stato della partita è qui: {sample}\n\n{sample}"
+
+    html = notice_email.layout(_config(), "Oggetto", body, language="it", portal_url=sample, sample=True)
+
+    assert _links(html) == []  # no link at all to a partita that does not exist
+    assert ">Vedi la tua partita</span>" in html
+    assert f"Lo stato della partita è qui: {sample}" in _paragraphs(html)[0]
+    assert "<em>Esempio: nel messaggio vero il pulsante apre la pagina della partita del cliente.</em>" in html
 
 
 def test_another_url_alone_on_a_line_is_a_link_not_a_button():

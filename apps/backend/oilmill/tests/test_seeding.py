@@ -314,7 +314,7 @@ def test_the_dev_app_exposes_only_its_debug_endpoints():
     from oilmill_dev.urls import urlpatterns
 
     assert sorted(str(pattern.pattern) for pattern in urlpatterns) == [
-        "debug/booking-code/", "debug/reset-production-clean/", "debug/seed-test-data/",
+        "debug/booking-code/", "debug/client-ip/", "debug/reset-production-clean/", "debug/seed-test-data/",
     ]
 
 

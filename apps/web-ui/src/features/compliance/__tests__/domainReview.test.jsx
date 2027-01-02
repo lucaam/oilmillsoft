@@ -14,6 +14,7 @@ import ThresholdsPanel from '../ThresholdsPanel'
 import useCustomerDocumentActions from '../useCustomerDocumentActions'
 import useMillingStartGuard from '../useMillingStartGuard'
 import { REASON_CODES, structuredReasonBody, structuredReasonState } from '../complianceModel'
+import { addDays, millToday } from '../../../lib/format'
 
 const wrap = (ui) => ui
 const respond = (data, status = 200) => Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }))
@@ -35,12 +36,8 @@ function stubApi(routes) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-const iso = (offsetDays) => {
-  const day = new Date()
-  day.setDate(day.getDate() + offsetDays)
-  const pad = (value) => String(value).padStart(2, '0')
-  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
-}
+// a day counted from the mill's today (Europe/Rome), as the rules count it, whatever the runner's zone
+const iso = (offsetDays) => addDays(millToday(), offsetDays)
 
 describe('the structured reasons (A8)', () => {
   it('mirror the rules of the server', () => {
