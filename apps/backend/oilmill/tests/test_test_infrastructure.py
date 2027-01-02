@@ -4,12 +4,13 @@ numbers, lock_helpers.run_concurrently."""
 import json
 import re
 import threading
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
 from django.core.cache import cache
-from django.db import connection
+from django.db import connection, transaction
 from django.test import TransactionTestCase
 from django.utils import timezone
 
@@ -155,3 +156,64 @@ def test_run_concurrently_starts_the_calls_together_each_on_its_own_connection()
     assert answers[2] is None and len({answers[0], answers[1], answers[3]}) == 3
     assert lock_helpers.backend_pid() not in answers
     assert [(index, str(exc)) for index, exc in errors] == [(2, "la terza chiamata")]
+
+
+# --- interleave ----------------------------------------------------------------------------------
+
+
+def _two_rows():
+    return Cultivar.objects.create(name="Riga del leader"), Cultivar.objects.create(name="Riga del follower")
+
+
+def _locking(rows):
+    """A module stand-in whose ``lock`` is the lock point: ``lock(*rows)`` holds them FOR UPDATE, by id."""
+
+    class Points:
+        @staticmethod
+        def lock(*locked):
+            list(Cultivar.objects.select_for_update().filter(pk__in=[row.pk for row in locked]).order_by("id"))
+
+    def step(*locked):
+        def call():
+            with transaction.atomic():
+                for row in locked:
+                    Points.lock(row)
+
+        return call
+
+    return Points, step
+
+
+@pytest.mark.django_db(transaction=True)
+def test_interleave_sees_a_follower_waiting_at_its_first_lock(monkeypatch):
+    leader_row, _follower_row = rows = _two_rows()
+    points, step = _locking(rows)
+    result = lock_helpers.interleave(monkeypatch, ("leader", step(leader_row), [(points, "lock")]),
+                                     ("follower", step(leader_row), [(points, "lock")]))
+    assert result == {"outcomes": {"leader": "ok", "follower": "ok"}, "errors": [], "overlap": "follower_waiting"}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_interleave_sees_both_locked_when_the_follower_waits_only_at_its_next_lock(monkeypatch):
+    """The follower takes its own row, then waits for the leader's, while the leader reads the lock
+    manager: it held its first lock together with the leader's."""
+    leader_row, follower_row = rows = _two_rows()
+    points, step = _locking(rows)
+    asked, real_is_blocked = threading.Event(), lock_helpers.is_blocked
+
+    def is_blocked_once_the_follower_waits(pid):
+        asked.set()  # the leader found no first lock of the follower yet: now the follower goes on
+        for _attempt in range(2000):
+            if real_is_blocked(pid):
+                return True
+            time.sleep(0.005)
+        raise AssertionError("the follower never waited for the leader's row")
+
+    def follower():
+        assert asked.wait(10)
+        step(follower_row, leader_row)()
+
+    monkeypatch.setattr(lock_helpers, "is_blocked", is_blocked_once_the_follower_waits)
+    result = lock_helpers.interleave(monkeypatch, ("leader", step(leader_row), [(points, "lock")]),
+                                     ("follower", follower, [(points, "lock")]))
+    assert result == {"outcomes": {"leader": "ok", "follower": "ok"}, "errors": [], "overlap": "both_locked"}
