@@ -12,8 +12,8 @@ import { useOnlineOnly } from '../../offline/OnlineOnly'
 import { DataTable, DateField, EmptyState, ErrorAlert, StatusBadge, notify } from '../../ui'
 import SianManualModal from './SianManualModal'
 import {
-  FACT_KINDS, FACT_REASONS, FACT_REASON_TONES, FACT_SEARCH_MAX, PAGE_SIZE, SIAN_EVENTS, errorField, factCode, factQuantity, factSubject, factText,
-  factsQuery, manualDoneText, paths, placeLabel, sianErrorText, sourcePath,
+  FACT_KINDS, FACT_REASONS, FACT_REASON_TONES, FACT_SEARCH_MAX, PAGE_SIZE, SIAN_EVENTS, errorField, factCode, factMayRevise, factQuantity, factSubject,
+  factText, factsQuery, manualDoneText, paths, placeLabel, sianErrorText, sourcePath,
 } from './sianApi'
 
 const SEARCH_DELAY_MS = 300
@@ -44,17 +44,23 @@ export default function SianFactsTab({ user, policy, refreshKey = 0, onChanged }
   const [drafting, setDrafting] = useState(null)
   const [draftError, setDraftError] = useState(null) // { fact, text }
   const busy = useRef(false)
+  // the last read asked: an answer to an earlier one (an event's reload) never replaces it
+  const latest = useRef(0)
   const canRecord = can(user, 'sian.confirm')
   const canDraft = can(user, 'sian.rebuild')
 
   const queryString = factsQuery({ ...filters, q: search }, { page, pageSize }).toString()
   const load = useCallback(async (signal) => {
+    const mine = latest.current + 1
+    latest.current = mine
     setLoading(true)
     try {
-      setData(await apiFetch(`${paths.facts}?${queryString}`, { signal }))
+      const answer = await apiFetch(`${paths.facts}?${queryString}`, { signal })
+      if (mine !== latest.current) return
+      setData(answer)
       setError(null)
     } catch (err) {
-      if (err?.name === 'AbortError') return
+      if (err?.name === 'AbortError' || mine !== latest.current) return
       // the last page emptied (its facts got a line): the server has no such page any more
       if (err instanceof ApiError && err.status === 404 && page > 0) {
         setPage(page - 1)
@@ -66,7 +72,7 @@ export default function SianFactsTab({ user, policy, refreshKey = 0, onChanged }
       // the facts shown were of other filters; a failed read keeps them
       if (onFilter) setData(null)
     } finally {
-      if (!signal?.aborted) setLoading(false)
+      if (mine === latest.current && !signal?.aborted) setLoading(false)
     }
   }, [queryString, page])
 
@@ -206,7 +212,7 @@ export default function SianFactsTab({ user, policy, refreshKey = 0, onChanged }
           sourceKey={recording.source_key}
           sourceLabel={factText(t, recording)}
           operationDate={recording.occurred_at}
-          sentBefore={recording.reason === 'cancelled_at_sian'}
+          sentBefore={factMayRevise(recording)}
           policy={policy}
           onCancel={() => setRecording(null)}
           onDone={(line) => {

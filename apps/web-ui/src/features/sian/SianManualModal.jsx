@@ -10,7 +10,7 @@ import { CheckInfo, checkDetail, checkLabel } from './SianChecks'
 import SianFactPicker from './SianFactPicker'
 import {
   CHANGE_CODES, CLASSIFICATION_TARGETS, CLASSIFY_CODES, DEADLINE_REASON_CODES, MANUAL_CODES, NOTES_MAX, ORIGIN_CODES, PENDING, REASON_MAX,
-  REASON_MIN, THIRD_PARTY_MANUAL_CODES, categoryCodes, categoryText, errorField, loadPolicy, parseDecimalInput, paths, reasonState, sianErrorText,
+  REASON_MIN, THIRD_PARTY_MANUAL_CODES, categoryCodes, categoryText, errorField, factMayRevise, loadPolicy, parseDecimalInput, paths, reasonState, sianErrorText,
   tankText, sourceKeyText, useIdempotentSend, withOrigin,
 } from './sianApi'
 
@@ -158,8 +158,8 @@ export default function SianManualModal({
   const reasonCodes = Array.isArray(deadline?.reason_codes) && deadline.reason_codes.length > 0 ? deadline.reason_codes : DEADLINE_REASON_CODES
   const confirmed = !warnings || (confirmation.armed && warnings.every((warning) => acknowledged.has(warning.code))
     && (!deadline || (reasonCodes.includes(deadlineCode) && reasonState(deadlineText) === 'ok')))
-  // a fact whose registration the SIAN holds cancelled is registered again as a revision
-  const revision = sentBefore || (chooseFact && picked?.reason === 'cancelled_at_sian')
+  // a fact chosen that had a line may be registered again as a revision of one sent
+  const revision = sentBefore || (chooseFact && factMayRevise(picked))
   const fourEyes = Boolean(policy?.sian_four_eyes) || awaitingSecond || (Boolean(policy?.sian_rettifica_four_eyes) && revision)
   const third = THIRD_PARTY_MANUAL_CODES.includes(form.code)
   const change = CHANGE_CODES.includes(form.code)

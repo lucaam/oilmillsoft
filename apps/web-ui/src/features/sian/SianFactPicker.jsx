@@ -61,9 +61,9 @@ export default function SianFactPicker({ value, onChange, error, label, 'data-te
 
   const combobox = useCombobox({
     onDropdownClose: () => combobox.resetSelectedOption(),
-    // the arrow keys open it too
+    // the arrow keys open it too, on what the field asks now
     onDropdownOpen: (source) => {
-      if (source === 'keyboard' && !found) load(query)
+      if (source === 'keyboard' && (!found || found.query !== query)) load(query)
     },
   })
 

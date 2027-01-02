@@ -88,6 +88,7 @@ export const HELP_LINKS = Object.freeze({
   'sian_registry.sent': 'funzioni/sian/invio/#rettifiche-e-annullamenti',
   'sian_registry.submissions': 'funzioni/sian/invio/',
   'sian_registry.all': 'funzioni/sian/registro/#le-schede-del-registro',
+  'sian_registry.facts': 'funzioni/sian/invio/#fatti-senza-riga',
   'sian_registry.classifications': 'funzioni/sian/classificazione/',
   'sian_registry.certifications': 'funzioni/sian/classificazione/#registrare-la-certificazione-dopigp',
   'sian_registry.codes': 'funzioni/sian/codici/',

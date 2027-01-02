@@ -659,7 +659,13 @@
       "classification": "Classificazione #{{id}}",
       "manual": "Inserimento manuale sul portale, senza un fatto del gestionale",
       "run_labelling": "Etichettatura del lotto {{lot}} (confezionamento #{{id}})",
-      "declass_bio": "Perdita della qualifica biologica dell'olio della botte di destinazione (travaso #{{id}}): scegli il codice"
+      "declass_bio": "Perdita della qualifica biologica dell'olio della botte di destinazione (travaso #{{id}}): scegli il codice",
+      "sale_line": "Riga di vendita #{{id}}",
+      "intake_day": "Assunzioni del {{date}} dal fornitore {{supplier}}",
+      "intake_day_any": "Assunzioni del {{date}} da un fornitore",
+      "retail": "Banco · confezionamento #{{run}} · {{period}}",
+      "retail_week": "settimana {{week}} del {{year}}",
+      "retail_sale": "vendita al banco n. {{number}}"
     },
     "mill_subject": "Frantoio (conto proprio)",
     "third_party": "conto terzi",

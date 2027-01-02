@@ -299,7 +299,7 @@ export default function SianOperationFlyout({ operationId, user, policy, codes =
     return [{ value: '', label: '—' }, ...unique.map((code) => ({ value: code.code, label: `${code.code} · ${code.description}` }))]
   }, [codes])
 
-  const lineSource = line ? sourceText(t, line.source, { ticket: line.ticket, sourceKey: line.source_key }) : '—'
+  const lineSource = line ? sourceText(t, line.source, { ticket: line.ticket, sourceKey: line.source_key, customer: line.customer }) : '—'
   const linePath = line ? sourcePath(line.source, line.code?.code) : null
 
   const derived = line ? [

@@ -358,11 +358,35 @@ export const downloadFile = (path, fallbackName) => downloadApiFile(path, fallba
 export const loadCodes = (signal) => apiFetch(paths.codes, { signal }).then((data) => data?.results ?? [])
 export const loadPolicy = (signal) => apiFetch(paths.policy, { signal })
 
+const KEY_DAY = /^(\d{4})(\d{2})(\d{2})$/
+const KEY_WEEK = /^(\d{4})-W(\d{2})$/
+const KEY_SALE = /^sale-(\d+)$/
+
+// A counter's period of a retail key (retail:<run>:<period>) in words: a week, a day or one sale.
+function retailPeriodText(t, period) {
+  const week = KEY_WEEK.exec(period)
+  if (week) return t('sian.source.retail_week', { week: Number(week[2]), year: week[1] })
+  const day = KEY_DAY.exec(period)
+  if (day) return formatDate(`${day[1]}-${day[2]}-${day[3]}`)
+  const sale = KEY_SALE.exec(period)
+  return sale ? t('sian.source.retail_sale', { number: sale[1] }) : period
+}
+
 // A source key in words, for where the line's own source is not at hand: «Molitura #5 · T0A» for
-// batch:5:T0A; an unknown kind keeps the key as it is.
-export function sourceKeyText(t, key) {
-  const [kind, id, ...rest] = String(key ?? '').split(':')
-  if (!kind || !i18n.exists(`sian.source_kinds.${kind}`)) return String(key ?? '')
+// batch:5:T0A; a sale line by its own number, a supplier's day by the supplier's number
+// (`customer`, the subject of the fact) and the day, a counter's period in words; an unknown kind
+// keeps the key as it is.
+export function sourceKeyText(t, key, { customer = null } = {}) {
+  const text = String(key ?? '')
+  const [kind, id, ...rest] = text.split(':')
+  if (!kind || !i18n.exists(`sian.source_kinds.${kind}`)) return text
+  if (kind === 'sale') return t('sian.source.sale_line', { id })
+  if (kind === 'intake_day' && KEY_DAY.test(rest[0] ?? '')) {
+    const [, year, month, day] = KEY_DAY.exec(rest[0])
+    const date = formatDate(`${year}-${month}-${day}`)
+    return customer?.customer_number ? t('sian.source.intake_day', { date, supplier: customer.customer_number }) : t('sian.source.intake_day_any', { date })
+  }
+  if (kind === 'retail' && rest.length > 0) return t('sian.source.retail', { run: id, period: retailPeriodText(t, rest.join(':')) })
   const tail = rest.filter(Boolean).join(' · ')
   return [t(`sian.source_kinds.${kind}`) + (id ? ` #${id}` : ''), tail].filter(Boolean).join(' · ')
 }
@@ -371,8 +395,9 @@ const DECLASS_SIDES = Object.freeze(['src', 'dst', 'bio'])
 
 // The fact a line comes from in words, from the `source` of a line or of a fact without a line and
 // its partita (`ticket`): «Molitura #12 (T0A) della partita 8 · 2026/27». A kind with no words of
-// its own (the pomace, a sale, the counter) reads its key, «Vendita #5»; never the raw key.
-export function sourceText(t, source, { ticket = null, sourceKey = '' } = {}) {
+// its own (the pomace, a sale line, the counter) reads its key with its subject (`customer`),
+// «Movimento della sansa #31»; never the raw key.
+export function sourceText(t, source, { ticket = null, sourceKey = '', customer = null } = {}) {
   if (!source) return '—'
   switch (source.kind) {
     case 'batch': return t('sian.source.batch', { id: source.batch_id, mode: source.mode, number: ticket?.queue_number ?? '—', campaign: ticket?.campaign ?? '' })
@@ -388,7 +413,7 @@ export function sourceText(t, source, { ticket = null, sourceKey = '' } = {}) {
     case 'classification': return t('sian.source.classification', { id: source.classification_id })
     case 'manual': return t('sian.source.manual')
     default: {
-      const text = sourceKey ? sourceKeyText(t, sourceKey) : ''
+      const text = sourceKey ? sourceKeyText(t, sourceKey, { customer }) : ''
       return text && text !== sourceKey ? text : t('sian.source.unknown')
     }
   }
@@ -411,7 +436,10 @@ export function sourcePath(source, code = '') {
 }
 
 // A fact without a line (GET /sian/facts-without-line/) in words: the «Sorgente» of the line it would make.
-export const factText = (t, fact) => sourceText(t, fact?.source, { ticket: fact?.ticket, sourceKey: fact?.source_key })
+export const factText = (t, fact) => sourceText(t, fact?.source, { ticket: fact?.ticket, sourceKey: fact?.source_key, customer: fact?.customer })
+// Whether recording a fact by hand may be a revision of a registration sent (the four eyes on
+// revisions): the list does not say whether an earlier line was sent, so any fact that had a line.
+export const factMayRevise = (fact) => Boolean(fact?.reason) && fact.reason !== 'none'
 export const factCode = (fact) => fact?.code || (fact?.needs_code ? '?' : '—')
 // The subject of a fact by its customer number, or the mill.
 export const factSubject = (t, fact) => (fact?.customer ? fact.customer.customer_number : t('sian.mill_subject'))

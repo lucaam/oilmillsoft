@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../../notifications/NotificationProvider', () => import('../../../test/toasts'))
 
 import i18n from '../../../i18n'
+import { DATA_CHANGED_EVENT } from '../../../lib/api'
 import { addDays, formatDate, millToday } from '../../../lib/format'
 import ConnectivityProvider from '../../../offline/ConnectivityProvider'
 import SianRegistryPage from '../../../pages/SianRegistryPage'
@@ -64,7 +65,8 @@ function server(routes) {
     else writes.push({ method, path: full, body: typeof init.body === 'string' ? JSON.parse(init.body) : init.body ?? null, headers: init.headers ?? {} })
     for (const [pattern, answer] of [...routes, ...COMMON]) {
       if (pattern.test(`${method} ${full}`)) {
-        const value = typeof answer === 'function' ? answer({ method, path: full, init }) : answer
+        // a function may hold its answer (a promise) until the test lets it go
+        const value = await (typeof answer === 'function' ? answer({ method, path: full, init }) : answer)
         return Array.isArray(value) && typeof value[1] === 'number' ? response(value[0], value[1]) : response(value)
       }
     }
@@ -97,6 +99,14 @@ const fill = (modal, { number = '2026/M77', reason = REASON } = {}) => {
   fireEvent.change(within(modal).getByTestId('sian-manual-reason'), { target: { value: reason } })
 }
 const pastArming = () => act(() => new Promise((resolve) => { setTimeout(resolve, CONFIRM_ARM_MS + 100) }))
+// past the pause of a search and the answers it sends, with the real clock
+const pastSearch = () => act(() => new Promise((resolve) => { setTimeout(resolve, 450) }))
+// an answer the test lets go when it wants: [promise, release]
+const holdAnswer = () => {
+  let release
+  const held = new Promise((resolve) => { release = resolve })
+  return [held, release]
+}
 const MILLING = `Molitura #12 (T0A) della partita 8 · 2026/27`
 
 afterEach(async () => {
@@ -135,6 +145,73 @@ describe('«Fatti senza riga»: the list', () => {
     expect(pomace).toHaveTextContent('Annullata al SIAN')
     // no period: the server's current campaign
     expect(factReads(reads)).toEqual([{ page: '1', page_size: '25' }])
+  })
+
+  it('reads a sale line, a supplier\'s day and a counter\'s period from their key in words', async () => {
+    const t = i18n.t.bind(i18n)
+    const unknown = { kind: 'unknown' }
+    const supplier = { ...CUSTOMER, customer_number: 'F2ADM409' }
+    const SALE = fact({ source_key: 'sale:44', kind: 'sale', source: unknown, code: 'V4', ticket: null })
+    const DAY_OF_SUPPLIER = fact({ source_key: 'intake_day:7:20261124', kind: 'intake_day', source: unknown, code: 'A1', customer: supplier, ticket: null })
+    server([[FACTS, page([SALE, DAY_OF_SUPPLIER])]])
+    renderPage()
+    // a sale line by its own number, never read as the sale's
+    expect(await screen.findByTestId('sian-facts-text-sale:44')).toHaveTextContent(/^Riga di vendita #44$/)
+    // the supplier by its number and the day as people read it, never its id and the raw day
+    expect(screen.getByTestId('sian-facts-text-intake_day:7:20261124')).toHaveTextContent(`Assunzioni del ${formatDate('2026-11-24')} dal fornitore F2ADM409`)
+    expect(factText(t, { ...DAY_OF_SUPPLIER, customer: null })).toBe(`Assunzioni del ${formatDate('2026-11-24')} da un fornitore`)
+    const retail = (period) => factText(t, fact({ source_key: `retail:9:${period}`, kind: 'retail', source: unknown, customer: null, ticket: null }))
+    expect(retail('2026-W48')).toBe('Banco · confezionamento #9 · settimana 48 del 2026')
+    expect(retail('20261124')).toBe(`Banco · confezionamento #9 · ${formatDate('2026-11-24')}`)
+    expect(retail('sale-15')).toBe('Banco · confezionamento #9 · vendita al banco n. 15')
+    await i18n.changeLanguage('en')
+    expect(retail('2026-W48')).toBe('Counter · bottling #9 · week 48 of 2026')
+    expect(factText(t, SALE)).toBe('Sale line #44')
+  })
+
+  it('asks the server once for a text typed quickly, after the pause', async () => {
+    const { reads } = server([[FACTS, page([fact()])]])
+    renderPage()
+    await screen.findByTestId('sian-facts-row-batch:12:T0A')
+    const search = screen.getByTestId('sian-facts-search')
+    // a key every 80 ms, as people type
+    for (const text of ['L', 'L2', 'L26']) {
+      fireEvent.change(search, { target: { value: text } })
+      await act(() => new Promise((resolve) => { setTimeout(resolve, 80) }))
+    }
+    await waitFor(() => expect(factReads(reads).at(-1)).toEqual({ q: 'L26', page: '1', page_size: '25' }))
+    await pastSearch()
+    expect(factReads(reads).filter((query) => query.q !== undefined)).toEqual([{ q: 'L26', page: '1', page_size: '25' }])
+  })
+
+  it('never lets a reload of an event that answers late replace the facts of the filter chosen since', async () => {
+    let held = null
+    const { reads } = server([[FACTS, ({ path }) => {
+      if (new URLSearchParams(path.split('?')[1]).get('kind') === 'run') return page([LOT])
+      return held ? held.then(() => page([fact()])) : page([fact()])
+    }]])
+    renderPage()
+    await screen.findByTestId('sian-facts-row-batch:12:T0A')
+    const [answer, release] = holdAnswer()
+    held = answer
+    act(() => window.dispatchEvent(new CustomEvent(DATA_CHANGED_EVENT, { detail: { event: 'sian.updated', operation_ids: [70] } })))
+    await waitFor(() => expect(factReads(reads)).toHaveLength(2))
+    fireEvent.change(screen.getByTestId('sian-facts-kind'), { target: { value: 'run' } })
+    expect(await screen.findByTestId('sian-facts-row-run:9')).toBeInTheDocument()
+    await act(async () => {
+      release()
+      await answer
+    })
+    await pastSearch()
+    expect(screen.queryByTestId('sian-facts-row-batch:12:T0A')).toBeNull()
+    expect(screen.getByTestId('sian-facts-row-run:9')).toBeInTheDocument()
+  })
+
+  it('opens the guide on the section of the facts without a line', async () => {
+    server([[FACTS, page([fact()])]])
+    renderPage()
+    await screen.findByTestId('sian-facts-row-batch:12:T0A')
+    expect(screen.getByTestId('page-help')).toHaveAttribute('href', expect.stringMatching(/funzioni\/sian\/invio\/#fatti-senza-riga$/))
   })
 
   it('reads a fact as the «Sorgente» its line would have', () => {
@@ -231,6 +308,7 @@ describe('«Fatti senza riga»: «Registrata a mano» on a fact', () => {
     expect(within(modal).queryByTestId('sian-manual-source-key')).toBeNull()
     expect(within(modal).queryByTestId('sian-manual-mode')).toBeNull()
     expect(within(modal).getByTestId('sian-manual-date')).toHaveValue(DAY)
+    expect(within(modal).queryByTestId('sian-manual-four-eyes')).toBeNull()
     fill(modal)
     fireEvent.click(within(modal).getByTestId('sian-manual-save'))
     await waitFor(() => expect(screen.queryByTestId('sian-manual-modal')).toBeNull())
@@ -296,6 +374,8 @@ describe('«Fatti senza riga»: «Registrata a mano» on a fact', () => {
     fireEvent.click(screen.getByTestId('sian-facts-page-2'))
     fireEvent.click(within(await screen.findByTestId('sian-facts-row-run:9')).getByTestId('sian-facts-manual'))
     const modal = await screen.findByTestId('sian-manual-modal')
+    // discarded: a revision of a registration sent, perhaps
+    expect(within(modal).getByTestId('sian-manual-four-eyes')).toBeInTheDocument()
     fill(modal)
     fireEvent.click(within(modal).getByTestId('sian-manual-save'))
     await waitFor(() => expect(factReads(reads).at(-1)).toEqual({ page: '1', page_size: '25' }))
@@ -342,6 +422,24 @@ describe('«Fatti senza riga»: «Crea la bozza»', () => {
     expect(rebuildWrites(writes).map((write) => write.body)).toEqual([{ source_key: 'batch:12:T0A' }])
     await waitFor(() => expect(screen.queryByTestId('sian-facts-row-batch:12:T0A')).toBeNull())
     expect(factReads(reads).length).toBeGreaterThan(1)
+  })
+
+  it('says when the fact has a line already or registers nothing, and reads the list again', async () => {
+    const answers = [[{ created: 0, existing: 1, skipped: 0, operation_ids: [] }, 202], [{ created: 0, existing: 0, skipped: 1, operation_ids: [] }, 202]]
+    const { reads, writes } = server([[FACTS, page([fact()])], [/^POST \/sian\/operations\/rebuild\//, () => answers.shift()]])
+    renderPage()
+    const row = await screen.findByTestId('sian-facts-row-batch:12:T0A')
+    const before = factReads(reads).length
+    fireEvent.click(within(row).getByTestId('sian-facts-rebuild'))
+    await findToast(`${MILLING} ha già una riga: nessuna bozza creata.`, 'blue')
+    await waitFor(() => expect(factReads(reads).length).toBeGreaterThan(before))
+    clearToasts()
+    const again = factReads(reads).length
+    fireEvent.click(within(await screen.findByTestId('sian-facts-row-batch:12:T0A')).getByTestId('sian-facts-rebuild'))
+    await findToast(`${MILLING} non c'è più o non registra nulla: nessuna bozza creata.`, 'yellow')
+    await waitFor(() => expect(factReads(reads).length).toBeGreaterThan(again))
+    expect(rebuildWrites(writes).map((write) => write.body)).toEqual([{ source_key: 'batch:12:T0A' }, { source_key: 'batch:12:T0A' }])
+    expect(screen.queryByTestId('sian-facts-rebuild-error')).toBeNull()
   })
 
   it('says a fact the server does not know under the list, named in words', async () => {
@@ -407,8 +505,11 @@ describe('the page\'s «Registra a mano» on a fact of the system', () => {
     expect(factReads(reads).at(-1)).toEqual({ q: 'F2ADM401', page: '2', page_size: '10' })
     expect(within(modal).getByTestId('sian-manual-fact-batch:200:T0A')).toBeInTheDocument()
     expect(within(modal).queryByTestId('sian-manual-facts-more')).toBeNull()
+    expect(within(modal).queryByTestId('sian-manual-four-eyes')).toBeNull()
     fireEvent.click(lot)
     expect(field).toHaveValue('Confezionamento #9 · lotto L26-0009')
+    // a fact that had a line may have had one sent: with the four eyes on revisions its entry may wait
+    expect(within(modal).getByTestId('sian-manual-four-eyes')).toBeInTheDocument()
     expect(field).toHaveAccessibleDescription(`${formatDate(EARLIER)} · L · Frantoio (conto proprio) · S1 (IT-S1) · L26-0009 · 90 L · Riga scartata`)
     // the day of the fact, until the user changes it
     expect(within(modal).getByTestId('sian-manual-date')).toHaveValue(EARLIER)
@@ -418,6 +519,53 @@ describe('the page\'s «Registra a mano» on a fact of the system', () => {
     expect(manualWrites(writes).map((write) => write.body)).toEqual([
       { source_key: 'run:9', sian_operation_number: '2026/M79', operation_date: EARLIER, reason: REASON },
     ])
+  })
+
+  it('shows only the facts of the last search whatever answers last, and gives up the earlier read', async () => {
+    const [earlier, release] = holdAnswer()
+    const signals = {}
+    server([[FACTS, ({ path, init }) => {
+      const q = new URLSearchParams(path.split('?')[1]).get('q') ?? ''
+      signals[q] = init.signal
+      if (q === 'F2ADM4') return earlier.then(() => page([fact({ source_key: 'batch:1:T0A', source: { kind: 'batch', batch_id: 1, mode: 'T0A' } })]))
+      return page([LOT])
+    }]])
+    renderPage(admin, '/sian_registry?tab=drafts')
+    fireEvent.click(await screen.findByTestId('sian-manual-open'))
+    const modal = await screen.findByTestId('sian-manual-modal')
+    fireEvent.click(within(modal).getByTestId('sian-manual-mode-fact'))
+    const field = within(modal).getByTestId('sian-manual-source-key')
+    fireEvent.change(field, { target: { value: 'F2ADM4' } })
+    await waitFor(() => expect(signals.F2ADM4).toBeDefined())
+    fireEvent.change(field, { target: { value: 'F2ADM40' } })
+    expect(await within(modal).findByTestId('sian-manual-fact-run:9')).toBeInTheDocument()
+    expect(signals.F2ADM4.aborted).toBe(true)
+    // the earlier answer lands after the later one: it changes nothing
+    await act(async () => {
+      release()
+      await earlier
+    })
+    await pastSearch()
+    expect(within(modal).getByTestId('sian-manual-fact-run:9')).toBeInTheDocument()
+    expect(within(modal).queryByTestId('sian-manual-fact-batch:1:T0A')).toBeNull()
+  })
+
+  it('opens the facts again with the arrow keys after a choice, never a false «no fact»', async () => {
+    const { reads } = server([[FACTS, ({ path }) => (new URLSearchParams(path.split('?')[1]).get('q') === 'F2ADM401' ? page([fact()]) : page([fact(), LOT]))]])
+    renderPage(admin, '/sian_registry?tab=drafts')
+    fireEvent.click(await screen.findByTestId('sian-manual-open'))
+    const modal = await screen.findByTestId('sian-manual-modal')
+    fireEvent.click(within(modal).getByTestId('sian-manual-mode-fact'))
+    const field = within(modal).getByTestId('sian-manual-source-key')
+    fireEvent.change(field, { target: { value: 'F2ADM401' } })
+    fireEvent.click(await within(modal).findByTestId('sian-manual-fact-batch:12:T0A'))
+    expect(field).toHaveValue(MILLING)
+    expect(within(modal).queryByTestId('sian-manual-fact-run:9')).toBeNull()
+    fireEvent.keyDown(field, { key: 'ArrowDown', code: 'ArrowDown' })
+    expect(await within(modal).findByTestId('sian-manual-fact-run:9')).toBeInTheDocument()
+    expect(within(modal).getByTestId('sian-manual-fact-batch:12:T0A')).toBeInTheDocument()
+    expect(within(modal).queryByTestId('sian-manual-facts-none')).toBeNull()
+    expect(factReads(reads).at(-1)).toEqual({ page: '1', page_size: '10' })
   })
 
   it('keeps the day the user typed when the fact is chosen after it, and says a refused fact under the field', async () => {
@@ -434,6 +582,8 @@ describe('the page\'s «Registra a mano» on a fact of the system', () => {
     fireEvent.click(field)
     fireEvent.click(await within(modal).findByTestId('sian-manual-fact-batch:12:T0A'))
     expect(within(modal).getByTestId('sian-manual-date')).toHaveValue(EARLIER)
+    // a fact that never had a line is never a revision
+    expect(within(modal).queryByTestId('sian-manual-four-eyes')).toBeNull()
     fill(modal)
     fireEvent.click(within(modal).getByTestId('sian-manual-save'))
     await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'))
