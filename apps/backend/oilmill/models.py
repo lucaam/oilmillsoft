@@ -671,6 +671,8 @@ class UserProfile(models.Model):
     is_active = models.BooleanField(default=True)
     notification_preferences = models.JSONField(default=list, blank=True)
     auto_close_fullscreen_views = models.BooleanField(null=True, blank=True, default=None)
+    # the last release "X.Y.Z" whose news the user has seen (services.profiles.record_seen_version)
+    seen_version = models.CharField(max_length=32, blank=True, default="", db_default="")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
