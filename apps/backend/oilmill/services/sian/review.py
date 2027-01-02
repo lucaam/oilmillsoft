@@ -658,6 +658,9 @@ def record_manual_without_fact(data, *, actor):
         raise SianError(400, "invalid_code", f"Senza un fatto del gestionale si registrano a mano solo {', '.join(sorted(MANUAL_CODES))}.",
                         field="code", allowed=sorted(MANUAL_CODES))
     number, day, reason = _manual_number(data), _manual_day(data), clean_reason(data.get("reason"))
+    from .classifications import moment_in_day, parse_when
+
+    at, order = parse_when(data, "fact_at", day=day, future_detail="L'operazione non può essere futura.")
     code = register.code_row(code_value, day)
     if code is None:
         raise SianError(400, "invalid_code", "Codice dell'operazione sconosciuto.", field="code")
@@ -711,8 +714,14 @@ def record_manual_without_fact(data, *, actor):
             notes=notes.strip(), created_by=user_or_none(actor),
         )
         line.operation_date, line.campaign = day, Campaign.for_date(day)
-        # no fact to read it from: the moment it is recorded, within its day (a TL after a T10 entered earlier follows it)
-        line.fact_at = timezone.now() if day == timezone.localdate() else ledger.end_of_day(day)
+        # no fact to read it from: the time given; a classification or a change of category as one recorded here, among
+        # the exits of its day (the 409 writes nothing); a Z at its recording, within its day
+        if at is not None:
+            line.fact_at = at
+        elif code_value in CHANGE_CODES and tank is not None:
+            line.fact_at = moment_in_day(day, order, tank=tank, owner=customer)
+        else:
+            line.fact_at = timezone.now() if day == timezone.localdate() else ledger.end_of_day(day)
         if code_value in CHANGE_CODES:
             # a classification or a change of category rests on its analysis as the draft of a milling does
             line.category_analysis = _category_analysis(category_end, policy, line)

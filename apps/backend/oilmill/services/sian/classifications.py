@@ -106,9 +106,9 @@ def _exits_body(exits) -> list:
             for movement_id, moved_at, kg in exits]
 
 
-def _moment(day, order, *, tank, owner):
-    """The moment of a classification of ``day`` without a time: now today; on a past day its end, unless the owner's oil
-    left the tank that day and ``order`` does not say where the classification stands among those exits (409)."""
+def moment_in_day(day, order, *, tank, owner):
+    """The moment of a classification of ``day`` without a time (recorded here or by hand): now today; on a past day its
+    end, unless the owner's oil left the tank that day and ``order`` does not say where it stands among those exits (409)."""
     now = timezone.now()
     if day == timezone.localdate() and order != BEFORE_EXITS:
         return now
@@ -137,25 +137,32 @@ def _kg_at(tank, owner, moment):
     return quantize(queryset.order_by().aggregate(total=Sum(SIGNED_KG))["total"] or ZERO)
 
 
-def _when(data):
-    """``(day or None, moment or None, order)`` of the request: ``classified_at``, or ``classified_on`` with ``order_in_day``."""
-    from .review import parse_day, parse_moment
+def parse_when(data, field, *, day=None, future_detail):
+    """``(moment or None, order)`` of a request: the moment ``field`` (with its time, on ``day`` when given), or
+    ``order_in_day``."""
+    from .review import parse_moment
 
-    moment = parse_moment(data.get("classified_at"), "classified_at", future_detail="La classificazione non può essere futura.",
-                          time_required=True)
+    moment = parse_moment(data.get(field), field, future_detail=future_detail, time_required=True)
     order = data.get("order_in_day") or ""
     if order not in ("", *ORDERS_IN_DAY):
         raise SianError(400, "invalid_value", f"Valori ammessi: {', '.join(ORDERS_IN_DAY)}.", field="order_in_day",
                         allowed=list(ORDERS_IN_DAY))
     if moment is not None and order:
         raise SianError(400, "invalid_value", "Indica l'ora oppure l'ordine rispetto alle uscite.", field="order_in_day")
-    day = parse_day(data.get("classified_on"), "classified_on", required=False)
     if moment is not None:
         moment = min(moment, timezone.now())
         if day is not None and day != local_day(moment):
-            raise SianError(400, "invalid_date", "L'ora non è del giorno della classificazione.", field="classified_at")
-        day = local_day(moment)
-    return day, moment, order
+            raise SianError(400, "invalid_date", "L'ora non è del giorno della classificazione.", field=field)
+    return moment, order
+
+
+def _when(data):
+    """``(day or None, moment or None, order)`` of the request: ``classified_at``, or ``classified_on`` with ``order_in_day``."""
+    from .review import parse_day
+
+    day = parse_day(data.get("classified_on"), "classified_on", required=False)
+    moment, order = parse_when(data, "classified_at", day=day, future_detail="La classificazione non può essere futura.")
+    return (local_day(moment) if moment is not None else day), moment, order
 
 
 def record(data, *, actor):
@@ -190,7 +197,7 @@ def record(data, *, actor):
             if owner is None:
                 raise SianError(404, "not_found", "Cliente non trovato.", field="customer_id")
         # under the tank's lock: no exit of it is written meanwhile
-        moment = at or _moment(day, order, tank=tank, owner=owner)
+        moment = at or moment_in_day(day, order, tank=tank, owner=owner)
         if data.get("category_from") in (None, ""):
             known = ledger.derived_category(tank.id, customer_id, on=day, at=moment, exclude_key="classification:new", policy=policy)
             category_from = known or oil_categories.PENDING

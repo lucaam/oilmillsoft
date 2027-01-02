@@ -377,14 +377,58 @@ def test_a_line_sent_before_the_moment_existed_is_never_written_by_a_sync(oil):
 # --- the moment of a line: a line by hand, the list -----------------------------------------------------------------
 
 
+def _manual_t10(oil, **fields):
+    return review.record_manual_without_fact({
+        "code": "T10", "operation_date": "2026-11-25", "sian_operation_number": "2026/T10-1",
+        "reason": "Classificazione inserita sul portale", "tank_id": oil.tank.id, "customer_id": oil.customer.id, "oil_kg": "100.00",
+        "category": "pending", "category_end": "evo", **fields}, actor=oil.admin)
+
+
 @pytest.mark.parametrize(("day", "moment"), [("2026-11-25", NOW), ("2026-11-24", datetime(2026, 11, 24, 23, 59, 59, 999999, tzinfo=ROME))])
 def test_a_line_by_hand_without_a_fact_stands_at_its_recording_within_its_day(oil, day, moment):
     mark_sent(oil.t0b)
-    entered = review.record_manual_without_fact({
-        "code": "T10", "operation_date": day, "sian_operation_number": "2026/T10-1", "reason": "Classificazione inserita sul portale",
-        "tank_id": oil.tank.id, "customer_id": oil.customer.id, "oil_kg": "100.00", "category": "pending", "category_end": "evo",
-    }, actor=oil.admin)
-    assert entered.fact_at == moment
+    assert _manual_t10(oil, operation_date=day).fact_at == moment
+
+
+def test_a_classification_by_hand_of_a_past_day_with_exits_asks_where_it_stands_and_writes_nothing(oil):
+    mark_sent(oil.t0b)
+    _at(oil.monkeypatch, 10, day=27)
+    with pytest.raises(SianError) as refused:
+        _manual_t10(oil)
+    assert (refused.value.status, refused.value.code) == (409, "classification_time_required")
+    assert [(item["code"], item["moment"], item["kg"]) for item in refused.value.extra["exits"]] == [
+        ("T6", "2026-11-25T10:00:00+01:00", "400.00")]
+    assert not SianOperation.objects.filter(source_key__startswith="manual:").exists()
+    assert not AuditEvent.objects.filter(event_type="sian.manual_recorded").exists()
+
+
+@pytest.mark.parametrize(("when", "moment"), [
+    ({"fact_at": "2026-11-25T09:00"}, datetime(2026, 11, 25, 9, 0, tzinfo=ROME)),
+    ({"order_in_day": "before_exits"}, datetime(2026, 11, 25, 9, 59, 59, tzinfo=ROME)),
+    ({"order_in_day": "after_exits"}, END_OF_25),
+])
+def test_the_time_or_the_order_among_the_exits_places_a_classification_by_hand_of_a_past_day(oil, when, moment):
+    mark_sent(oil.t0b)
+    _at(oil.monkeypatch, 10, day=27)
+    assert _manual_t10(oil, **when).fact_at == moment
+
+
+@pytest.mark.parametrize(("when", "code"), [
+    ({"fact_at": "2026-11-25"}, "invalid_date"),
+    ({"fact_at": "2026-11-24T09:00"}, "invalid_date"),
+    ({"fact_at": "2026-11-25T09:00", "order_in_day": "after_exits"}, "invalid_value"),
+])
+def test_a_wrong_time_of_a_line_by_hand_is_refused_over_the_api(client, oil, when, code):
+    mark_sent(oil.t0b)
+    _at(oil.monkeypatch, 10, day=27)
+    login(client, "admin")
+    body = {"code": "T10", "operation_date": "2026-11-25", "sian_operation_number": "2026/T10-1",
+            "reason": "Classificazione inserita sul portale", "tank_id": oil.tank.id, "customer_id": oil.customer.id,
+            "oil_kg": "100.00", "category": "pending", "category_end": "evo", **when}
+    response = client.post("/api/v1/sian/operations/manual/", json.dumps(body), content_type="application/json")
+    assert response.status_code == 400, response.content
+    assert response.json()["code"] == code
+    assert not SianOperation.objects.filter(source_key__startswith="manual:").exists()
 
 
 def test_the_register_list_orders_the_lines_of_a_day_by_the_moment_of_their_fact(client, oil):
