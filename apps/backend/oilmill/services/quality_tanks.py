@@ -12,7 +12,7 @@ from django.utils import timezone
 from .. import oil_categories
 from ..models import OilAnalysis, OilClassification, OilSample, StorageTank, TankMovement
 from .audit import record as audit
-from .common import day_iso, iso, start_of, user_or_none
+from .common import day_iso, iso, user_or_none
 from .quality_common import QualityError, customer_ref, local_day, publish, quantize, text
 
 TM = TankMovement
@@ -114,12 +114,9 @@ def lots_by_owner(tank_ids) -> dict:
                               "opening_category"))
     events = [(row[3], 0, row[0], ("move", row)) for row in movements]
     classifications = OilClassification.objects.filter(tank_id__in=tanks, reversed_at__isnull=True, category_from=PENDING)
-    for classification_id, tank_id, owner_id, day, kg, created in classifications.values_list(
-            "id", "tank_id", "owner_id", "classified_on", "kg", "created_at"):
-        # when it was recorded, on its own day (a transfer later that day moves classified oil); at the
-        # end of the day it names when recorded later
-        moment = min(created, start_of(day + timedelta(days=1)) - timedelta(microseconds=1))
-        events.append((moment, 1, classification_id, ("classify", (tank_id, owner_id, kg))))
+    for item in classifications.only("id", "tank_id", "owner_id", "classified_on", "classified_at", "kg", "created_at"):
+        # its moment in the register: a transfer after it moves classified oil, as the register's T12 does
+        events.append((sources.classification_moment(item), 1, item.id, ("classify", (item.tank_id, item.owner_id, item.kg))))
     # the register's category of every partita whose oil is loaded here, in two queries (never one
     # per partita)
     categories = sources.load_categories_of_tickets({row[7] for row in movements})

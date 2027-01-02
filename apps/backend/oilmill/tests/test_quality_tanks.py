@@ -393,3 +393,20 @@ def test_q9_the_sign_prints_the_harvest_campaign_only_for_extra_vergine_and_verg
                             "analysis_id": lampante.id, "reason": "Classificazione dal rapporto di prova"}, actor=None)
     view = owner_view(lampante_tank)
     assert (view["category"], view["harvest_campaign"]) == ("lampante", "")
+
+
+def test_q4_oil_moved_after_the_moment_of_a_classification_recorded_later_is_classified(monkeypatch):
+    rome = sh.ROME
+    at(monkeypatch, datetime(2026, 11, 25, 8, 0, tzinfo=rome))
+    customer, first, _ticket, _batch = qh.stocked_tank(when=datetime(2026, 11, 25, 8, 0, tzinfo=rome))
+    second = sh.tank()
+    at(monkeypatch, datetime(2026, 11, 25, 10, 0, tzinfo=rome))
+    stock.transfer(from_tank=first, to_tank=second, owner=customer, kg=qh.D("100.00"), reason=TRANSFER_REASON, actor=None)
+    at(monkeypatch, datetime(2026, 11, 25, 17, 0, tzinfo=rome))
+    qh.policy(classification_analysis_required="confirm")
+    classifications.record({"tank_id": first.id, "customer_id": customer.id, "category_to": "evo", "classified_at": "2026-11-25T09:00",
+                            "acknowledge": ["analysis_missing"], "override_reason": "Analisi registrata fuori dal gestionale",
+                            "reason": "Classificazione dal rapporto di prova"}, actor=None)
+    # the register moves evo oil at 10:00: so does the quality view of the tank it went into
+    lots = quality_tanks.lots_by_owner([second.id])[(second.id, customer.id)]
+    assert [(lot["kg"], lot["pending"]) for lot in lots] == [(qh.D("100.00"), False)]
