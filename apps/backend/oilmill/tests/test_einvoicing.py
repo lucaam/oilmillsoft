@@ -26,7 +26,7 @@ from oilmill.models import (
     UserProfile,
 )
 from oilmill.services import credits, numbering, pricing
-from oilmill.services.einvoicing import drafts, issue, parties, schema, tables
+from oilmill.services.einvoicing import drafts, issue, parties, schema, starts, tables
 from oilmill.tests import einvoice_helpers as h
 from oilmill.tests.credit_helpers import collected_partita, login, patch, post
 from oilmill.tests.factories import (
@@ -1336,6 +1336,170 @@ def test_the_previous_years_invoices_never_move_the_default(monkeypatch, client,
     assert draft.issued_on == date(2027, 1, 4) and "date_after_effettuazione" not in _codes(warnings)
 
 
+# --- a default date is computed again until the generation (docs/specs/limiti-novembre-pareri.md §4) -----
+
+
+def _november(monkeypatch, office=None, *, other_customer=False, **header):
+    """The series A going on from A/4 of 5/11; B1, the draft made on 12/11 of P1 (milled on 10/11, ``header``
+    its header), and the draft of P2 (milled on 14/11) made on 14/11: ``(b1, p2)``, the clock on 14/11."""
+    _now(monkeypatch, 2026, 11, 12, 10, 0, client=office)
+    starts.set_series_start({"series": "A", "year": 2026, "last_number": 4, "last_date": "2026-11-05",
+                             "reason": "Ultima fattura del vecchio programma"}, actor=None)
+    customer = h.company_customer()
+    b1 = h.partita_draft([h.closed_partita(customer, completed_at=h.aware(2026, 11, 10, 10, 0))], **header)
+    _now(monkeypatch, 2026, 11, 14, 10, 0, client=office)
+    if other_customer:
+        customer = h.company_customer(vat_number="02468135799", full_name="Altro Cliente S.r.l.")
+    p2 = h.partita_draft([h.closed_partita(customer, completed_at=h.aware(2026, 11, 14, 9, 0))])
+    return b1, p2
+
+
+def test_a_default_date_follows_an_invoice_of_the_series_numbered_after_the_draft(monkeypatch, client, mill):
+    office = login(client, R.ROLE_OFFICE)
+    b1, p2 = _november(monkeypatch, office)
+    assert (b1.issued_on, b1.issued_on_is_default) == (date(2026, 11, 10), True)
+    assert (drafts.number_text(h.generated(p2)), p2.issued_on) == ("A/5", date(2026, 11, 14))
+    _now(monkeypatch, 2026, 11, 15, 10, 0, client=office)
+    # what the generation would do, before it: the draft keeps its date until then
+    preview = office.get(f"{URL}{b1.id}/").json()
+    assert (preview["issued_on"], preview["checks"]["errors"]) == ("2026-11-10", [])
+    updated = {"code": "date_updated_at_generation", "severity": "info", "from": "2026-11-10", "to": "2026-11-14"}
+    assert _by_code(preview["checks"]["warnings"], "date_updated_at_generation") == updated
+    generated = post(office, f"{URL}{b1.id}/generate/", {})
+    assert generated.status_code == 200, generated.json()
+    body = generated.json()
+    assert (body["number_text"], body["issued_on"]) == ("A/6", "2026-11-14")
+    assert _by_code(body["warnings"], "date_updated_at_generation") == updated
+    # its own date before the new one is not an earlier draft
+    assert "earlier_draft_pending" not in _codes(preview["checks"]["warnings"]) + _codes(body["warnings"])
+    assert _by_code(body["warnings"], "date_after_effettuazione") == {
+        "code": "date_after_effettuazione", "severity": "info", "effettuazione": "2026-11-10", "previous_number": "A/5",
+        "previous_date": "2026-11-14"}
+    event = AuditEvent.objects.get(event_type="einvoice.generated", payload__einvoice_id=b1.id)
+    assert {"date_updated_at_generation", "date_after_effettuazione"} <= set(event.payload["warnings"])
+    assert (event.payload["issued_on"], event.payload["date_updated_at_generation"]) == (
+        "2026-11-14", {"from": "2026-11-10", "to": "2026-11-14"})
+    assert h.find(h.xml_of(EInvoice.objects.get(pk=b1.id)), DATA) == "2026-11-14"
+
+
+def test_a_date_the_office_wrote_before_the_last_of_the_series_is_still_refused(monkeypatch, client, mill):
+    office = login(client, R.ROLE_OFFICE)
+    written, p2 = _november(monkeypatch, office, issued_on="2026-11-10")
+    assert written.issued_on_is_default is False
+    # a default date the office writes again, even the same day, is the office's
+    rewritten = h.partita_draft([h.closed_partita(written.customer, completed_at=h.aware(2026, 11, 10, 11, 0))])
+    assert rewritten.issued_on_is_default is True
+    answer = patch(office, f"{URL}{rewritten.id}/", {"issued_on": "2026-11-10"})
+    assert answer.status_code == 200, answer.json()
+    assert EInvoice.objects.get(pk=rewritten.id).issued_on_is_default is False
+    h.generated(p2)  # A/5 of 14/11
+    _now(monkeypatch, 2026, 11, 15, 10, 0, client=office)
+    for draft in (written, rewritten):
+        refused = post(office, f"{URL}{draft.id}/generate/", {})
+        assert (refused.status_code, refused.json()["code"], refused.json()["previous_number"],
+                refused.json()["previous_date"]) == (409, "date_before_previous", "A/5", "2026-11-14")
+        einvoice = EInvoice.objects.get(pk=draft.id)
+        assert (einvoice.status, einvoice.number, einvoice.issued_on) == ("draft", None, date(2026, 11, 10))
+    assert Counter.objects.get(key="einvoice:A:2026").value == 5
+
+
+def test_the_generation_points_out_the_earlier_drafts_of_its_series_and_year(monkeypatch, client, mill):
+    office = login(client, R.ROLE_OFFICE)
+    b1, p2 = _november(monkeypatch, office)
+    customer = b1.customer
+    # not pointed out: another series (a TD24 of 9/11 in D), the same day, a draft with no date (the
+    # generation's), the previous year's
+    deferred = h.partita_draft([h.closed_partita(customer, completed_at=h.aware(2026, 11, 9, 10, 0))], document_type="TD24")
+    assert (deferred.series.code, deferred.issued_on) == ("D", date(2026, 11, 9))
+    same_day = h.free_draft(customer, LINES, issued_on="2026-11-14")
+    h.free_draft(customer, LINES)
+    EInvoice.objects.filter(pk=h.free_draft(customer, LINES, issued_on="2026-11-13").pk).update(issued_on=date(2025, 12, 30))
+    pending = {"code": "earlier_draft_pending", "severity": "warning", "einvoice_id": b1.id, "issued_on": "2026-11-10"}
+    assert [item for item in issue.checks(p2)["warnings"] if item["code"] == "earlier_draft_pending"] == [pending]
+    generated = post(office, f"{URL}{p2.id}/generate/", {})
+    assert generated.status_code == 200, generated.json()
+    assert [item for item in generated.json()["warnings"] if item["code"] == "earlier_draft_pending"] == [pending]
+    event = AuditEvent.objects.get(event_type="einvoice.generated", payload__einvoice_id=p2.id)
+    assert "earlier_draft_pending" in event.payload["warnings"]
+    # the numbered invoices (P2, then B1 of 14/11) are not drafts to point out any more
+    _now(monkeypatch, 2026, 11, 15, 10, 0, client=office)
+    h.generated(b1)
+    later = h.free_draft(customer, LINES, issued_on="2026-11-15")
+    assert [item["einvoice_id"] for item in issue.checks(later)["warnings"] if item["code"] == "earlier_draft_pending"] == [
+        same_day.id]
+
+
+def test_only_the_five_earliest_drafts_are_pointed_out(monkeypatch, mill):
+    _now(monkeypatch, 2026, 11, 14, 10, 0)
+    customer = h.company_customer()
+    earlier = [h.free_draft(customer, LINES, issued_on=f"2026-11-{day:02d}") for day in (7, 2, 6, 3, 5, 4)]
+    draft = h.free_draft(customer, LINES, issued_on="2026-11-10")
+    pending = [(item["einvoice_id"], item["issued_on"]) for item in issue.checks(draft)["warnings"]
+               if item["code"] == "earlier_draft_pending"]
+    assert pending == [(row.id, row.issued_on.isoformat()) for row in sorted(earlier, key=lambda row: row.issued_on)[:5]]
+
+
+def test_a_refresh_moves_a_default_date_to_a_new_payment_and_keeps_the_offices(monkeypatch, client, mill):
+    office = login(client, R.ROLE_OFFICE)
+    _now(monkeypatch, 2026, 11, 12, 10, 0, client=office)
+    customer = h.company_customer()
+    ticket, credit = collected_partita(customer, completed_at=h.aware(2026, 11, 10, 10, 0))
+    pricing.close(ticket, None)
+    credit.refresh_from_db()
+    draft = h.partita_draft([ticket])
+    assert (draft.issued_on, draft.issued_on_is_default) == (date(2026, 11, 10), True)
+    _now(monkeypatch, 2026, 11, 13, 10, 0, client=office)
+    credits.record_payment({
+        "customer_id": customer.id, "amount": str(credit.amount_due), "method": "pos", "auto_allocate": False,
+        "received_on": "2026-11-13", "allocations": [{"credit_id": credit.id, "amount": str(credit.amount_due)}],
+        "document_pending_reason": "Fattura elettronica da emettere"}, actor=None)
+    refreshed = post(office, f"{URL}{draft.id}/refresh/", {})
+    assert refreshed.status_code == 200, refreshed.json()
+    assert refreshed.json()["issued_on"] == "2026-11-13"
+    assert EInvoice.objects.get(pk=draft.id).issued_on_is_default is True
+    # the office's date: a refresh keeps it
+    assert patch(office, f"{URL}{draft.id}/", {"issued_on": "2026-11-12"}).status_code == 200
+    again = post(office, f"{URL}{draft.id}/refresh/", {})
+    assert (again.status_code, again.json()["issued_on"]) == (200, "2026-11-12")
+
+
+def test_a_deferred_invoice_keeps_its_default_date_in_the_month_of_its_operations(monkeypatch, client, mill):
+    office = login(client, R.ROLE_OFFICE)
+    _now(monkeypatch, 2026, 11, 30, 10, 0, client=office)
+    customer = h.company_customer()
+    draft = h.partita_draft([h.closed_partita(customer, completed_at=h.aware(2026, 11, 25, 10, 0))], document_type="TD24")
+    assert (draft.series.code, draft.issued_on, draft.issued_on_is_default) == ("D", date(2026, 11, 25), True)
+    _now(monkeypatch, 2026, 12, 3, 10, 0, client=office)
+    h.generated(h.free_draft(customer, LINES, issued_on="2026-12-02"))  # A/1, another series
+    generated = post(office, f"{URL}{draft.id}/generate/", {})
+    assert generated.status_code == 200, generated.json()
+    assert (generated.json()["number_text"], generated.json()["issued_on"]) == ("D/1", "2026-11-25")
+    assert "date_updated_at_generation" not in _codes(generated.json()["warnings"])
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_default_date_follows_an_invoice_numbered_while_its_generation_waits_for_the_series(monkeypatch):
+    """Two customers: B1's generation reads the series before P2's commits, then waits for its
+    counter; under it B1's date follows A/5 (without the second reading: 409 date_before_previous)."""
+    from oilmill.services.einvoicing.common import EInvoiceError
+    from oilmill.tests.lock_helpers import interleave
+
+    h.reseed()
+    h.configure_mill()
+    b1, p2 = _november(monkeypatch, other_customer=True)
+    _now(monkeypatch, 2026, 11, 15, 10, 0)
+    points = [(numbering, "allocate")]
+    result = interleave(monkeypatch, ("p2", lambda: issue.generate(p2.id, actor=None), points),
+                        ("b1", lambda: issue.generate(b1.id, actor=None), points), refusals=(EInvoiceError,))
+    assert result["errors"] == [], result
+    assert (result["outcomes"], result["overlap"]) == ({"p2": "ok", "b1": "ok"}, "follower_waiting")
+    numbered = {row.id: (drafts.number_text(row), row.issued_on) for row in EInvoice.objects.filter(pk__in=[b1.id, p2.id])}
+    assert numbered == {p2.id: ("A/5", date(2026, 11, 14)), b1.id: ("A/6", date(2026, 11, 14))}
+    event = AuditEvent.objects.get(event_type="einvoice.generated", payload__einvoice_id=b1.id)
+    assert event.payload["date_updated_at_generation"] == {"from": "2026-11-10", "to": "2026-11-14"}
+    assert {"date_updated_at_generation", "date_after_effettuazione"} <= set(event.payload["warnings"])
+
+
 # --- a change of the type keeps what the office chose ---------------------------------------------------
 
 
@@ -1379,6 +1543,12 @@ def test_a_change_of_type_still_follows_the_defaults_it_was_left_at(monkeypatch,
     assert (deferred.json()["series"], deferred.json()["issued_on"]) == ("D", "2026-11-25")  # the last operation
     immediate = patch(office, f"{URL}{draft.id}/", {"document_type": "TD01"})
     assert (immediate.json()["series"], immediate.json()["issued_on"]) == ("A", "2026-11-27")
+    assert EInvoice.objects.get(pk=draft.id).issued_on_is_default is True
+    # a draft of before the flag, its date at the previous type's default: the new type's default follows
+    EInvoice.objects.filter(pk=draft.id).update(issued_on_is_default=False)
+    patch(office, f"{URL}{draft.id}/", {"document_type": "TD24"})
+    assert EInvoice.objects.filter(pk=draft.id).values_list("issued_on", "issued_on_is_default").get() == (
+        date(2026, 11, 25), True)
 
 
 def test_a_free_draft_switched_to_td01_keeps_its_date(monkeypatch, client, mill):
@@ -1392,6 +1562,7 @@ def test_a_free_draft_switched_to_td01_keeps_its_date(monkeypatch, client, mill)
     immediate = patch(office, f"{URL}{deferred.id}/", {"document_type": "TD01"})
     assert immediate.status_code == 200, immediate.json()
     assert (immediate.json()["series"], immediate.json()["issued_on"]) == ("A", "2026-12-03")
+    assert EInvoice.objects.get(pk=deferred.id).issued_on_is_default is False  # kept: no default of its own
     # a free TD01 with the office's date keeps it as a TD24
     own = h.free_draft(customer, LINES, issued_on="2026-12-01")
     switched = patch(office, f"{URL}{own.id}/", {"document_type": "TD24"})

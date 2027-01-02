@@ -5,6 +5,8 @@ sending, the receipts (RC, MC, NS), the new file or the discard after a rejectio
 Lock order of ``generate`` (§1.4): the draft, the customer (``credits.lock_customer``), the partite, the
 payments, the credits, the sale, then the counters. A refusal rolls back: no number is consumed. A receipt
 that moves the invoice locks, after it, the document's customers, payments, partite, credits and document.
+A default date (``drafts.current_date``) is computed again by the checks and, under the series' counter, by
+the generation.
 """
 
 import hashlib
@@ -174,11 +176,35 @@ def date_before_previous(einvoice, issued_on):
     return {"previous_number": previous[0], "previous_date": previous[1].isoformat()}
 
 
+DATE_WARNINGS = ("date_updated_at_generation", "date_after_effettuazione", "earlier_draft_pending")
+# the earliest drafts pointed out, one warning each: those to generate first, never a list of every draft
+EARLIER_DRAFTS_SHOWN = 5
+
+
+def _date_warnings(einvoice, issued_on):
+    """The warnings of the date ``issued_on`` the draft is numbered with: a default that moved from the
+    draft's date, a TD01 after its effettuazione, the drafts of the series and year dated before it."""
+    warnings = []
+    if einvoice.issued_on is not None and issued_on != einvoice.issued_on:
+        warnings.append({"code": "date_updated_at_generation", "severity": "info", "from": einvoice.issued_on.isoformat(),
+                         "to": issued_on.isoformat()})
+    after = drafts.date_after_effettuazione(einvoice, issued_on=issued_on)
+    if after is not None:
+        warnings.append(after)
+    # numbered after this invoice, their date would have to move to its day or later
+    earlier = (EInvoice.objects.filter(series_id=einvoice.series_id, status=EInvoice.STATUS_DRAFT,
+                                       issued_on__year=issued_on.year, issued_on__lt=issued_on)
+               .exclude(pk=einvoice.pk).order_by("issued_on", "id").values_list("id", "issued_on")[:EARLIER_DRAFTS_SHOWN])
+    warnings.extend(_warning("earlier_draft_pending", einvoice_id=pk, issued_on=day.isoformat()) for pk, day in earlier)
+    return warnings
+
+
 def checks(einvoice, *, today=None, regenerate=False):
-    """See the module: ``{"errors": [...], "warnings": [...]}`` (each error with its ``status``)."""
+    """See the module: ``{"errors": [...], "warnings": [...], "issued_on": the date it checked}`` (each error
+    with its ``status``)."""
     today = today or timezone.localdate()
     config = AppConfiguration.get_current()
-    issued_on = einvoice.issued_on or today
+    issued_on = (einvoice.issued_on if regenerate else drafts.current_date(einvoice)) or today
     schema, _spec = tables.schema_for(today)
     seller, buyer, channel, errors, warnings = _parties(einvoice, config)
     errors.extend(_regime_errors(seller, today, schema))
@@ -188,10 +214,7 @@ def checks(einvoice, *, today=None, regenerate=False):
         previous = date_before_previous(einvoice, issued_on)
         if previous is not None:
             errors.append(_error(409, "date_before_previous", DATE_BEFORE_PREVIOUS, field="issued_on", **previous))
-        # a TD01 dated after its effettuazione to follow the series
-        after = drafts.date_after_effettuazione(einvoice)
-        if after is not None:
-            warnings.append(after)
+        warnings.extend(_date_warnings(einvoice, issued_on))
     if einvoice.self_invoice and einvoice.source != EInvoice.SOURCE_MEMBER_SETTLEMENT:
         # the invoice on a member's behalf is for a member of any VAT regime, its rate the payment's
         if einvoice.customer.vat_regime != Customer.VAT_REGIME_AGRI_EXEMPT:
@@ -252,7 +275,7 @@ def checks(einvoice, *, today=None, regenerate=False):
         days = (today - notified).days
         if days > RESEND_DAYS:
             warnings.append(_warning("resend_after_5_days", days=days, notified_on=notified.isoformat()))
-    return {"errors": errors, "warnings": warnings, "schema_version": schema,
+    return {"errors": errors, "warnings": warnings, "schema_version": schema, "issued_on": issued_on,
             "context": {"seller": seller, "buyer": buyer, "channel": channel, "config": config}}
 
 
@@ -582,6 +605,7 @@ def generate(einvoice_id, *, actor, link_payments=True):
             einvoice.issued_on = today
         result = checks(einvoice, today=today)
         _raise_first(result)
+        drafted_on = einvoice.issued_on
         # the lock order of §1.4: the partite, the payments, the credits, the sale, and
         # the counters last
         ticket_ids = _ticket_ids(einvoice)
@@ -592,11 +616,17 @@ def generate(einvoice_id, *, actor, link_payments=True):
         plan = _lock_links(einvoice, link_payments=link_payments)
         if einvoice.byproduct_sale_id:
             list(ByProductSale.objects.select_for_update(of=("self",)).filter(pk=einvoice.byproduct_sale_id))
-        year = einvoice.issued_on.year
+        year = result["issued_on"].year
         floor = EInvoice.objects.filter(series=einvoice.series, year=year).aggregate(top=Max("number"))["top"] or 0
         number = numbering.allocate(series_key(einvoice.series, year), floor=floor)
         # read again under the counter's lock (``checks`` read it without): the generations of the
-        # series follow one another
+        # series follow one another. A default date follows a generation committed meanwhile, in the
+        # same year: a TD01's default is in the year of its effettuazione, a TD24's does not read the series
+        issued_on = drafts.current_date(einvoice)
+        if issued_on != result["issued_on"]:
+            result["warnings"] = [*(item for item in result["warnings"] if item["code"] not in DATE_WARNINGS),
+                                  *_date_warnings(einvoice, issued_on)]
+        einvoice.issued_on = issued_on
         previous = date_before_previous(einvoice, einvoice.issued_on)
         if previous is not None:
             raise EInvoiceError(409, "date_before_previous", DATE_BEFORE_PREVIOUS, field="issued_on", **previous)
@@ -610,10 +640,12 @@ def generate(einvoice_id, *, actor, link_payments=True):
         einvoice.save()
         linked_payments = _link(document_row, plan, actor=actor)
         sale_id = _link_sale(einvoice, document_row, actor=actor)
+        updated = {"date_updated_at_generation": {"from": drafted_on.isoformat(), "to": einvoice.issued_on.isoformat()}
+                   } if einvoice.issued_on != drafted_on else {}
         _audit("einvoice.generated", einvoice, actor=actor, file_id=transmission.file_id, sha256=transmission.sha256,
                progressive=transmission.progressive, schema_version=transmission.schema_version,
                ticket_ids=ticket_ids, payment_ids=linked_payments, sale_id=sale_id,
-               warnings=[warning["code"] for warning in result["warnings"]])
+               warnings=[warning["code"] for warning in result["warnings"]], **updated)
         reconciliation.refresh(document=document_row, actor=actor)
         drafts.publish(einvoice, actor)
     warnings = list(result["warnings"])

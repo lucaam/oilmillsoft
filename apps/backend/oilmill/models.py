@@ -6451,6 +6451,9 @@ class EInvoice(models.Model):
     year = models.PositiveSmallIntegerField(null=True, blank=True)
     number = models.PositiveIntegerField(null=True, blank=True)
     issued_on = models.DateField(null=True, blank=True)
+    # the date is the draft's default (drafts.default_date), not one the office wrote: the refresh
+    # and the generation compute it again
+    issued_on_is_default = models.BooleanField(default=False, db_default=False)
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="einvoices")
     self_invoice = models.BooleanField(default=False, db_default=False)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_default=STATUS_DRAFT)

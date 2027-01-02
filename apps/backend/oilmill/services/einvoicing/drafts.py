@@ -2,7 +2,8 @@
 sales, purchases, members' payments, free lines, the molenda's self-invoice) or a credit note (TD04).
 
 A draft has no number; its default date is its effettuazione (art. 6 c. 3 DPR 633/72), never before the
-last document of its series. Self-invoices: art. 34 c. 6 (series AF) and c. 7 (members, series AS).
+last document of its series, computed again at the refresh and the generation until the office writes one.
+Self-invoices: art. 34 c. 6 (series AF) and c. 7 (members, series AS).
 """
 
 from decimal import ROUND_HALF_UP, Decimal
@@ -229,6 +230,7 @@ def _header(data, einvoice, *, allow_type=True):
         einvoice.document_type = kind
     if "issued_on" in data:
         einvoice.issued_on = parse_day(data.get("issued_on"), "issued_on") if data.get("issued_on") not in (None, "") else None
+        einvoice.issued_on_is_default = False
     if "notes" in data:
         einvoice.notes = optional_text(data.get("notes"), "notes", 1000)
     if "payment_method" in data:
@@ -705,8 +707,9 @@ def _snapshot(einvoice):
     return {"einvoice_id": einvoice.id, "document_type": einvoice.document_type, "source": einvoice.source,
             "series": einvoice.series.code, "customer_number": einvoice.customer.customer_number,
             "issued_on": einvoice.issued_on.isoformat() if einvoice.issued_on else None,
-            "self_invoice": einvoice.self_invoice, "taxable_amount": text(einvoice.taxable_amount),
-            "vat_amount": text(einvoice.vat_amount), "total_amount": text(einvoice.total_amount),
+            "issued_on_is_default": einvoice.issued_on_is_default, "self_invoice": einvoice.self_invoice,
+            "taxable_amount": text(einvoice.taxable_amount), "vat_amount": text(einvoice.vat_amount),
+            "total_amount": text(einvoice.total_amount),
             "stamp_duty_amount": text(einvoice.stamp_duty_amount),
             "ticket_ids": sorted({line.ticket_id for line in einvoice.lines.all() if line.ticket_id}),
             "byproduct_sale_id": einvoice.byproduct_sale_id, "retail_sale_id": einvoice.retail_sale_id,
@@ -1039,6 +1042,7 @@ def create(data, *, actor):
         einvoice.replaces = _replaced(data, einvoice, lines, actor=actor)
         if einvoice.issued_on is None:
             einvoice.issued_on = default_date(einvoice, lines)
+            einvoice.issued_on_is_default = einvoice.issued_on is not None
         lines, warnings = apply_amounts(einvoice, lines, policy)
         warnings = _with_date_warning(einvoice, lines, warnings)
         einvoice.save()
@@ -1174,17 +1178,19 @@ def default_immediate_date(einvoice, lines):
     return day
 
 
-def date_after_effettuazione(einvoice, lines=None):
-    """The info warning of a TD01 dated after its effettuazione to follow its series, else None."""
-    if not is_immediate_of_partite(einvoice) or einvoice.issued_on is None:
+def date_after_effettuazione(einvoice, lines=None, *, issued_on=None):
+    """The info warning of a TD01 dated (``issued_on``, else its date) after its effettuazione to follow its
+    series, else None."""
+    issued_on = issued_on or einvoice.issued_on
+    if not is_immediate_of_partite(einvoice) or issued_on is None:
         return None
     if lines is None:
         lines = list(einvoice.lines.select_related("ticket").filter(kind=EInvoiceLine.KIND_CHARGE))
     day = immediate_effettuazione(lines)
-    if day is None or einvoice.issued_on <= day:
+    if day is None or issued_on <= day:
         return None
-    previous = last_of_series(einvoice, einvoice.issued_on.year)
-    if previous is None or not day < previous[1] <= einvoice.issued_on:
+    previous = last_of_series(einvoice, issued_on.year)
+    if previous is None or not day < previous[1] <= issued_on:
         return None
     return {"code": "date_after_effettuazione", "severity": "info", "effettuazione": day.isoformat(),
             "previous_number": previous[0], "previous_date": previous[1].isoformat()}
@@ -1198,6 +1204,14 @@ def default_date(einvoice, lines):
     if is_immediate_of_partite(einvoice):
         return default_immediate_date(einvoice, lines)
     return None
+
+
+def current_date(einvoice):
+    """A draft's date now: a default one (``issued_on_is_default``) computed again, else its own."""
+    if not einvoice.issued_on_is_default:
+        return einvoice.issued_on
+    lines = list(einvoice.lines.select_related("ticket", "delivery_note").order_by("line_number"))
+    return default_date(einvoice, lines) or einvoice.issued_on
 
 
 def _with_date_warning(einvoice, lines, warnings):
@@ -1271,13 +1285,16 @@ def update(einvoice_id, data, *, actor):
             raise EInvoiceError(400, "lines_not_editable",
                                 "Le righe e il cliente vengono dall'origine della bozza: aggiornala con «refresh».")
         _apply_descriptions(data, lines)
-        if einvoice.document_type != previous_type and "issued_on" not in data and einvoice.issued_on == previous_default:
+        if einvoice.document_type != previous_type and "issued_on" not in data and (
+                einvoice.issued_on_is_default or einvoice.issued_on == previous_default):
             # another type, another default date (a TD24 its last operation, a TD01 its
             # effettuazione), only for a date the office left at the previous type's default: one it
-            # chose stays, and a type without a default (a free draft's TD01) never clears it
+            # chose stays, and a type without a default (a free draft's TD01) never clears it but keeps it
+            # as its own
             new_default = default_date(einvoice, lines)
             if new_default is not None:
                 einvoice.issued_on = new_default
+            einvoice.issued_on_is_default = new_default is not None
         if einvoice.self_invoice and einvoice.source != EInvoice.SOURCE_MEMBER_SETTLEMENT:
             # the compensation rates of the self-invoice's date (a new date may fall under a new version);
             # the rate of an invoice on a member's behalf is the payment's (the operation's day)
@@ -1319,6 +1336,9 @@ def refresh(einvoice_id, *, actor):
         else:
             data = {}
         lines = _build_source(einvoice, data, policy=policy)
+        if einvoice.issued_on_is_default:
+            # the default of the new lines (a payment since moves the effettuazione) and of the series now
+            einvoice.issued_on = default_date(einvoice, lines) or einvoice.issued_on
         lines, warnings = apply_amounts(einvoice, lines, policy)
         warnings = _with_date_warning(einvoice, lines, warnings)
         einvoice.save()

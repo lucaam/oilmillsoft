@@ -518,6 +518,8 @@
       "date_in_future": "La data non può essere futura.",
       "date_before_previous": "La data precede quella dell'ultima fattura della serie ({{previous_number}} del {{previous_date}}): scegli una data da quel giorno in poi, o un'altra serie.",
       "date_after_effettuazione": "Datata come l'ultima fattura della serie ({{previous_number}} del {{previous_date}}), dopo l'effettuazione del {{effettuazione}}: il file indica la data di effettuazione nella causale, e il termine di emissione decorre da quella.",
+      "date_updated_at_generation": "Alla generazione la data predefinita passa dal {{from}} al {{to}}.",
+      "earlier_draft_pending": "La bozza n. {{einvoice_id}} della stessa serie ha una data precedente ({{issued_on}}): generala prima, o dopo questa fattura la sua data dovrà cambiare.",
       "self_invoice_not_exempt": "L'autofattura vale solo per un produttore agricolo esonerato.",
       "compensation_rate_missing": "Percentuale di compensazione da impostare: la inserisce un amministratore in Regole amministrative, scheda Conformità (Soglie di legge).",
       "already_certified": "La partita è già certificata da un altro documento fiscale.",
