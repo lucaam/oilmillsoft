@@ -115,16 +115,19 @@ def _silent_batches(keys) -> set:
     return silent
 
 
-def _silent_changes(keys, policy) -> set:
-    """The declassifications and the mixes that register nothing. A transfer whose line exists was synced with its
-    declassifications: those still without a line need none; the others, and the mixes (few), read their fact."""
-    groups = _groups(keys)
+def _silent_changes(found, policy) -> set:
+    """The declassifications and the mixes of ``found`` (``[(key, reason)]``) that register nothing. A transfer whose line
+    exists was synced with its declassifications: those that never had a line need none; the others, and the mixes
+    (few), read their fact."""
+    reasons = dict(found)
+    groups = _groups(reasons)
     synced = set(SianOperation.objects.filter(source_key__in=[sources.movement_key(pk) for pk in _ids(groups, "declass")])
                  .values_list("source_key", flat=True))
     silent = set()
     for key, group in groups.items():
         if group["declass"]:
-            if sources.movement_key(group["declass"]) in synced or sources.spec_for(key, policy=policy) is None:
+            never = reasons[key] == NONE and sources.movement_key(group["declass"]) in synced
+            if never or sources.spec_for(key, policy=policy) is None:
                 silent.add(key)
         elif group["mix"] and sources.spec_for(key, policy=policy) is None:
             silent.add(key)
@@ -199,7 +202,7 @@ def facts_without_line(params, *, policy=None) -> list:
         if reason is not None and (not reasons or reason in reasons):
             found.append((key, reason))
     candidates = [key for key, _reason in found]
-    silent = _silent_batches(candidates) | _silent_changes(candidates, policy)
+    silent = _silent_batches(candidates) | _silent_changes(found, policy)
     found = [item for item in found if item[0] not in silent]
     if needle:
         texts = _key_texts([key for key, _reason in found])
