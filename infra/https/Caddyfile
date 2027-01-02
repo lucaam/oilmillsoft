@@ -5,6 +5,12 @@
 {
 	# the container has no system trust store worth writing to
 	skip_install_trust
+	servers {
+		# A client's own X-Forwarded-For is never believed: Caddy replaces it with the peer it sees,
+		# which the backend takes as the client (OILMILL_NUM_PROXIES=2: Caddy, then nginx). Only a
+		# proxy in front of Caddy (OILMILL_TRUSTED_PROXIES, its addresses) is believed; empty, none.
+		trusted_proxies static {$OILMILL_TRUSTED_PROXIES}
+	}
 }
 
 import mode-{$OILMILL_TLS_MODE}.caddy

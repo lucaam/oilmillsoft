@@ -57,6 +57,8 @@ export default defineConfig({
         { label: 'Amministrazione', items: [{ autogenerate: { directory: 'amministrazione' } }] },
         { label: 'Installazione ed esercizio', items: [{ autogenerate: { directory: 'installazione' } }] },
         { label: 'Riferimento', items: [{ autogenerate: { directory: 'riferimento' } }] },
+        // generata al deploy della documentazione (version.py novita), qui un segnaposto
+        { label: 'Novità', slug: 'novita' },
       ],
     }),
     cspInlineHashes(),

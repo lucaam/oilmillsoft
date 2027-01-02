@@ -6,7 +6,7 @@ import { can } from '../../capabilities'
 import { apiFetch } from '../../lib/api'
 import undoStore, { withUndo } from '../../lib/undoStore'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { ErrorAlert, Notice, StatusBadge, WarningList, notify } from '../../ui'
+import { ConfirmationNotice, ErrorAlert, Notice, StatusBadge, WarningList, notify, useConfirmation } from '../../ui'
 import DestinationControls from './DestinationControls'
 import { acknowledgeCodes, stockErrorText, tankLabel, warningText } from './stockFormat'
 import useStockTanks from './useStockTanks'
@@ -14,8 +14,8 @@ import useStockTanks from './useStockTanks'
 // The destination of a completed milling on its queue card: "T0A" or "T0B · S1". For the queue
 // operators (can(user, 'milling.destination')), on a `completed` partita not yet delivered, a
 // click opens the change: PUT /milling-batches/{id}/destination/, with the confirmation of its
-// warnings (409 confirmation_required, sent again with `acknowledge`), and the undo of the
-// opposite change registered after an `ok` answer only.
+// warnings (409 confirmation_required, sent again with `acknowledge` once the button is armed), and
+// the undo of the opposite change registered after an `ok` answer only.
 //   ticket     the partita of a queue card (ticket.batch.sian_mode, ticket.batch.storage_tank)
 //   onChanged  after a change the server accepted: the board reloads
 // The tablet never sees the owners of a tank.
@@ -45,6 +45,7 @@ function DestinationModal({ ticket, onClose, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [confirmWarnings, setConfirmWarnings] = useState(null)
+  const confirmation = useConfirmation(confirmWarnings)
   const busyRef = useRef(false)
 
   const load = useCallback(async (signal) => {
@@ -105,7 +106,7 @@ function DestinationModal({ ticket, onClose, onChanged }) {
       onClose()
     } catch (failure) {
       if (failure?.code === 'confirmation_required') {
-        setConfirmWarnings(failure.data?.warnings || [])
+        confirmation.ask(() => setConfirmWarnings(failure.data?.warnings || []))
       } else {
         setError({ code: failure?.code || 'request', message: stockErrorText(t, failure, 'stock.destination.save_failed') })
       }
@@ -141,8 +142,12 @@ function DestinationModal({ ticket, onClose, onChanged }) {
               error={error?.message}
               mixedHint={t('stock.destination.mixed_origin_confirm')}
             />
-            <WarningList warnings={confirmWarnings} textOf={(warning) => warningText(t, warning)} title={t('stock.destination.confirm_title')}
-              testSubj="stock-destination-warnings" itemTestSubj="stock-destination-warning" />
+            {confirmWarnings && (
+              <ConfirmationNotice confirmation={confirmation} data-test-subj="stock-destination-confirmation">
+                <WarningList warnings={confirmWarnings} textOf={(warning) => warningText(t, warning)} title={t('stock.destination.confirm_title')}
+                  testSubj="stock-destination-warnings" itemTestSubj="stock-destination-warning" />
+              </ConfirmationNotice>
+            )}
           </>
         )}
         <Group justify="flex-end" gap="sm">
@@ -151,7 +156,7 @@ function DestinationModal({ ticket, onClose, onChanged }) {
             variant="filled"
             onClick={save}
             loading={busy}
-            disabled={!current || locked || invalid || unchanged || offline.disabled}
+            disabled={!current || locked || invalid || unchanged || offline.disabled || (Boolean(confirmWarnings) && !confirmation.armed)}
             data-test-subj="stock-destination-save"
           >
             {confirmWarnings ? t('stock.destination.save_confirm') : t('stock.destination.save')}

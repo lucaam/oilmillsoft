@@ -19,14 +19,16 @@ from oilmill.models import (
     BottlingRun,
     DeliveryNote,
     FinishedGoodsMovement,
+    IdempotencyKey,
     SianOperation,
     TankMovement,
+    UserProfile,
 )
 from oilmill.services import bottling, bulk_oil, delivery_notes, finished_goods, stock
 from oilmill.services.purchases import PurchaseError
 from oilmill.services.sian import sources
 from oilmill.tests import own_account_helpers as own
-from oilmill.tests.bottling_helpers import ROLES, STAFF, criteria_lot, ddt, login, post
+from oilmill.tests.bottling_helpers import ADMINS, ROLES, STAFF, criteria_lot, ddt, login, post
 from oilmill.tests.factories import CustomerFactory, UserFactory
 from oilmill.tests.label_helpers import (
     LOTS,
@@ -259,7 +261,7 @@ def test_a_classified_lot_goes_to_the_mills_shop_with_an_s9_in_litres(office, ca
 
 
 @pytest.mark.parametrize("category", ["pending", "lampante"])
-def test_a_lot_in_attesa_or_lampante_is_still_emptied_broken_and_takes_its_shop_returns_back(office, category):
+def test_a_lot_in_attesa_or_lampante_is_still_emptied_broken_and_takes_its_shop_returns_back(office, admin, category):
     run, fmt = _unsellable_lot(category)
     _old_shop_transfer(run, fmt, 4)
     empty = tank()
@@ -268,8 +270,8 @@ def test_a_lot_in_attesa_or_lampante_is_still_emptied_broken_and_takes_its_shop_
     assert emptied.status_code == 201, emptied.content
     x = SianOperation.objects.get(source_key=sources.fg_movement_key(emptied.json()["movement"]["id"]))
     assert (x.code.code, x.oil_liters, x.category, x.category_end, x.tank_id) == ("X", D("1.50"), category, category, empty.id)
-    broken = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "breakage", "units": 1,
-                                      "reason": "Bottiglia caduta dal bancale"})
+    broken = post(admin, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "breakage", "units": 1,
+                                     "reason": "Bottiglia caduta dal bancale"})
     assert broken.status_code == 201, broken.content
     back = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "return", "units": 4,
                                     "reason": "Confezioni rientrate dal punto vendita"})
@@ -536,9 +538,9 @@ def test_the_sale_answers_are_never_cached(office):
 # --- the API --------------------------------------------------------------------------------------
 
 
-def test_the_movements_api_records_lists_and_reverses(office):
+def test_the_movements_api_records_lists_and_reverses(office, admin):
     run, _warnings, fmt = mill_lot(units=20, kg="13.74")
-    made = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 2})
+    made = post(admin, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 2})
     assert made.status_code == 201, made.content
     movement = made.json()["movement"]
     assert (movement["kind"], movement["units"], movement["liters"], movement["reversible"]) == ("gift", 2, "1.50", True)
@@ -548,7 +550,7 @@ def test_the_movements_api_records_lists_and_reverses(office):
                        ({"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1, "occurred_at": "2999-01-01"}, "date_in_future"),
                        ({"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1, "document_date": "2999-01-01"}, "date_in_future"),
                        ({"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1, "document_date": "2026-02-30"}, "invalid_date")):
-        answer = post(office, MOVEMENTS, body)
+        answer = post(admin, MOVEMENTS, body)
         assert answer.status_code == 400 and answer.json()["code"] == code, (body, answer.content)
     listed = office.get(MOVEMENTS, {"run_id": run.id}).json()["results"]
     assert [row["kind"] for row in listed] == ["gift", "production"]
@@ -557,7 +559,6 @@ def test_the_movements_api_records_lists_and_reverses(office):
     # the reversal follows the policy stock_adjustment_roles (ADMINS by default)
     url = f"{MOVEMENTS}{movement['id']}/reverse/"
     assert post(office, url, {"reason": "Omaggio non consegnato"}).status_code == 403
-    admin = login(Client(), R.ROLE_ADMIN)
     reversed_ = post(admin, url, {"reason": "Omaggio non consegnato"})
     assert reversed_.status_code == 200 and reversed_.json()["movement"]["reversed"] is True
     AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(stock_adjustment_roles="staff")
@@ -573,19 +574,76 @@ def test_the_finished_goods_api_by_role(role):
     assert client.get(LOTS).status_code == (200 if staff else 403)
     assert client.get(STOCK).status_code == (200 if staff else 403)
     assert client.get(MOVEMENTS).status_code == (200 if staff else 403)
-    assert post(client, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1}).status_code == (
+    assert post(client, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "shop_transfer", "units": 1}).status_code == (
         201 if staff else 403)
+    # a gift or a breakage: stock_adjustment_roles, the administrators by default
+    assert post(client, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1}).status_code == (
+        201 if role in ADMINS else 403)
     assert post(client, SALES, {}).status_code == (400 if staff else 403)
 
 
-def test_the_events_leave_after_the_commit_with_ids_only(office, monkeypatch, django_capture_on_commit_callbacks):
+def _gift_or_breakage(run, fmt, kind, units=1):
+    return {"run_id": run.id, "format_id": fmt.id, "kind": kind, "units": units, "reason": "Bottiglia caduta dal bancale"}
+
+
+@pytest.mark.parametrize("kind", ["gift", "breakage"])
+def test_a_gift_or_a_breakage_follows_the_policy_stock_adjustment_roles(office, admin, kind):
+    # the packages leave with no counterparty nor document: an adjustment, as in the other warehouses
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+    refused = post(office, MOVEMENTS, _gift_or_breakage(run, fmt, kind))
+    assert refused.status_code == 403, refused.content
+    assert not FGM.objects.filter(run=run, kind=kind).exists() and _stock(run, fmt) == 20
+    assert not AuditEvent.objects.filter(event_type="finished_goods.movement_recorded", payload__kind=kind).exists()
+    made = post(admin, MOVEMENTS, _gift_or_breakage(run, fmt, kind))
+    assert made.status_code == 201, made.content
+    assert (made.json()["movement"]["kind"], _stock(run, fmt)) == (kind, 19)
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(stock_adjustment_roles="staff")
+    allowed = post(office, MOVEMENTS, _gift_or_breakage(run, fmt, kind, units=2))
+    assert allowed.status_code == 201, allowed.content
+    assert (allowed.json()["movement"]["created_by"], _stock(run, fmt)) == (office.user.username, 17)
+
+
+def test_the_office_still_records_a_shop_transfer_an_emptying_and_a_return(office):
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+    shop = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "shop_transfer", "units": 4})
+    assert shop.status_code == 201, shop.content
+    emptied = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "emptying", "units": 2, "tank_id": tank().id,
+                                       "reason": "Svuotamento per riconfezionare"})
+    assert emptied.status_code == 201, emptied.content
+    back = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "return", "units": 1,
+                                    "reason": "Confezione rientrata dal punto vendita"})
+    assert back.status_code == 201, back.content
+    assert [row.kind for row in FGM.objects.filter(run=run).exclude(kind=FGM.KIND_PRODUCTION).order_by("id")] == [
+        "shop_transfer", "emptying", "return"]
+    assert _stock(run, fmt) == 14  # 20 less the S9 (4) and the emptying (2); the return waits in quarantine
+
+
+def test_a_stored_gift_is_never_replayed_to_a_role_the_policy_no_longer_allows(office, admin):
+    # the permissions run before @idempotent: a retry with the key of a 201 is refused once the role may not
+    run, _warnings, fmt = mill_lot(units=20, kg="13.74")
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(stock_adjustment_roles="staff")
+    key, body = "5f0c7a4e-8d2b-4c1a-9e3f-2b7d6a1c0e94", _gift_or_breakage(run, fmt, "gift")
+    assert post(office, MOVEMENTS, body, HTTP_IDEMPOTENCY_KEY=key).status_code == 201
+    AdminPolicy.objects.filter(pk=AdminPolicy.get_current().pk).update(stock_adjustment_roles="admins")
+    retried = post(office, MOVEMENTS, body, HTTP_IDEMPOTENCY_KEY=key)
+    assert retried.status_code == 403 and "Idempotent-Replayed" not in retried.headers, retried.content
+    # nor to an administrator demoted to the office
+    other = "0b6e2f1d-3c4a-4e5b-8f7a-9d1c2b3a4e5f"
+    assert post(admin, MOVEMENTS, body, HTTP_IDEMPOTENCY_KEY=other).status_code == 201
+    UserProfile.objects.filter(user=admin.user).update(role=R.ROLE_OFFICE)
+    demoted = post(admin, MOVEMENTS, body, HTTP_IDEMPOTENCY_KEY=other)
+    assert demoted.status_code == 403 and "Idempotent-Replayed" not in demoted.headers, demoted.content
+    assert IdempotencyKey.objects.filter(key__in=[key, other]).count() == 2 and _stock(run, fmt) == 18
+
+
+def test_the_events_leave_after_the_commit_with_ids_only(admin, monkeypatch, django_capture_on_commit_callbacks):
     from oilmill import realtime
 
     sent = []
     monkeypatch.setattr(realtime, "async_to_sync", lambda send: lambda group, message: sent.append((group, message["payload"])))
     run, _warnings, fmt = mill_lot(units=20, kg="13.74")
     with django_capture_on_commit_callbacks(execute=False) as callbacks:
-        made = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1})
+        made = post(admin, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1})
     assert made.status_code == 201 and callbacks and not sent  # nothing before the commit
     for callback in callbacks:
         callback()
@@ -597,14 +655,14 @@ def test_the_events_leave_after_the_commit_with_ids_only(office, monkeypatch, dj
 
     monkeypatch.setattr(realtime, "get_channel_layer", broken_layer)
     with django_capture_on_commit_callbacks(execute=True):
-        again = post(office, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1})
+        again = post(admin, MOVEMENTS, {"run_id": run.id, "format_id": fmt.id, "kind": "gift", "units": 1})
     assert again.status_code == 201  # Redis down never fails a movement
 
 
 @pytest.mark.django_db(transaction=True)
 def test_two_simultaneous_exits_never_take_the_stock_below_zero():
     run, _warnings, fmt = mill_lot(units=20, kg="13.74")
-    users = [UserFactory(role=R.ROLE_OFFICE) for _ in range(2)]
+    users = [UserFactory(role=R.ROLE_ADMIN) for _ in range(2)]
     barrier = threading.Barrier(2)
     results = []
 

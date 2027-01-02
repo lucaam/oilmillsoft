@@ -4,7 +4,7 @@ import { Button, Group, Input, Loader, NativeSelect, Textarea, TextInput } from 
 import { apiFetch, describeError } from '../../lib/api'
 import { millTimeNow, millToday } from '../../lib/format'
 import OnlineOnly from '../../offline/OnlineOnly'
-import { CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, WarningList, notify } from '../../ui'
+import { ConfirmationNotice, CustomerPicker, DateField, DecimalInput, ErrorAlert, FormDrawer, WarningList, notify, useConfirmation } from '../../ui'
 import {
   REASON_MAX,
   REASON_MIN,
@@ -26,7 +26,7 @@ import useSianTerm from './useSianTerm'
 //   withdrawal  a customer takes oil from a tank; a date past the SIAN term needs a reason; the
 //               time is optional (without it a past day is dated at its end)
 //   transfer    oil of one owner from a tank to another, with the confirmation of its warnings
-//               (409 confirmation_required -> acknowledge)
+//               (409 confirmation_required -> acknowledge; only the armed button confirms)
 //   loss        a real loss (policy stock_adjustment_roles)
 //   opening     the opening balance of a tank (same policy), with the category the register had
 //               for it (none said: "in attesa di classificazione")
@@ -87,6 +87,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [confirmWarnings, setConfirmWarnings] = useState(null)
+  const confirmation = useConfirmation(confirmWarnings)
   const [submitted, setSubmitted] = useState(false)
   const busyRef = useRef(false)
   const keys = useRef(attemptKeys())
@@ -174,7 +175,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
       onClose()
     } catch (failure) {
       keys.current.settle(failure)
-      if (failure?.code === 'confirmation_required') setConfirmWarnings(failure.data?.warnings || [])
+      if (failure?.code === 'confirmation_required') confirmation.ask(() => setConfirmWarnings(failure.data?.warnings || []))
       else setError({ code: failure?.code || 'request', message: stockErrorText(t, failure, `stock.${kind}.failed`) })
     } finally {
       busyRef.current = false
@@ -210,7 +211,7 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
     <Group justify="flex-end" gap="sm">
       <Button variant="default" onClick={onClose} disabled={busy} data-test-subj={subj('cancel')}>{t('stock.cancel')}</Button>
       <OnlineOnly>
-        <Button variant="filled" onClick={submit} loading={busy} data-test-subj={subj('save')}>
+        <Button variant="filled" onClick={submit} loading={busy} disabled={Boolean(confirmWarnings) && !confirmation.armed} data-test-subj={subj('save')}>
           {confirmWarnings ? t('stock.form.save_confirm') : t(`stock.${kind}.save`)}
         </Button>
       </OnlineOnly>
@@ -218,7 +219,9 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
   )
 
   return (
-    <FormDrawer title={t(`stock.${kind}.title`)} size="sm" onClose={onClose} onSubmit={submit} busy={busy} footer={footer} data-test-subj={subj('flyout')}>
+    // with a question pending, Enter sends nothing: only the footer's button confirms
+    <FormDrawer title={t(`stock.${kind}.title`)} size="sm" onClose={onClose} onSubmit={confirmation.guardSubmit(submit)} busy={busy} footer={footer}
+      data-test-subj={subj('flyout')}>
       {kind === 'withdrawal' && (customer ? (
         <TextInput label={t('stock.form.customer')} readOnly value={customer.customer_number || String(customer.id)} data-test-subj={subj('customer')} />
       ) : (
@@ -349,8 +352,12 @@ export default function StockOperationFlyout({ kind, tanks: givenTanks, customer
       {!givenTanks && loaded.error && (
         <ErrorAlert error={describeError(loaded.error, t('stock.form.tanks_failed'))} data-test-subj={subj('tanks-error')} />
       )}
-      <WarningList warnings={confirmWarnings} textOf={(warning) => warningText(t, warning)} title={t('stock.form.confirm_title')}
-        testSubj={subj('warnings')} itemTestSubj={subj('warning')} />
+      {confirmWarnings && (
+        <ConfirmationNotice confirmation={confirmation} data-test-subj={subj('confirmation')}>
+          <WarningList warnings={confirmWarnings} textOf={(warning) => warningText(t, warning)} title={t('stock.form.confirm_title')}
+            testSubj={subj('warnings')} itemTestSubj={subj('warning')} />
+        </ConfirmationNotice>
+      )}
       {error && <ErrorAlert error={error.message} data-test-subj={subj('error')} data-code={error.code} />}
     </FormDrawer>
   )

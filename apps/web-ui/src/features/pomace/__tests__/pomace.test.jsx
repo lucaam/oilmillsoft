@@ -22,6 +22,7 @@ import { openPdf } from '../../../lib/print'
 import { findToast } from '../../../test/toasts'
 import { renderUi } from '../../../test/renderUi'
 import i18n from '../../../i18n'
+import { addDays, formatDate, millToday } from '../../../lib/format'
 
 // Pomace, vegetation water and spreading, tabs of the by-products page next to the pit: the three
 // tabs with their reads and writes, the refusals by code, the policy panels.
@@ -1534,14 +1535,16 @@ describe('a new version of the spreading rules', () => {
   })
 
   it('the administrator adds one from the region\'s latest, and the list reloads', async () => {
+    // a start in the future: one already past would also ask for a reason
+    const startsOn = addDays(millToday(), 180)
     let reads = 0
     const calls = server({
       'GET /admin-policy/spreading/': rules,
       'GET /spreading/rule-sets/': () => {
         reads += 1
-        return reads === 1 ? [national] : [{ ...national, id: 2, valid_from: '2027-07-01', av_continuous_m3_ha: '60.000' }, { ...national, valid_to: '2027-06-30' }]
+        return reads === 1 ? [national] : [{ ...national, id: 2, valid_from: startsOn, av_continuous_m3_ha: '60.000' }, { ...national, valid_to: addDays(startsOn, -1) }]
       },
-      'POST /spreading/rule-sets/': [{ ...national, id: 2, valid_from: '2027-07-01', av_continuous_m3_ha: '60.000' }, 201],
+      'POST /spreading/rule-sets/': [{ ...national, id: 2, valid_from: startsOn, av_continuous_m3_ha: '60.000' }, 201],
     })
     wrap(<SpreadingPolicyPanel user={admin} />)
     fireEvent.click(await screen.findByTestId('policy-spreading-version-new'))
@@ -1549,7 +1552,7 @@ describe('a new version of the spreading rules', () => {
     expect(within(flyout).getByTestId('policy-spreading-version-name')).toHaveValue('Nazionale L. 574/1996')
     expect(within(flyout).getByTestId('policy-spreading-version-av_continuous_m3_ha')).toHaveValue('80,000')
     expect(within(flyout).getByTestId('policy-spreading-version-save')).toBeDisabled() // the day first
-    fireEvent.change(within(flyout).getByTestId('policy-spreading-version-valid_from'), { target: { value: '2027-07-01' } })
+    fireEvent.change(within(flyout).getByTestId('policy-spreading-version-valid_from'), { target: { value: startsOn } })
     fireEvent.change(within(flyout).getByTestId('policy-spreading-version-av_continuous_m3_ha'), { target: { value: '60' } })
     expect(within(flyout).queryByTestId('policy-spreading-version-reason')).toBeNull()
     fireEvent.click(within(flyout).getByTestId('policy-spreading-version-save'))
@@ -1557,12 +1560,12 @@ describe('a new version of the spreading rules', () => {
     expect(posts(calls)[0]).toMatchObject({ method: 'POST', path: '/spreading/rule-sets/' })
     expect(posts(calls)[0].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     expect(posts(calls)[0].body).toEqual({
-      region: 'national', name: 'Nazionale L. 574/1996', valid_from: '2027-07-01', notice_lead_days: 30, storage_max_days: 30,
+      region: 'national', name: 'Nazionale L. 574/1996', valid_from: startsOn, notice_lead_days: 30, storage_max_days: 30,
       av_traditional_m3_ha: '50.000', av_continuous_m3_ha: '60', av_mixed_m3_ha: '50.000', wet_pomace_traditional_m3_ha: null,
       wet_pomace_continuous_m3_ha: null, year_mode: 'rolling_365', source_title: 'L. 574/1996', source_url: 'https://www.normattiva.it/l574', notes: '',
     })
-    expect(await findToast('Regole «Nazionale L. 574/1996» in vigore dal 01/07/27')).toHaveAttribute('data-toast-color', 'green')
-    await waitFor(() => expect(screen.getByTestId('policy-spreading-rule-sets')).toHaveTextContent('01/07/27'))
+    expect(await findToast(`Regole «Nazionale L. 574/1996» in vigore dal ${formatDate(startsOn)}`)).toHaveAttribute('data-toast-color', 'green')
+    await waitFor(() => expect(screen.getByTestId('policy-spreading-rule-sets')).toHaveTextContent(formatDate(startsOn)))
     expect(reads).toBe(2)
   })
 
