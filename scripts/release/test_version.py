@@ -857,6 +857,29 @@ def test_news_section_details():
     assert parsed.news == ("La coda si aggiorna da sola anche sul tablet.",)
 
 
+def test_a_news_line_wrapped_by_the_squash_goes_on_up_to_the_blank_line():
+    # GitHub writes the pull request body into the squash commit wrapped at 72
+    # columns, with no indent (v0.8.0 cut these lines at the wrap)
+    parsed = change(
+        "feat(sian): x (#167)\n\n"
+        "## Novità\n"
+        "- Un lotto confezionato «in attesa» classificato insieme alla sua botte\n"
+        "ha ora la sua riga nel registro SIAN.\n"
+        "- Registrare a mano un'operazione SIAN passa dai quattro occhi e dai\n"
+        "controlli bloccanti, come la conferma.\n"
+        "- Solo il superuser può spegnere i quattro occhi del registro SIAN.\n"
+        "\n"
+        "🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
+        "Co-Authored-By: A <a@example.com>\n"
+    )
+
+    assert parsed.news == (
+        "Un lotto confezionato «in attesa» classificato insieme alla sua botte ha ora la sua riga nel registro SIAN.",
+        "Registrare a mano un'operazione SIAN passa dai quattro occhi e dai controlli bloccanti, come la conferma.",
+        "Solo il superuser può spegnere i quattro occhi del registro SIAN.",
+    )
+
+
 @pytest.mark.parametrize(
     ("line", "expected"),
     [

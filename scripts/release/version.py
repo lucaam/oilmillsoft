@@ -311,7 +311,9 @@ def news_section(body: str) -> tuple[str, ...]:
     """The bullets of the ``## Novità`` section of a commit (pull request)
     body, up to the next heading, cleaned by ``clean_news``.
 
-    A line indented under a bullet continues it; other lines are left out.
+    The lines after a bullet, indented or not (GitHub wraps a squash body at
+    72 columns), continue it up to a blank line, a trailer or a code block;
+    other lines are left out.
     """
     bullets: list[list[str]] = []
     #: The bullet an indented line continues (None after a paragraph).
@@ -322,6 +324,7 @@ def news_section(body: str) -> tuple[str, ...]:
         stripped = line.strip()
         if stripped.startswith(("```", "~~~")):
             fenced = not fenced
+            current = None
             continue
         if fenced:
             continue
@@ -336,12 +339,14 @@ def news_section(body: str) -> tuple[str, ...]:
             continue
         bullet = NEWS_BULLET.match(line)
         if bullet is not None:
-            current = [bullet["text"]]
-            bullets.append(current)
-        elif current is not None and stripped and line[:1].isspace():
+            # An empty bullet is left out, and no line continues it.
+            current = [bullet["text"]] if bullet["text"].strip() else None
+            if current is not None:
+                bullets.append(current)
+        elif current is not None and stripped and not FOOTER.match(stripped):
             current.append(stripped)
-        elif stripped:
-            # A paragraph (or a trailer) ends the bullet above it.
+        else:
+            # A blank line, a trailer or a paragraph ends the bullet above it.
             current = None
     items: list[str] = []
     for parts in bullets:
