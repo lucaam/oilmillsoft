@@ -179,6 +179,8 @@ function TemplateDrawer({ template: given, missing, titleOf, onClose, onSaved })
   const [body, setBody] = useState(given.body || '')
   const [active, setActive] = useState(Boolean(given.is_active))
   const [tickets, setTickets] = useState([])
+  const [ticketsError, setTicketsError] = useState(null)
+  const [ticketsAttempt, setTicketsAttempt] = useState(0)
   const [ticketId, setTicketId] = useState('')
   const [preview, setPreview] = useState(null) // TemplatePreview's state, and whether it ran on the sample values
   const [saving, setSaving] = useState(false)
@@ -190,12 +192,17 @@ function TemplateDrawer({ template: given, missing, titleOf, onClose, onSaved })
   useEffect(() => {
     if (creating) return undefined
     let cancelled = false
+    setTicketsError(null)
     apiFetch('/queue-tickets/?status=completed&page_size=50')
       .then((data) => { if (!cancelled) setTickets(data?.results ?? data ?? []) })
-      // without the partite the preview still runs on the sample values
-      .catch(() => { if (!cancelled) setTickets([]) })
+      // without the partite the preview still runs on the sample values, and says why
+      .catch((err) => {
+        if (cancelled) return
+        setTickets([])
+        setTicketsError(describeError(err, t('notices.preview_tickets_failed')))
+      })
     return () => { cancelled = true }
-  }, [creating])
+  }, [creating, ticketsAttempt, t])
 
   const rememberSelection = (event) => {
     selection.current = { start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd }
@@ -336,6 +343,13 @@ function TemplateDrawer({ template: given, missing, titleOf, onClose, onSaved })
             {t('notices.preview')}
           </Button>
         </Group>
+      )}
+      {!creating && (
+        <ErrorAlert
+          error={ticketsError}
+          onRetry={() => setTicketsAttempt((attempt) => attempt + 1)}
+          data-test-subj="notice-preview-tickets-error"
+        />
       )}
       <TemplatePreview state={preview} channel={template.channel} sample={preview?.sample} onRetry={runPreview} />
       <PreviewNotices warnings={warnings} smsLong={smsLong} />

@@ -1,6 +1,6 @@
 # Caratterizzare una pagina della web-ui prima di toccarla
 
-Si caratterizza prima di rifattorizzare una pagina, di unificare componenti duplicati, di aggiornare una libreria (React 19, Mantine 9) o di riscrivere un flusso; nei checkout che hanno ancora EUI, prima di migrare una pagina a Mantine. Lo scopo è fissare **quello che la pagina fa oggi**, con test che passano prima e dopo senza modifiche. Un test di caratterizzazione registra il comportamento attuale anche quando sembra sbagliato: un bug trovato si annota e si corregge **dopo**, in un commit a parte con il suo test (Feathers, *Working Effectively with Legacy Code*).
+Si caratterizza prima di rifattorizzare una pagina, di unificare componenti duplicati, di aggiornare una libreria (una major di Mantine o di React) o di riscrivere un flusso. Lo scopo è fissare **quello che la pagina fa oggi**, con test che passano prima e dopo senza modifiche. Un test di caratterizzazione registra il comportamento attuale anche quando sembra sbagliato: un bug trovato si annota e si corregge **dopo**, in un commit a parte con il suo test (Feathers, *Working Effectively with Legacy Code*).
 
 ## 1. Inventario (prima di scrivere codice)
 1. **File della pagina**: la pagina (`src/pages/<Pagina>.jsx`, `src/pages/<area>/`), le sue feature (`src/features/<area>/`) e i componenti condivisi che usa. Elencali nel report.
@@ -37,7 +37,7 @@ Scrivili solo dove i test esistenti non coprono il comportamento. Copri questi c
 - **Rete**: stub di `fetch` al confine, con una mappa delle route, come in `src/pages/__tests__/WeighingsPage.test.jsx:33-55` (`vi.stubGlobal('fetch', fetchMock)`).
   - Le risposte hanno la **forma reale** dell'API: decimali come stringhe, paginazione `{count, next, results}`.
   - Una richiesta non prevista **fa fallire il test** (`throw new Error(\`richiesta non prevista: ${method} ${path}\`)`). Il default `return answer({})` di `WeighingsPage.test.jsx:52` lascia passare un test che chiama l'endpoint sbagliato.
-- **Provider**: i test avvolgono la pagina in `UiProvider` di `src/ui/`, `MemoryRouter` e, dove serve, `ConnectivityProvider`. Nei checkout precedenti al pacchetto P10 c'era anche `EuiProvider`. Se `src/ui/` o `src/test/` offrono un helper di render, usa quello. Se non c'è, avvolgi a mano e segnala che manca.
+- **Provider**: i test avvolgono la pagina in `UiProvider` di `src/ui/`, `MemoryRouter` e, dove serve, `ConnectivityProvider`. Se `src/ui/` o `src/test/` offrono un helper di render, usa quello. Se non c'è, avvolgi a mano e segnala che manca.
 - **Query**:
   - per i comportamenti visibili: `screen.getByRole('button', { name: '...' })` e `getByLabelText`, con il testo italiano (`src/test/setup.js` imposta `it`);
   - per verificare il contratto dei selettori: `getByTestId`, che legge `data-test-subj` (`src/test/setup.js` imposta `testIdAttribute`);

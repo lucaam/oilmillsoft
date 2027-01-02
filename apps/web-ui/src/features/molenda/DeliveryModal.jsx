@@ -5,7 +5,7 @@ import { IconDatabase, IconLock } from '@tabler/icons-react'
 import { apiFetch, describeError } from '../../lib/api'
 import { formatEuro, formatPercent, formatPricePerKg, millToday, toNumber } from '../../lib/format'
 import { useOnlineOnly } from '../../offline/OnlineOnly'
-import { DateField, DecimalInput, DetailList, ErrorAlert, Notice, StatTile, WarningList, notify } from '../../ui'
+import { ConfirmationNotice, DateField, DecimalInput, DetailList, ErrorAlert, Notice, StatTile, WarningList, notify, useConfirmation } from '../../ui'
 import { attemptKeys, codeText, kgText, litersText, parseKg, tankLabel } from '../stock/stockFormat'
 import useStockTanks from '../stock/useStockTanks'
 import StructuredReasonFields from '../compliance/StructuredReasonFields'
@@ -68,7 +68,7 @@ export function confirmationBody(warnings, reasons = {}) {
 // The delivery of a partita, driven by the server's preview: every change asks the preview again
 // (debounced), and the molenda, the oil returned or kept in deposit, the cash due and the warnings
 // shown are always the server's computation. The confirmation sends the same choices with an
-// Idempotency-Key; a 409 confirmation_required shows its warnings and the next confirmation
+// Idempotency-Key; a 409 confirmation_required shows its warnings and the confirmation, once armed,
 // confirms them (`acknowledge`, or `confirmations` with a reason where the server requires one,
 // structured for a warning with `reason_codes`). Unknown codes get a generic text and are confirmed
 // as the others. The real date of a delivery registered later goes to the preview and the record,
@@ -99,6 +99,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   const [busy, setBusy] = useState(false)
   const [submitError, setSubmitError] = useState(null)
   const [confirmWarnings, setConfirmWarnings] = useState(null)
+  const confirmation = useConfirmation(confirmWarnings)
   // the reasons of the warnings with reason_required, by code (kept while the operator edits)
   const [confirmReasons, setConfirmReasons] = useState({})
   const busyRef = useRef(false)
@@ -215,7 +216,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
     } catch (failure) {
       keys.current.settle(failure)
       if (failure?.code === 'confirmation_required') {
-        setConfirmWarnings(failure.data?.warnings || [])
+        confirmation.ask(() => setConfirmWarnings(failure.data?.warnings || []))
       } else {
         setSubmitError(failure)
       }
@@ -226,6 +227,52 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
   }
 
   const shownError = submitError ?? previewError
+  const warningList = (
+    <WarningList
+      warnings={warnings}
+      textOf={(warning) => deliveryWarningText(t, warning)}
+      tone={confirmWarnings || warnings.some((warning) => warning.severity !== 'info') ? 'warning' : 'info'}
+      title={confirmWarnings ? t('molenda.confirm_warnings') : t('molenda.warnings_title')}
+      testSubj="delivery-warnings"
+      itemTestSubj="delivery-warning"
+    >
+      {reasonWarnings.filter(isStructured).map((warning) => (
+        <Box key={warning.code} data-test-subj={`delivery-confirm-structured-${warning.code}`}>
+          <Text size="xs" mb={4}>{t('molenda.confirm_structured', { warning: deliveryWarningText(t, warning) })}</Text>
+          <StructuredReasonFields
+            value={confirmReasons[warning.code] ?? EMPTY_STRUCTURED_REASON}
+            onChange={(next) => setConfirmReasons((previous) => ({ ...previous, [warning.code]: next }))}
+            showErrors={Boolean(warning.reason_invalid)}
+            serverRefused={Boolean(warning.reason_invalid)}
+            idPrefix={`delivery-confirm-${warning.code}`}
+            testSubj={`delivery-confirm-reason-${warning.code}`}
+          />
+        </Box>
+      ))}
+      {reasonWarnings.filter((warning) => !isStructured(warning)).map((warning) => {
+        const value = confirmReasons[warning.code] ?? ''
+        const invalid = Boolean(warning.reason_invalid) || (value.trim() !== '' && !reasonOk(value))
+        return (
+          <Textarea
+            key={warning.code}
+            label={t('molenda.confirm_reason', { warning: deliveryWarningText(t, warning) })}
+            description={`${t('molenda.confirm_reason_help', CONFIRM_REASON)} ${t('molenda.no_personal_data')}`}
+            autosize
+            minRows={2}
+            maxLength={CONFIRM_REASON.max}
+            value={value}
+            error={invalid ? t('molenda.confirm_reason_invalid', CONFIRM_REASON) : undefined}
+            onChange={(event) => {
+              const text = event.currentTarget.value
+              setConfirmReasons((previous) => ({ ...previous, [warning.code]: text }))
+            }}
+            disabled={busy}
+            data-test-subj={`delivery-confirm-reason-${warning.code}`}
+          />
+        )
+      })}
+    </WarningList>
+  )
   const batchTank = preview?.storage_tank ?? ticket.batch?.storage_tank ?? null
   const molendaRates = {
     percent: () => formatPercent(preview?.molenda_rate, 2),
@@ -402,50 +449,9 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
             </List>
           </ErrorAlert>
         )}
-        <WarningList
-          warnings={warnings}
-          textOf={(warning) => deliveryWarningText(t, warning)}
-          tone={confirmWarnings || warnings.some((warning) => warning.severity !== 'info') ? 'warning' : 'info'}
-          title={confirmWarnings ? t('molenda.confirm_warnings') : t('molenda.warnings_title')}
-          testSubj="delivery-warnings"
-          itemTestSubj="delivery-warning"
-        >
-          {reasonWarnings.filter(isStructured).map((warning) => (
-            <Box key={warning.code} data-test-subj={`delivery-confirm-structured-${warning.code}`}>
-              <Text size="xs" mb={4}>{t('molenda.confirm_structured', { warning: deliveryWarningText(t, warning) })}</Text>
-              <StructuredReasonFields
-                value={confirmReasons[warning.code] ?? EMPTY_STRUCTURED_REASON}
-                onChange={(next) => setConfirmReasons((previous) => ({ ...previous, [warning.code]: next }))}
-                showErrors={Boolean(warning.reason_invalid)}
-                serverRefused={Boolean(warning.reason_invalid)}
-                idPrefix={`delivery-confirm-${warning.code}`}
-                testSubj={`delivery-confirm-reason-${warning.code}`}
-              />
-            </Box>
-          ))}
-          {reasonWarnings.filter((warning) => !isStructured(warning)).map((warning) => {
-            const value = confirmReasons[warning.code] ?? ''
-            const invalid = Boolean(warning.reason_invalid) || (value.trim() !== '' && !reasonOk(value))
-            return (
-              <Textarea
-                key={warning.code}
-                label={t('molenda.confirm_reason', { warning: deliveryWarningText(t, warning) })}
-                description={`${t('molenda.confirm_reason_help', CONFIRM_REASON)} ${t('molenda.no_personal_data')}`}
-                autosize
-                minRows={2}
-                maxLength={CONFIRM_REASON.max}
-                value={value}
-                error={invalid ? t('molenda.confirm_reason_invalid', CONFIRM_REASON) : undefined}
-                onChange={(event) => {
-                  const text = event.currentTarget.value
-                  setConfirmReasons((previous) => ({ ...previous, [warning.code]: text }))
-                }}
-                disabled={busy}
-                data-test-subj={`delivery-confirm-reason-${warning.code}`}
-              />
-            )
-          })}
-        </WarningList>
+        {confirmWarnings
+          ? <ConfirmationNotice confirmation={confirmation} data-test-subj="delivery-confirmation">{warningList}</ConfirmationNotice>
+          : warningList}
         {shownError && (
           <ErrorAlert
             error={deliveryErrorText(t, shownError, submitError ? 'molenda.save_failed' : 'molenda.preview_failed')}
@@ -454,7 +460,7 @@ export default function DeliveryModal({ ticket, onClose, onDelivered }) {
         )}
         <Group justify="flex-end" gap="sm">
           <Button variant="default" onClick={onClose} disabled={busy} data-test-subj="delivery-cancel">{t('molenda.cancel')}</Button>
-          <Button variant="filled" onClick={confirm} loading={busy} disabled={!canConfirm} data-test-subj="delivery-confirm">
+          <Button variant="filled" onClick={confirm} loading={busy} disabled={!canConfirm || (Boolean(confirmWarnings) && !confirmation.armed)} data-test-subj="delivery-confirm">
             {confirmWarnings ? t('molenda.confirm_anyway') : t('molenda.confirm')}
           </Button>
         </Group>

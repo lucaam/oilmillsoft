@@ -10,7 +10,7 @@ Una sola versione per tutto il monorepo. Ogni rilascio `vX.Y.Z` pubblica:
 | immagine | `ghcr.io/lucaam/oilmillsoft-web:X.Y.Z` | nginx con la SPA e i manuali su `/manuale/` |
 | immagine | `ghcr.io/lucaam/oilmillsoft-ingestion:X.Y.Z` | il daemon dei log del muletto Extrim K54 |
 | chart Helm | `oci://ghcr.io/lucaam/charts/oilmillsoft`, versione `X.Y.Z` | installa le immagini della stessa versione, fissate per digest (`charts/oilmillsoft`, guida in [docs/deploy/kubernetes.md](docs/deploy/kubernetes.md)) |
-| tag e release | `vX.Y.Z` su GitHub | note per tipo di modifica, digest degli artefatti, il `.tgz` del chart allegato |
+| tag e release | `vX.Y.Z` su GitHub | le novità in italiano, le note per tipo di modifica, i digest degli artefatti, il `.tgz` del chart allegato |
 
 Le immagini sono per `linux/amd64` e `linux/arm64`, con i tag `X.Y.Z`, `X.Y`, `X` (da 1.0.0), `latest` e `sha-<commit>`. Immagini e chart sono firmati con cosign keyless e attestati (provenienza SLSA, SBOM SPDX nelle immagini). Nel cluster si installano sempre come `tag@digest`.
 
@@ -41,21 +41,50 @@ python3 scripts/release/version.py check-title "fix(queue): ..."
 python3 -m pytest scripts/release                          # i test del piano
 ```
 
+## Le novità delle versioni
+
+Chi usa il gestionale vede che cosa è cambiato: nel banner dell'app, nella pagina «Novità» del manuale e in testa alle note della release. La fonte è la sezione `## Novità` della descrizione della pull request (il template è in [docs/development-guidelines.md](docs/development-guidelines.md) §8):
+
+```markdown
+## Novità
+- Nel menu utente si vede la versione del gestionale.
+```
+
+- In italiano, per l'utente: da una a tre righe, al massimo 160 caratteri. Facoltativa: una pull request senza la sezione non porta novità.
+- Lo squash copia la descrizione nel commit, quindi `version.py` la legge dalla storia di git, senza l'API: le righe che iniziano con `- ` fino al titolo successivo, come testo semplice (senza `**`, backtick e link; una riga più lunga si tronca con «…»).
+- Le note della release si aprono con `### Novità`, solo se ci sono righe.
+- `version.py novita` scrive lo storico di tutte le versioni con novità, dalla più recente, dai tag `v*` raggiungibili e dalla storia di git. La data è quella del tag (per i tag delle release di GitHub, la data del commit rilasciato), in Europe/Rome. È deterministico: stesso git, stesso file.
+
+  ```bash
+  python3 scripts/release/version.py novita --format json                  # novita.json
+  python3 scripts/release/version.py novita --format md --output pagina.md # la pagina del manuale
+  python3 scripts/release/version.py novita --format json --version 0.6.0  # con la versione che sta uscendo in testa
+  ```
+
+  ```json
+  {"versions": [{"version": "0.6.0", "date": "2027-01-02", "items": ["…"]}]}
+  ```
+
+  Ci sono solo le versioni con almeno una riga: anche quella di `--version`, se non ne ha, manca.
+- **Nell'immagine web**: il job *version* genera `novita.json` e la pagina del manuale con la versione che esce, e il job *image* li mette nel contesto della build (`apps/web-ui/public/novita.json`, fuori dal repository per `.gitignore`, e `docs/manuale/src/content/docs/novita.md` sopra il segnaposto). nginx serve `/novita.json` con `Cache-Control: no-cache`, come `index.html`, e senza il file risponde 404, mai con la pagina dell'app. Il service worker non lo mette in precache e non lo serve dalla cache. Lo smoke test controlla tutti e due, e il rilascio che il file dell'immagine sia proprio quello generato.
+- **Sulle Pages**: `docs-deploy.yml` scrive la pagina «Novità» prima del build di Starlight, a ogni deploy. Il rilascio lo chiama alla fine (job *docs*), così la pagina segue la release.
+
 ## Il workflow
 
 ```text
-gate (ci.yml) ──► version ──► image (3 componenti × amd64, arm64) ──► index (3) ──► chart ──► publish
+gate (ci.yml) ──► version ──► image (3 componenti × amd64, arm64) ──► index (3) ──► chart ──► publish ──► docs
 ```
 
 1. **gate**: `ci.yml` chiamato con `workflow_call`, cioè gli stessi controlli delle pull request. Senza il gate verde non si rilascia.
-2. **version**: calcola la versione e, una volta per tutti i job, tag, etichette e annotazioni OCI di ogni immagine. Senza commit rilasciabili il workflow si ferma qui: niente immagini di sviluppo, solo rilasci. Si ferma anche, senza pubblicare nulla, se il commit è già in un rilascio più recente o se un tag fuori dalla storia del commit è uguale o maggiore della versione successiva.
+2. **version**: calcola la versione e, una volta per tutti i job, tag, etichette e annotazioni OCI di ogni immagine, più le novità delle versioni per l'immagine web (vedi *Le novità delle versioni*). Senza commit rilasciabili il workflow si ferma qui: niente immagini di sviluppo, solo rilasci. Si ferma anche, senza pubblicare nulla, se il commit è già in un rilascio più recente o se un tag fuori dalla storia del commit è uguale o maggiore della versione successiva.
 3. **image**: una build per componente e piattaforma, ognuna sul runner nativo (`ubuntu-24.04` e `ubuntu-24.04-arm`, nessuna emulazione), **da zero**: nessuna cache di build, che altri run potrebbero aver scritto. BuildKit e il generatore di SBOM sono fissati per digest; provenance `mode=max`. La build non pubblica nulla, e un suo errore ferma il job senza nuovi tentativi. Poi ogni immagine va su GHCR **solo per digest**, esportata di nuovo dalla cache del BuildKit del job (pochi secondi): se GHCR rifiuta il push (`denied`, `blob unknown to registry`), il workflow riprova fino a tre volte in tutto, dopo 30 e 90 secondi, e da lì in avanti vale il digest del push riuscito. Poi l'immagine passa lo smoke test (`scripts/release/smoke-test-image.sh`: utente non root, root filesystem in sola lettura, comandi del chart presenti, nginx su 8080).
 4. **index**: per ogni componente l'indice delle due piattaforme, anche lui solo per digest, con l'attestazione di provenienza di GitHub e la firma cosign keyless.
 5. **chart** (dopo gli indici): scrive i digest degli indici firmati in `images.<componente>.releaseDigest` di `values.yaml` (`scripts/release/pin_chart_images.py`), poi `helm package` con la versione, il controllo che il chart installi proprio quelle immagini (`repository:X.Y.Z@digest`), l'attestazione del `.tgz`. Così un chart pubblicato installa le immagini provate e firmate anche se il tag `X.Y.Z` si sposta dopo. Il chart di un rilascio più vecchio di questo meccanismo, se ripubblicato, si impacchetta come allora, con le immagini per tag.
 6. **publish**, l'unico job che rende pubblico qualcosa, e solo se tutti gli altri sono riusciti:
    - i tag su ogni indice firmato (il workflow controlla che nominino proprio quel digest);
    - il chart su `oci://ghcr.io/lucaam/charts/oilmillsoft`, attestato e firmato (dopo le immagini, così un chart pubblicato ha sempre le sue immagini);
-   - per ultimi il tag `vX.Y.Z` e la release GitHub, con le note per tipo, i riferimenti `tag@digest` degli artefatti e il `.tgz` allegato.
+   - per ultimi il tag `vX.Y.Z` e la release GitHub, con le novità, le note per tipo, i riferimenti `tag@digest` degli artefatti e il `.tgz` allegato.
+7. **docs**, solo per un rilascio nuovo: `docs-deploy.yml` chiamato con `workflow_call`, con i soli permessi dei suoi due job (`contents: read`, `pages: write`, `id-token: write`). Ricostruisce le Pages con il tag appena creato. Se fallisce, il rilascio resta com'è: *Re-run failed jobs* rifà solo il sito.
 
 Se qualcosa fallisce prima di *publish* restano solo digest senza tag, con le loro firme e attestazioni: nessun tag di immagine, nessun chart, nessun tag Git. Il tag si crea per ultimo, quindi dopo un fallimento *Re-run failed jobs* sullo stesso run pubblica di nuovo quella versione, oppure la rilasciano il push successivo o il run notturno, con i loro commit.
 

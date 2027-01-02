@@ -277,7 +277,6 @@
       "document_date": "DDT date",
       "document_needs_customer": "Name the customer who issued the DDT.",
       "mix_confirm": "Confirm the emptying",
-      "to_confirm": "Warnings to confirm",
       "confirmations": {
         "tank_mixed_origin": "The tank holds oil of a different provenance (organic, PDO/PGI): if you confirm, the tank loses its organic or PDO/PGI status."
       },

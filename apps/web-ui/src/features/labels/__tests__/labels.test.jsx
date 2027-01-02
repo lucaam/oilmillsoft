@@ -253,7 +253,7 @@ describe('StockTab', () => {
   it('records a gift of a lot', async () => {
     const { writes } = server([[/^POST \/finished-goods\/movements\/$/, [{ movement: { id: 3 }, warnings: [] }, 201]],
       ['/finished-goods/lots/', page([LOT])], ['/finished-goods/movements/', page([])], ['/storage-tanks/', page([])]])
-    wrap(<StockTab user={office} />)
+    wrap(<StockTab user={admin} />)
     fireEvent.click(within(await screen.findByTestId('fg-lot-row-L26-0012')).getByTestId('fg-lot-move'))
     const flyout = await screen.findByTestId('fg-movement-flyout')
     fireEvent.change(within(flyout).getByTestId('fg-movement-units'), { target: { value: '10' } })

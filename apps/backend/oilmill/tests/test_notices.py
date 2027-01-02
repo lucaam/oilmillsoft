@@ -306,9 +306,27 @@ def test_the_preview_of_an_email_has_its_html_with_the_logo_and_an_sms_none(clie
     html = email["html"]
     assert base64.b64decode(re.search(r'<img src="data:image/png;base64,([^"]+)"', html).group(1)) == png_bytes()
     assert _inner(html, "p") == ["Olio pronto: 37,79 kg &lt;b&gt;."]
-    assert re.search(r'<a href="https://coda.frantoio.example/public/weighing\?t=esempio"[^>]*>Apri l&#x27;area cliente</a>', html)
+    # on sample values the button leads nowhere: shown, never a link, and said to be a sample
+    assert "t=esempio" not in " ".join(re.findall(r'href="([^"]*)"', html))
+    assert re.search(r"<span[^>]*>Vedi la tua partita</span>", html)
+    assert "Esempio: nel messaggio vero il pulsante apre la pagina della partita del cliente." in html
     assert sms["html"] is None
     assert sms["body"].startswith("Frantoio Collaudo: olio pronto")
+
+
+def test_the_preview_on_a_real_partita_links_its_page_and_says_no_sample(client, settings):
+    settings.PUBLIC_BASE_URL = "https://coda.frantoio.example"
+    _login(client, UserProfile.ROLE_ADMIN)
+    _enable()
+    ticket = _ready()
+    link = PublicLink.for_weighing(ticket.weighings.first())
+
+    html = _post(client, f"/api/v1/notification-templates/{_template('email').id}/preview/",
+                 {"ticket_id": ticket.id, "body": "Olio pronto.\n{portal_url}"}).json()["html"]
+
+    portal = f"https://coda.frantoio.example/public/weighing?t={link.token}"
+    assert re.findall(r'<a href="([^"]*)"[^>]*>(.*?)</a>', html) == [(portal, "Vedi la tua partita")]
+    assert "Esempio" not in html
 
 
 def test_the_preview_html_of_a_partita_has_its_values_and_no_oversized_logo(client, settings, tmp_path):
@@ -458,7 +476,7 @@ def test_an_email_goes_as_its_text_and_as_html_in_the_mill_layout(office, settin
     html = _part(message, "text/html")[1].decode()
     assert '<html lang="en"' in html
     assert _inner(html, "p") == ["Hello Anna,<br>oil: 37.79 kg."]
-    assert re.search(rf'<a href="{re.escape(portal)}"[^>]*>Open your area</a>', html)
+    assert re.search(rf'<a href="{re.escape(portal)}"[^>]*>See your batch</a>', html)
     assert _inner(html, "h1") == ["Frantoio Collaudo"]
 
 
@@ -474,7 +492,9 @@ def test_the_seeded_template_keeps_its_portal_link_and_gets_the_button_after_its
     portal = f"https://coda.frantoio.example/public/weighing?t={PublicLink.objects.get(weighing__queue_ticket=ticket).token}"
     html = _part(mail.outbox[0], "text/html")[1].decode()
     links = re.findall(r'<a href="([^"]*)"[^>]*>(.*?)</a>', html)
-    assert links == [(portal, portal), (portal, "Apri l&#x27;area cliente")]
+    assert links == [(portal, portal), (portal, "Vedi la tua partita")]
+    assert "Con il PIN a 6 cifre della ricevuta vedi anche olio, addebiti e ricevuta." in html
+    assert "Esempio" not in html
     assert f"Lo stato della partita è qui: <a href=\"{portal}\"" in html
 
 

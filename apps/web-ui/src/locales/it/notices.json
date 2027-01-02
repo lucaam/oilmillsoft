@@ -120,6 +120,7 @@
     "preview_ticket": "Partita n. {{number}} · {{customer}}",
     "preview_error": "Anteprima non disponibile",
     "preview_failed": "Anteprima non riuscita",
+    "preview_tickets_failed": "Partite non lette: l'anteprima usa i valori di esempio.",
     "channel_not_configured": "Il canale non è abilitato in $t(nav.admin): gli avvisi verranno saltati.",
     "template_saved": "Template salvato",
     "template_save_failed": "Template non salvato",

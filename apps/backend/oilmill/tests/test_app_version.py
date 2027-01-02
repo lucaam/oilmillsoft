@@ -28,7 +28,7 @@ def test_a_signed_in_person_reads_the_running_version(client, released, role):
 
     assert response.status_code == 200
     assert response.json()["authenticated"] is True
-    assert response.json()["app"] == {"version": "0.3.1", "commit": "c45d1fd"}
+    assert response.json()["app"] == {"version": "0.3.1", "commit": "c45d1fd", "seen_version": ""}
     assert _headers_telling_the_version(response) == []
 
 

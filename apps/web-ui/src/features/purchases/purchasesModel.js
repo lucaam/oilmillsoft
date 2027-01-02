@@ -1,13 +1,13 @@
 // Display and form helpers of the own account: the API's decimal strings formatted, the typed
 // decimals parsed as the API takes them (never a float), the own partita of the queue.
-import { formatDateTime, formatEuro, formatNumber, formatPricePerKg, millTimeNow, millToday, toNumber } from '../../lib/format'
+import { formatDateTime, formatEuro, formatNumber, formatPercent, formatPricePerKg, millTimeNow, millToday, toNumber } from '../../lib/format'
 
 // kilos with their decimals fixed ("1250,00 kg"): a register reads like an account
 export const kgText = (value, digits = 2) => (toNumber(value) === null ? '—' : `${formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits })} kg`)
 export const intakeKgText = (value) => (toNumber(value) === null ? '—' : `${formatNumber(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`)
 export const euroText = (value) => (toNumber(value) === null ? '—' : formatEuro(value))
 export const priceText = (value) => (toNumber(value) === null ? '—' : formatPricePerKg(value))
-export const percentText = (value) => (toNumber(value) === null ? '—' : `${formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`)
+export const percentText = (value) => (toNumber(value) === null ? '—' : formatPercent(value, 2))
 export const momentText = (value) => (value ? formatDateTime(value) : '—')
 
 // A typed decimal ("12,5") as the API's text ("12.5"), or null when it is not one: at most

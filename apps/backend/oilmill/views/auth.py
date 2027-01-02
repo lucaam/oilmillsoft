@@ -16,12 +16,13 @@ from ..models import (
     UserProfile,
 )
 from ..notification_prefs import default_preferences_for
+from ..permissions import ALL_ROLES, roles_required
 from ..serializers import (
     UserProfileSerializer,
 )
 from ..services import audit
 from ..services.accounts import people, setup_code_matches
-from ..services.profiles import _get_or_create_profile
+from ..services.profiles import _get_or_create_profile, record_seen_version
 from ..services.sso import sso_active, sso_available
 from ..throttling import LoginRateThrottle, clear_login_failures, client_ip, reserve_login_attempt
 
@@ -66,9 +67,21 @@ def auth_state(request):
                 "debug_endpoints_enabled": settings.ENABLE_DEBUG_ENDPOINTS and apps.is_installed("oilmill_dev"),
                 "sso_available": sso_available(),
             },
-            "app": {"version": settings.OILMILL_VERSION, "commit": settings.OILMILL_COMMIT},
+            "app": {
+                "version": settings.OILMILL_VERSION,
+                "commit": settings.OILMILL_COMMIT,
+                "seen_version": profile.seen_version,
+            },
         }
     )
+
+
+@api_view(["POST"])
+@permission_classes([roles_required(*ALL_ROLES)])
+def auth_seen_version(request):
+    body = request.data if isinstance(request.data, dict) else {}
+    record_seen_version(request.user, body.get("version"))
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(["POST"])
