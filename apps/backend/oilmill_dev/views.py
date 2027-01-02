@@ -57,6 +57,22 @@ def debug_seed_test_data(request):
     return Response(seed_extended(actor=request.user))
 
 
+@api_view(["GET"])
+@permission_classes(DEBUG_PERMISSIONS)
+def debug_client_ip(request):
+    """E2E only: the client IP the rate limits and the login counters see
+    (``oilmill.throttling.client_ip``), with what it comes from: ``{ip, remote_addr, forwarded_for}``.
+    Proves the proxy chain in front of the backend (OILMILL_NUM_PROXIES) against a client that forges
+    X-Forwarded-For."""
+    from oilmill.throttling import client_ip
+
+    return Response({
+        "ip": client_ip(request),
+        "remote_addr": request.META.get("REMOTE_ADDR", ""),
+        "forwarded_for": request.META.get("HTTP_X_FORWARDED_FOR", ""),
+    })
+
+
 @api_view(["POST"])
 @permission_classes(DEBUG_PERMISSIONS)
 def debug_booking_code(request):
