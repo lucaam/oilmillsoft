@@ -86,10 +86,12 @@ Il **Dettaglio della riga** raccoglie i campi che vengono dal fatto, in sola let
 tiene chiuso il **Dettaglio della riga**: aprilo quando ti serve. Per le altre righe è già aperto.
 
 In fondo al **Dettaglio della riga**, a chi può confermare il registro, compare la **Chiave della
-sorgente**, per esempio batch:12:T0A, con **Copia**. È la chiave da scrivere in **Registra a mano**,
-con **Su un fatto del gestionale**. Le righe registrate senza un fatto del gestionale non mostrano
-la chiave:
-vedi [Registrare una riga inserita a mano sul portale](/manuale/funzioni/sian/invio/#su-un-fatto-del-gestionale).
+sorgente**, per esempio batch:12:T0A, con **Copia**. Le righe registrate senza un fatto del gestionale
+non la mostrano. **Registra a mano** non chiede la chiave: con **Su un fatto del gestionale** il fatto
+si cerca per codice, cliente, botte, lotto o partita (vedi
+[Registrare una riga inserita a mano sul portale](/manuale/funzioni/sian/invio/#su-un-fatto-del-gestionale)).
+I fatti che non hanno una riga sono nella scheda
+[Fatti senza riga](/manuale/funzioni/sian/invio/#fatti-senza-riga).
 
 | Fatto | Codice della bozza |
 |---|---|
@@ -367,6 +369,9 @@ Con la regola **Quattro occhi su ogni riga: un secondo utente conferma**, la pri
 porta la riga a **Attende la seconda conferma**. Un secondo utente, diverso dal primo, la
 conferma di nuovo dalla scheda **Da rivedere**. Chi ha dato la prima conferma legge "Hai dato la
 prima conferma (...): la seconda la dà un altro utente." Per impostazione predefinita la regola è spenta.
+Con la regola accesa aspetta un secondo utente anche una registrazione a mano (vedi
+[Invio ed esiti](/manuale/funzioni/sian/invio/#con-i-quattro-occhi)). Le regole dei quattro occhi,
+una volta accese, le spegne solo il **Superuser**.
 
 Le rettifiche di righe già inviate chiedono sempre due utenti, finché è attiva la regola
 **Quattro occhi sulle rettifiche di righe già inviate** (attiva per impostazione predefinita).

@@ -2293,6 +2293,9 @@
   "sian-invii": {
     "attendi": "sian-submission-uploaded"
   },
+  "sian-fatti-senza-riga": {
+    "attendi": "sian-facts-table"
+  },
   "autoconsumo-avvio": {
     "viewport": "tablet",
     "attendi": "queue-board",

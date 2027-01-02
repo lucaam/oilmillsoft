@@ -19,7 +19,7 @@ caricamento di file "integra la tenuta on-line e non la sostituisce" (guida SIAN
 le righe vanno comunque verificate e rettificate sul portale quando serve.
 
 Dal menu, in **Amministrazione**, apri **Registro SIAN**. Il lavoro di questa pagina si fa nelle schede **Confermate**,
-**Invii ed esiti** e **Inviate**. Il link **Come si invia**, nella riga sul formato provvisorio in
+**Invii ed esiti**, **Inviate** e **Fatti senza riga**. Il link **Come si invia**, nella riga sul formato provvisorio in
 testa al registro, apre questa pagina.
 
 :::caution[Formato provvisorio]
@@ -40,6 +40,9 @@ I ruoli **Tablet**, **Mulettista** e **Visualizzatore** non hanno accesso.
 | Importare l'esito (**Importa esito**) | Sì | Sì | Secondo la regola |
 | Rettificare o annullare una riga inviata | Sì | Sì | Secondo la regola |
 | Registrare una riga inserita a mano sul portale | Sì | Sì | Secondo la regola |
+| Vedere i **Fatti senza riga** | Sì | Sì | Sì |
+| Creare la bozza di un fatto (**Crea la bozza**) | Sì | Sì | No |
+| Spegnere i quattro occhi | Sì | No | No |
 
 "Secondo la regola": la regola **Chi conferma** delle
 [Regole amministrative](/manuale/amministrazione/regole-amministrative/), scheda **Registro SIAN**
@@ -193,7 +196,8 @@ originale.
 ## Registrare una riga inserita a mano sul portale
 
 Se una registrazione è già stata inserita a mano sul portale SIAN, registrala anche nel programma:
-diventa **Acquisita**, con il badge **A mano**, e il registro resta allineato.
+diventa **Acquisita**, con il badge **A mano**, e il registro resta allineato. Con i quattro occhi
+accesi aspetta prima la conferma di un secondo utente (vedi [Con i quattro occhi](#con-i-quattro-occhi)).
 
 ### Su un fatto del gestionale
 
@@ -213,25 +217,24 @@ La stessa registrazione si fa dalla
 partita. Lì la **Sorgente** dice il tipo e il numero del fatto, per esempio «Molitura #24 · T0A»,
 e non si modifica.
 
-Dalla pagina del registro, con **Registra a mano** e **Su un fatto del gestionale**, la
-**Sorgente** si scrive a mano: è la chiave del fatto, e l'aiuto del campo dice "Di solito si
-registra dalla riga del registro, che la indica già. Qui la chiave del fatto, per esempio
-batch:12:T0A.". Quando puoi, parti dalla riga del fatto. Altrimenti copia la chiave dalla riga:
+Dalla pagina del registro scegli il fatto con una ricerca:
 
-1. Apri una riga del fatto nel registro e apri il **Dettaglio della riga**, se è chiuso. In fondo
-   c'è la **Chiave della sorgente**, per esempio batch:12:T0A. La vede solo chi può confermare il
-   registro.
-2. Premi **Copia** accanto alla chiave. Il pulsante diventa **Copiata**.
-3. Chiudi la riga e premi **Registra a mano** nella pagina del registro.
-4. In **Che cosa è stato registrato sul portale** scegli **Su un fatto del gestionale**.
-5. Incolla la chiave in **Sorgente**.
-6. Scrivi il **Numero dell'operazione SIAN**, la **Data dell'operazione** e il **Motivo**, poi
-   premi **Registra**.
+1. Premi **Registra a mano**.
+2. In **Che cosa è stato registrato sul portale** scegli **Su un fatto del gestionale**.
+3. Nel campo **Fatto del gestionale** scrivi una parte del codice dell'operazione, del numero o
+   del nome del cliente o del fornitore, della botte, del lotto o della partita, al massimo 60
+   caratteri. L'elenco mostra i fatti senza riga della campagna in corso: per ognuno il fatto a
+   parole e, sotto, giorno, codice, soggetto, botte o lotto, quantità e motivo.
+4. Se il fatto non è tra i primi, premi **Altri fatti (… di …)** in fondo all'elenco.
+5. Scegli il fatto. Sotto il campo compaiono i suoi dati, e la **Data dell'operazione** prende il
+   giorno del fatto, se non l'hai già cambiata.
+6. Scrivi il **Numero dell'operazione SIAN**, controlla la **Data dell'operazione**, scrivi il
+   **Motivo** e premi **Registra**.
 
-Una chiave che non corrisponde a nessun fatto è rifiutata con "Nessun fatto del gestionale
-corrisponde alla chiave.". Le righe registrate **Senza un fatto del gestionale** non hanno una
-chiave da copiare. Una chiave scritta male è rifiutata con "Chiave della sorgente non valida.". Se l'ultima riga del fatto è già inviata, il
-programma risponde "La registrazione è già inviata.".
+Il campo cerca solo tra i [fatti senza riga](#fatti-senza-riga). Un fatto che ha una bozza, una
+riga confermata o in attesa della seconda conferma si registra dalla sua riga, come sopra. Se
+nessun fatto corrisponde compare "Nessun fatto senza riga trovato". Per un fatto di una campagna
+precedente parti dalla scheda **Fatti senza riga**, con il filtro **Dal**.
 
 ### Senza un fatto del gestionale
 
@@ -254,6 +257,104 @@ Per una classificazione, un cambio di categoria o un'operazione generica fatti s
 
 La riga diventa acquisita e conta nella giacenza del registro. Compare "Registrazione manuale
 salvata." e la riga si apre.
+
+Una T10, O0, T11 o O1 porta l'olio della botte a una categoria. Se per quella categoria la regola
+di qualità **Extra vergine e vergine senza analisi** o **Lampante senza analisi** è **Blocca**, serve
+un'analisi che la dimostri, su un campione della botte e dello stesso soggetto prelevato dal giorno
+dell'operazione in poi. Senza analisi compare "Senza analisi l'olio molito resta in attesa: registra
+la classificazione con l'analisi."; registra prima l'analisi (vedi
+[Classificazione e certificazione](/manuale/funzioni/sian/classificazione/)).
+
+### Con i quattro occhi
+
+Con la regola **Quattro occhi su ogni riga: un secondo utente conferma** accesa, una registrazione a
+mano non diventa subito acquisita. Nella finestra compare "Con i quattro occhi la registrazione a
+mano attende la conferma di un altro utente.", e dopo **Registra** compare "Registrazione a mano in
+attesa: la accetta la conferma di un altro utente (quattro occhi)."
+
+La riga passa a **Attende la seconda conferma**, nella scheda **Da rivedere**, con il badge "A mano:
+n. … del …", per esempio "A mano: n. 2026/123 del 29/12/26". Numero e data aspettano la seconda
+conferma.
+
+1. Chi ha registrato la riga legge nel suo pannello "Hai registrato a mano n. … del …: la accetta
+   la conferma di un altro utente.". Se ha sbagliato numero o data, su un fatto del gestionale
+   preme di nuovo **Registrata a mano** e la registra di nuovo: cambiano numero, data e motivo, e
+   la riga resta in attesa.
+2. Se la stessa persona preme **Conferma**, il programma risponde "La seconda conferma la dà un
+   altro utente.".
+3. Un altro utente che può confermare apre la riga, legge "Registrata a mano da … (n. … del …):
+   confermala per accettarla." e preme **Conferma**. La riga diventa **Acquisita**, con il badge
+   **A mano** e il **Numero dell'operazione SIAN**.
+
+La chiude con **Conferma** un utente che può confermare, diverso da chi l'ha registrata: anche chi
+aveva confermato la riga prima della registrazione a mano. Con **Ritira la conferma** una registrazione in attesa su un
+fatto torna in bozza; una registrata senza un fatto del gestionale viene scartata.
+
+Con la regola **Quattro occhi sulle rettifiche di righe già inviate** (attiva per impostazione
+predefinita) aspetta un secondo utente anche la registrazione a mano di un fatto che era già stato
+inviato, per esempio dopo un annullamento.
+
+## Fatti senza riga
+
+La scheda **Fatti senza riga** elenca i fatti del gestionale che non hanno una riga da cui
+registrarli a mano. Servono quando l'operazione è già sul portale SIAN e nel registro manca, o
+quando manca la bozza da inviare. La colonna **Motivo** dice perché:
+
+- **Nessuna riga**: il fatto non ha mai avuto una riga nel registro;
+- **Riga scartata**: l'ultima riga del fatto è stata scartata;
+- **Riga respinta**: l'ultima riga del fatto è **Respinta**;
+- **Annullata al SIAN**: l'ultima riga inviata del fatto è un annullamento.
+
+Non compaiono i fatti precedenti all'**Inizio del registro**, i fatti che non registrano nulla (per
+esempio una molitura senza olio), le righe registrate senza un fatto del gestionale e i fatti con una
+riga aperta o inviata e non annullata: quelli si registrano dalla loro riga.
+
+<!-- screenshot: sian-fatti-senza-riga | /sian_registry?tab=facts | admin | La scheda Fatti senza riga con i fatti della campagna in corso -->
+
+### Cercare un fatto
+
+1. Apri la scheda **Fatti senza riga**. L'elenco mostra i fatti della campagna in corso, in ordine di
+   data, a pagine.
+2. In **Cerca** scrivi una parte del codice, del cliente, del fornitore, della botte, del lotto o
+   della partita, al massimo 60 caratteri.
+3. Per un altro periodo scegli **Dal** e **Al**. **Dal** vuoto vuol dire dall'inizio della campagna
+   in corso.
+4. Per restringere l'elenco scegli il **Tipo di fatto**, per esempio **Molitura**, e il **Motivo**.
+
+Le colonne sono **Fatto**, **Data**, **Codice**, **Soggetto**, **Botte / lotto**, **Quantità** e
+**Motivo**. **Fatto** è scritto come la **Sorgente** della riga che il fatto avrebbe. **Apri il
+fatto** porta alla pagina del fatto, quando ne ha una. Se un filtro non va, il messaggio compare
+sotto il campo, per esempio "La data finale precede quella iniziale." sotto **Al**, e l'elenco dice
+"Correggi il filtro segnato per vedere i fatti.".
+
+### Registrare a mano un fatto dell'elenco
+
+**Registrata a mano** compare a chi può confermare secondo la regola **Chi conferma**.
+
+1. Sulla riga del fatto premi **Registrata a mano**. Si apre **Registrata a mano sul portale**, con la
+   **Sorgente** già scritta e non modificabile.
+2. Scrivi il **Numero dell'operazione SIAN**. La **Data dell'operazione** è il giorno del fatto:
+   cambiala se sul portale è diversa.
+3. Scrivi il **Motivo** e premi **Registra**.
+
+Compare "Registrazione manuale salvata.": la riga nasce **Acquisita**, con il badge **A mano**, e il
+fatto esce dall'elenco. Con i quattro occhi la riga aspetta un secondo utente (vedi
+[Con i quattro occhi](#con-i-quattro-occhi)).
+
+### Creare la bozza di un fatto
+
+**Crea la bozza** compare solo agli amministratori e solo sui fatti con motivo **Nessuna riga** o
+**Annullata al SIAN**. Su un tablet o in modalità touch è nel menu ⋯ della riga.
+
+1. Sulla riga del fatto premi **Crea la bozza**.
+
+Compare "Bozza creata per …: la trovi in «Da rivedere».". La bozza è del solo fatto scelto: rivedila e
+confermala come le altre (vedi [Registro SIAN](/manuale/funzioni/sian/registro/)). Se il fatto ha già
+una riga compare "… ha già una riga: nessuna bozza creata."; se non c'è più o non registra nulla,
+"… non c'è più o non registra nulla: nessuna bozza creata.".
+
+A differenza di **Ricrea bozze**, che lascia stare i fatti con una riga scartata, **Crea la bozza**
+vale anche per un fatto la cui registrazione è annullata al SIAN.
 
 ## Regole e controlli
 
@@ -278,6 +379,18 @@ salvata." e la riga si apre.
   portale** ("Segna prima l'invio come caricato sul portale.").
 - **Numero SIAN obbligatorio.** Una riga acquisita ha sempre il numero dell'operazione SIAN,
   anche se registrata a mano.
+- **I controlli valgono anche per le registrazioni a mano.** Un controllo bloccante rifiuta la
+  registrazione con "La riga non supera i controlli bloccanti: correggi quelli indicati e riprova." e
+  l'elenco dei controlli non superati (vedi [Controlli del registro](/manuale/funzioni/sian/controlli/)).
+- **Registrazione a mano tardiva.** Se il termine della riga è scaduto, la finestra mostra **Avvisi da
+  accettare** con **Termine di registrazione**. Spunta l'avviso, scegli il **Motivo della
+  registrazione tardiva** (**Malfunzionamento del SIAN attestato da AGEA** oppure **Altro motivo**:
+  non c'è una scelta predefinita), scrivi la **Spiegazione**, da 10 a 300 caratteri, e premi
+  **Accetta gli avvisi e registra**.
+- **Data della registrazione a mano.** Non futura e al massimo di un anno fa.
+- **Solo il Superuser spegne i quattro occhi.** Con una delle due regole dei quattro occhi accesa,
+  l'Amministratore legge sotto l'interruttore "Acceso: lo spegne solo un superuser." e non può
+  spegnerla. Chi spegne i quattro occhi potrebbe confermare da solo e poi riaccenderli.
 - **Il file resta nel programma.** Il contenuto del file e la sua impronta sha256 restano
   salvati nell'invio: si scaricano di nuovo quando serve.
 - **Esito "Acquisito con errori".** È uno stato del file previsto dal portale (guida SIAN v6
@@ -296,6 +409,12 @@ rettifica di un fatto che non esiste più. Scegli **Annullamento**.
 
 **"La registrazione è già inviata."** Stai registrando a mano un fatto la cui riga è già inviata.
 Se il portale ha un'altra registrazione, rettifica la riga.
+
+**"La seconda conferma la dà un altro utente."** Hai registrato a mano la riga con i quattro occhi
+accesi e provi a confermarla. La conferma la dà un collega che può confermare.
+
+**"Solo un superuser spegne i quattro occhi."** Un Amministratore ha provato a spegnere una regola dei
+quattro occhi. Chiedi al Superuser.
 
 **Non ho un file esiti.csv.** Il portale non produce il formato provvisorio. Usa **Esito riga per
 riga** e copia numero ed esito di ogni riga dal portale.

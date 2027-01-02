@@ -158,8 +158,8 @@ Chi conferma le registrazioni, i quattro occhi, le scadenze, la tolleranza dell'
 | Campo | Predefinito | Cosa decide |
 |---|---|---|
 | **Chi conferma** | **Amministratori** | Vedi [I ruoli configurabili](#i-ruoli-configurabili). |
-| **Quattro occhi su ogni riga: un secondo utente conferma** | spento | Acceso, una riga confermata attende la conferma di un secondo utente diverso. |
-| **Quattro occhi sulle rettifiche di righe già inviate** | acceso | |
+| **Quattro occhi su ogni riga: un secondo utente conferma** | spento | Acceso, una riga confermata o registrata a mano attende la conferma di un secondo utente diverso. Acceso, lo spegne solo il Superuser. |
+| **Quattro occhi sulle rettifiche di righe già inviate** | acceso | Acceso, una rettifica di una riga già inviata, anche registrata a mano, attende un secondo utente. Lo spegne solo il Superuser. |
 | **Giorni di preavviso** | 2 | Da 0 a 30: le righe che scadono entro questi giorni sono «in scadenza». Il termine di registrazione è quello della soglia di legge (6 giorni, o 7 senza banda larga). |
 | **Inizio del registro** | vuoto | Nessuna bozza per i fatti precedenti. Vuoto: tutti. |
 | **Tolleranza** (riquadro **Olio misurato**) | 0 % | Da 0 a 100, al massimo 2 decimali. Dopo una correzione dell'olio la riga del registro mostra **misurato ≠ registrato** se lo scostamento dall'olio misurato supera la tolleranza. Con 0 ogni correzione mostra il segnale. Serve solo a segnalare: non blocca la conferma né il file. Vedi [Olio misurato e olio registrato](/manuale/funzioni/sian/registro/#olio-misurato-e-olio-registrato). |
