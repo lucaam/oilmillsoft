@@ -289,8 +289,9 @@ def test_only_the_administrators_create_the_draft_of_a_fact(client, role):
 # --- the query budget -----------------------------------------------------------------------------------------
 
 
-# the facts of the period, the one query of their lines, then one fact without a line read and rendered
-QUERY_BUDGET = 33
+# the facts of the period, the one query of their lines, the millings and the transfers of the candidates, then the
+# fact of the page read and rendered
+QUERY_BUDGET = 35
 
 
 def _queries(client):
@@ -317,6 +318,28 @@ def test_the_millings_with_their_lines_cost_no_query_and_never_reach_their_fact(
     assert many == few
     with django_assert_max_num_queries(QUERY_BUDGET):
         _listed(client)
+
+
+def test_the_facts_without_a_line_are_read_for_the_page_only(client, monkeypatch):
+    keys = [_without_lines(_milling()[1])]
+    login(client, "office")
+    read = []
+    original = register.sources.spec_for
+    monkeypatch.setattr(register.sources, "spec_for", lambda source_key, **kwargs: read.append(source_key) or original(source_key, **kwargs))
+
+    def page():
+        read.clear()
+        with CaptureQueriesContext(connection) as captured:
+            response = client.get(FACTS, {"page_size": 1})
+        assert response.status_code == 200, response.content
+        return len(captured), response.json()["count"], [row["source_key"] for row in response.json()["results"]]
+
+    few, count, rows = page()
+    assert (count, rows, read) == (1, keys, keys)
+    keys.extend(_without_lines(_milling()[1]) for _ in range(5))
+    many, count, rows = page()
+    assert (count, rows, read) == (6, keys[:1], keys[:1])
+    assert many == few
 
 
 # --- 7. two entries by hand of the same fact ----------------------------------------------------------------

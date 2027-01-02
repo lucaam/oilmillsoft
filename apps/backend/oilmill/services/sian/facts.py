@@ -6,7 +6,16 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from ...models import BottlingRun, Campaign, Customer, QueueTicket, SianOperation, StorageTank, TankMovement
+from ...models import (
+    BottlingRun,
+    Campaign,
+    Customer,
+    MillingBatch,
+    QueueTicket,
+    SianOperation,
+    StorageTank,
+    TankMovement,
+)
 from ..common import day_iso, start_of, text
 from . import CANCEL, CANCELLED, OPEN_STATUSES, REJECTED, SENT_STATUSES, SianError, bodies, register, sources
 
@@ -73,19 +82,101 @@ def _related(specs) -> dict:
     }
 
 
-def _matches(source_key, spec, related, needle) -> bool:
-    customer = related["customer_id"].get(spec["customer_id"])
-    tank = related["tank_id"].get(spec["tank_id"])
-    run = related["bottling_run_id"].get(spec["bottling_run_id"])
-    ticket = related["ticket_id"].get(spec["ticket_id"])
-    texts = [source_key, spec["code"] or "", *((customer.customer_number, customer.full_name) if customer else ()),
-             *((tank.code, tank.name) if tank else ()), run.lot_code if run else "",
-             f"{ticket.queue_number} {ticket.campaign.label}" if ticket else ""]
-    return any(needle in (value or "").lower() for value in texts)
+def _groups(keys) -> dict:
+    return {key: sources.parse_key(key).groupdict() for key in keys}
+
+
+def _ids(groups, *names) -> set:
+    return {int(group[name]) for group in groups.values() for name in names if group.get(name)}
+
+
+def _silent_batches(keys) -> set:
+    """The keys of millings that register nothing: the modes a milling does not use, a milling with no oil (the rules
+    of ``sources.batch_spec``, read in one query)."""
+    groups = {key: group for key, group in _groups(keys).items() if group["batch"]}
+    batches = {row["id"]: row for row in MillingBatch.objects.filter(pk__in=_ids(groups, "batch")).values(
+        "id", "sian_mode", "own_codes", "oil_kg", "oil_liters", "storage_tank_id", "ticket__account")}
+    silent = set()
+    for key, group in groups.items():
+        batch = batches.get(int(group["batch"]))
+        if batch is None:
+            silent.add(key)
+            continue
+        oil = bool(batch["oil_kg"] and batch["oil_kg"] > 0) or bool(batch["oil_liters"] and batch["oil_liters"] > 0)
+        own = batch["ticket__account"] == QueueTicket.ACCOUNT_OWN and batch["sian_mode"] == MillingBatch.SIAN_MODE_OWN
+        mode = group["mode"]
+        if mode in sources.OWN_BATCH_CODES:
+            codes = ("B0", "B2") if batch["own_codes"] == MillingBatch.OWN_CODES_B0_B2 else ("B3",)
+            registers = own and batch["storage_tank_id"] is not None and mode in codes and (mode == "B0" or oil)
+        else:
+            registers = batch["ticket__account"] != QueueTicket.ACCOUNT_OWN and batch["sian_mode"] != MillingBatch.SIAN_MODE_OWN and oil
+        if not registers:
+            silent.add(key)
+    return silent
+
+
+def _silent_changes(keys, policy) -> set:
+    """The declassifications and the mixes that register nothing. A transfer whose line exists was synced with its
+    declassifications: those still without a line need none; the others, and the mixes (few), read their fact."""
+    groups = _groups(keys)
+    synced = set(SianOperation.objects.filter(source_key__in=[sources.movement_key(pk) for pk in _ids(groups, "declass")])
+                 .values_list("source_key", flat=True))
+    silent = set()
+    for key, group in groups.items():
+        if group["declass"]:
+            if sources.movement_key(group["declass"]) in synced or sources.spec_for(key, policy=policy) is None:
+                silent.add(key)
+        elif group["mix"] and sources.spec_for(key, policy=policy) is None:
+            silent.add(key)
+    return silent
+
+
+def _key_texts(keys) -> dict:
+    """``{key: [texts]}`` the search reads: the key, and the partita, subject, tank and lot of its fact (a query per kind)."""
+    from ...models import FinishedGoodsMovement, OilClassification, OilSettlement
+
+    groups = _groups(keys)
+    batches = MillingBatch.objects.select_related("ticket__campaign", "ticket__customer", "storage_tank").in_bulk(_ids(groups, "batch"))
+    moved = FinishedGoodsMovement.objects.in_bulk(_ids(groups, "fg_movement"))
+    runs = BottlingRun.objects.select_related("owner", "tank").in_bulk(
+        _ids(groups, "run", "ddt_run", "classification_run", "retail_run") | {item.run_id for item in moved.values()})
+    movements = TankMovement.objects.select_related("storage_tank", "owner", "ticket__campaign").in_bulk(
+        _ids(groups, "movement", "mix", "declass"))
+    settlements = OilSettlement.objects.select_related("ticket__campaign", "ticket__customer").in_bulk(_ids(groups, "settlement"))
+    classified = OilClassification.objects.select_related("tank", "owner").in_bulk(_ids(groups, "classification"))
+
+    def of(customer=None, tank=None, ticket=None, run=None):
+        return [*((customer.customer_number, customer.full_name) if customer else ()), *((tank.code, tank.name) if tank else ()),
+                f"{ticket.queue_number} {ticket.campaign.label}" if ticket else "", run.lot_code if run else ""]
+
+    texts = {}
+    for key, group in groups.items():
+        found = []
+        if group["batch"] and int(group["batch"]) in batches:
+            batch = batches[int(group["batch"])]
+            found = of(batch.ticket.customer, batch.storage_tank, batch.ticket)
+        elif any(group.get(name) for name in ("run", "ddt_run", "classification_run", "retail_run", "fg_movement")):
+            run_id = next((int(group[name]) for name in ("run", "ddt_run", "classification_run", "retail_run") if group.get(name)), None)
+            if run_id is None and int(group["fg_movement"]) in moved:
+                run_id = moved[int(group["fg_movement"])].run_id
+            run = runs.get(run_id)
+            found = of(run.owner, run.tank, run=run) if run is not None else []
+        elif any(group.get(name) for name in ("movement", "mix", "declass")):
+            movement = movements.get(int(group["movement"] or group["mix"] or group["declass"]))
+            found = of(movement.owner, movement.storage_tank, movement.ticket) if movement is not None else []
+        elif group["settlement"] and int(group["settlement"]) in settlements:
+            ticket = settlements[int(group["settlement"])].ticket
+            found = of(ticket.customer, ticket=ticket)
+        elif group["classification"] and int(group["classification"]) in classified:
+            item = classified[int(group["classification"])]
+            found = of(item.owner, item.tank)
+        texts[key] = [key, *found]
+    return texts
 
 
 def facts_without_line(params, *, policy=None) -> list:
-    """``[(source_key, reason, spec)]`` of the facts of ``params`` without a line to record from, by date."""
+    """``[(source_key, reason)]`` of the facts of ``params`` without a line to record from, by date; their fact is read
+    for a page only (``bodies_of``)."""
     policy = policy or register.policy_now()
     since, until = _period(params)
     kinds, reasons = _values(params.get("kind"), KINDS, "kind"), _values(params.get("reason"), REASONS, "reason")
@@ -97,7 +188,7 @@ def facts_without_line(params, *, policy=None) -> list:
     for moment, key in register._fact_keys(since=since, policy=policy):
         if (end is None or moment < end) and (not kinds or kind_of(key) in kinds):
             keys.setdefault(key, moment)
-    # one query drops the facts with a line to record from; only the others read their fact (spec_for)
+    # one query drops the facts with a line to record from
     rows = {}
     for key, revision, status, action in (SianOperation.objects.filter(source_key__in=list(keys)).order_by()
                                           .values_list("source_key", "revision", "status", "action")):
@@ -105,19 +196,21 @@ def facts_without_line(params, *, policy=None) -> list:
     found = []
     for key in keys:
         reason = reason_of(rows.get(key, []))
-        if reason is None or (reasons and reason not in reasons):
-            continue
-        spec = sources.spec_for(key, policy=policy)
-        if spec is not None:
-            found.append((key, reason, spec))
+        if reason is not None and (not reasons or reason in reasons):
+            found.append((key, reason))
+    candidates = [key for key, _reason in found]
+    silent = _silent_batches(candidates) | _silent_changes(candidates, policy)
+    found = [item for item in found if item[0] not in silent]
     if needle:
-        related = _related([spec for _key, _reason, spec in found])
-        found = [item for item in found if _matches(item[0], item[2], related, needle)]
+        texts = _key_texts([key for key, _reason in found])
+        found = [item for item in found if any(needle in (value or "").lower() for value in texts[item[0]])]
     return found
 
 
-def bodies_of(page) -> list:
-    """The facts of ``page`` as the API gives them."""
+def bodies_of(page, *, policy=None) -> list:
+    """The facts of ``page`` as the API gives them (a fact that turns out to register nothing is left out)."""
+    policy = policy or register.policy_now()
+    page = [(key, reason, spec) for key, reason in page if (spec := sources.spec_for(key, policy=policy)) is not None]
     # the line each fact would make, unsaved (as register.fresh_copy): its source is the one of its future line
     lines = [register._new_line(spec, actor=None) for _key, _reason, spec in page]
     related = _related([spec for _key, _reason, spec in page])
