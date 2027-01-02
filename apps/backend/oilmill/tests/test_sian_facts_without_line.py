@@ -120,6 +120,20 @@ def _transfer(actor):
     return movements[0]
 
 
+def test_a_declassification_discarded_is_listed_though_its_transfer_has_a_line(client):
+    admin = UserFactory(role="admin")
+    source, dop_tank, customer, dop_owner = tank(), tank(), producer(), producer()
+    deposit(source, customer=customer, kg="100.00", actor=admin)
+    deposit(dop_tank, customer=dop_owner, kg="50.00", actor=admin,
+            weighing_fields={"certification": "dop", "certification_name": "Terra di Bari"})
+    movements, _warnings = stock.transfer(from_tank=source, to_tank=dop_tank, owner=customer, kg=D("10.00"),
+                                          reason="Travaso nella botte del DOP", actor=admin, acknowledge=["tank_mixed_origin"])
+    key = f"declass:{movements[0].id}:dst:{dop_owner.id}"
+    assert line(f"movement:{movements[0].id}").status == "draft"  # the transfer has its line
+    review.discard(line(key).id, reason="Declassamento da rifare sul portale", actor=admin)
+    assert _reasons(login(client, "office"), kind="declass") == {key: "discarded"}
+
+
 def test_the_list_starts_with_the_current_campaign_and_filters_by_period_kind_reason_and_text(client):
     _batch, june = _milling(when=datetime(2026, 6, 20, 10, 0, tzinfo=ROME))  # the campaign 2025/26
     _without_lines(june)

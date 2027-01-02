@@ -315,6 +315,8 @@ def confirm(ids, *, actor, acknowledge=None, deadline_reason=None):
         results = {}
         while active:
             round_results = run_checks(list(active.values()), policy=policy, request_ids=set(active))
+            round_results = {line_id: manual_results(line_results) if register.manual_pending(active[line_id]) else line_results
+                             for line_id, line_results in round_results.items()}
             results.update(round_results)
             dropped = set()
             for line_id, line_results in round_results.items():
@@ -390,7 +392,8 @@ def _immutable(line):
 
 
 def unconfirm(pk, *, reason, actor):
-    """A line ``confirmed`` or ``awaiting_second``, not exported yet, back to ``draft``."""
+    """A line ``confirmed`` or ``awaiting_second``, not exported yet, back to ``draft``; an entry by hand waiting for
+    its second user is withdrawn (``sian.manual_withdrawn`` with the number withdrawn)."""
     reason = clean_reason(reason)
     with transaction.atomic():
         line = line_for_update(pk)
@@ -399,12 +402,20 @@ def unconfirm(pk, *, reason, actor):
         if line.status not in (CONFIRMED, AWAITING_SECOND):
             raise SianError(409, "not_confirmed", "La riga non è confermata.", operation_id=line.id, current_status=line.status)
         before = register.audit_data(line)
+        pending = register.manual_pending(line)
         # an entry by hand of no fact waiting for its second user is withdrawn: as a draft it would leave in a file
         line.status = CANCELLED if sources.is_manual_key(line.source_key) else DRAFT
         register.clear_confirmation(line)
         line.save()
-        audit("sian.unconfirmed", {**register.audit_data(line), "previous_status": before["status"], "reason": reason},
-              actor=actor, target=line, before=before, after=register.audit_data(line))
+        if pending is not None:
+            # the operation the office said was on the portal leaves the register: who, why and which number
+            audit("sian.manual_withdrawn", {**register.audit_data(line), "previous_status": before["status"], "reason": reason,
+                                            "sian_operation_number": pending["sian_operation_number"],
+                                            "operation_date": pending["operation_date"]},
+                  actor=actor, target=line, before=before, after=register.audit_data(line))
+        else:
+            audit("sian.unconfirmed", {**register.audit_data(line), "previous_status": before["status"], "reason": reason},
+                  actor=actor, target=line, before=before, after=register.audit_data(line))
         register.publish([line.id], actor=actor)
     return line
 
@@ -534,11 +545,8 @@ def _late_reason(line, data, policy):
         return None
     acknowledged = _parse_acknowledge(data.get("acknowledge"))
     reason = _deadline_reason(data.get("deadline_reason"))
-    warning = {"code": "deadline", "severity": checks.severity("deadline", policy, line), "passed": False,
-               "message": "Registrazione tardiva: il termine è scaduto.", "due_date": line.due_date.isoformat(), "days_late": late,
-               "reason_codes": list(checks.DEADLINE_REASON_CODES)}
-    if warning["severity"] == checks.BLOCK:
-        raise SianError(409, "check_failed", "La riga non supera i controlli bloccanti.", checks=[warning])
+    warning = {"code": "deadline", "severity": checks.WARN, "passed": False, "message": "Registrazione tardiva: il termine è scaduto.",
+               "due_date": line.due_date.isoformat(), "days_late": late, "reason_codes": list(checks.DEADLINE_REASON_CODES)}
     if "deadline" in acknowledged and reason is not None:
         return reason
     if "deadline" in acknowledged:
@@ -558,9 +566,15 @@ def _accept_pending(line, *, actor):
                  reason=pending["reason"])
 
 
+def manual_results(results) -> list:
+    """The checks of an entry by hand: its deadline is a warning whatever the policy, asking the reason of the delay."""
+    # the operation is on the portal already: refusing it would leave the register without it
+    return [{**result, "severity": checks.WARN} if result["code"] == "deadline" else result for result in results]
+
+
 def _block_checks(line, policy):
     """The checks of the line recorded by hand (saved, in the caller's transaction): a failed ``block`` refuses it."""
-    results = run_checks([line], policy=policy, request_ids={line.id})[line.id]
+    results = manual_results(run_checks([line], policy=policy, request_ids={line.id})[line.id])
     blocks = checks.failed(results, checks.BLOCK)
     if blocks:
         raise SianError(409, "check_failed", "La riga non supera i controlli bloccanti.", checks=blocks)

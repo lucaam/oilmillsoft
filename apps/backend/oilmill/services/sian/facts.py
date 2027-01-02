@@ -16,6 +16,7 @@ from ...models import (
     StorageTank,
     TankMovement,
 )
+from .. import countries
 from ..common import day_iso, start_of, text
 from . import CANCEL, CANCELLED, OPEN_STATUSES, REJECTED, SENT_STATUSES, SianError, bodies, register, sources
 
@@ -95,7 +96,7 @@ def _silent_batches(keys) -> set:
     of ``sources.batch_spec``, read in one query)."""
     groups = {key: group for key, group in _groups(keys).items() if group["batch"]}
     batches = {row["id"]: row for row in MillingBatch.objects.filter(pk__in=_ids(groups, "batch")).values(
-        "id", "sian_mode", "own_codes", "oil_kg", "oil_liters", "storage_tank_id", "ticket__account")}
+        "id", "sian_mode", "own_codes", "oil_kg", "oil_liters", "storage_tank_id", "ticket__account", "ticket__olives_kg")}
     silent = set()
     for key, group in groups.items():
         batch = batches.get(int(group["batch"]))
@@ -107,7 +108,9 @@ def _silent_batches(keys) -> set:
         mode = group["mode"]
         if mode in sources.OWN_BATCH_CODES:
             codes = ("B0", "B2") if batch["own_codes"] == MillingBatch.OWN_CODES_B0_B2 else ("B3",)
-            registers = own and batch["storage_tank_id"] is not None and mode in codes and (mode == "B0" or oil)
+            olives = bool(batch["ticket__olives_kg"] and batch["ticket__olives_kg"] > 0)
+            registers = (own and batch["storage_tank_id"] is not None and mode in codes and (mode == "B0" or oil)
+                         and (mode == "B2" or olives))
         else:
             registers = batch["ticket__account"] != QueueTicket.ACCOUNT_OWN and batch["sian_mode"] != MillingBatch.SIAN_MODE_OWN and oil
         if not registers:
@@ -115,63 +118,147 @@ def _silent_batches(keys) -> set:
     return silent
 
 
-def _silent_changes(keys, policy) -> set:
-    """The declassifications and the mixes that register nothing. A transfer whose line exists was synced with its
-    declassifications: those still without a line need none; the others, and the mixes (few), read their fact."""
-    groups = _groups(keys)
+def _silent_uncertain(found, policy) -> set:
+    """The facts of ``found`` (``[(key, reason)]``) of the kinds whose register line rests on quantities read from their
+    fact (a declassification, a labelling, the O0 of a lot, an S0): they read it. A transfer whose line exists was
+    synced with its declassifications: those that never had a line need none."""
+    reasons = dict(found)
+    groups = _groups(reasons)
     synced = set(SianOperation.objects.filter(source_key__in=[sources.movement_key(pk) for pk in _ids(groups, "declass")])
                  .values_list("source_key", flat=True))
     silent = set()
     for key, group in groups.items():
-        if group["declass"]:
-            if sources.movement_key(group["declass"]) in synced or sources.spec_for(key, policy=policy) is None:
-                silent.add(key)
-        elif group["mix"] and sources.spec_for(key, policy=policy) is None:
+        if group["declass"] and reasons[key] == NONE and sources.movement_key(group["declass"]) in synced:
             silent.add(key)
+        elif group["declass"] or group["run_step"] or group["classification_run"] or group["retail_run"]:
+            if sources.spec_for(key, policy=policy) is None:
+                silent.add(key)
     return silent
 
 
 def _key_texts(keys) -> dict:
-    """``{key: [texts]}`` the search reads: the key, and the partita, subject, tank and lot of its fact (a query per kind)."""
-    from ...models import FinishedGoodsMovement, OilClassification, OilSettlement
+    """``{key: [texts]}`` the search reads: the key, the code of its line and the partita, subject, tank and lot of its
+    fact, read with a query per kind (sources' rules for the codes)."""
+    from ...models import (
+        BulkOilSaleLine,
+        DeliveryNote,
+        DopCertification,
+        FinishedGoodsMovement,
+        OilClassification,
+        OilPurchase,
+        OilSettlement,
+        OliveIntake,
+        PomaceMovement,
+    )
 
     groups = _groups(keys)
     batches = MillingBatch.objects.select_related("ticket__campaign", "ticket__customer", "storage_tank").in_bulk(_ids(groups, "batch"))
-    moved = FinishedGoodsMovement.objects.in_bulk(_ids(groups, "fg_movement"))
+    moved = FinishedGoodsMovement.objects.select_related("counterparty").in_bulk(_ids(groups, "fg_movement"))
     runs = BottlingRun.objects.select_related("owner", "tank").in_bulk(
         _ids(groups, "run", "ddt_run", "classification_run", "retail_run") | {item.run_id for item in moved.values()})
-    movements = TankMovement.objects.select_related("storage_tank", "owner", "ticket__campaign").in_bulk(
+    notes = DeliveryNote.objects.select_related("customer").in_bulk(_ids(groups, "ddt"))
+    movements = TankMovement.objects.select_related("storage_tank", "owner", "ticket__campaign", "ticket__customer").in_bulk(
         _ids(groups, "movement", "mix", "declass"))
+    bought = {row.load_movement_id: row.supplier for row in OilPurchase.objects.select_related("supplier").filter(
+        load_movement_id__in=_ids(groups, "movement"))}
+    owners = Customer.objects.in_bulk({int(group["declass_side"].split(":")[1]) for group in groups.values()
+                                       if group["declass_side"] and group["declass_side"].split(":")[-1].isdigit()})
     settlements = OilSettlement.objects.select_related("ticket__campaign", "ticket__customer").in_bulk(_ids(groups, "settlement"))
     classified = OilClassification.objects.select_related("tank", "owner").in_bulk(_ids(groups, "classification"))
+    sales = BulkOilSaleLine.objects.select_related("sale__buyer", "sale__recipient", "tank").in_bulk(_ids(groups, "sale"))
+    pomace = PomaceMovement.objects.select_related("owner", "counterparty").in_bulk(_ids(groups, "pomace"))
+    counted = dict(PomaceMovement.objects.filter(inventory_id__in=_ids(groups, "pomace_inventory"),
+                                                 kind__in=[PomaceMovement.KIND_LOSS, PomaceMovement.KIND_SURPLUS])
+                   .values_list("inventory_id", "kind"))
+    intakes = OliveIntake.objects.select_related("supplier").in_bulk(_ids(groups, "intake"))
+    suppliers = Customer.objects.in_bulk(_ids(groups, "intake_day_supplier"))
+    certified = DopCertification.objects.select_related("tank").in_bulk(_ids(groups, "dop_cert"))
 
-    def of(customer=None, tank=None, ticket=None, run=None):
-        return [*((customer.customer_number, customer.full_name) if customer else ()), *((tank.code, tank.name) if tank else ()),
-                f"{ticket.queue_number} {ticket.campaign.label}" if ticket else "", run.lot_code if run else ""]
+    def of(code="", *customers, tank=None, ticket=None, run=None):
+        found = [code or ""]
+        for customer in customers:
+            if customer is not None:
+                found.extend((customer.customer_number, customer.full_name))
+        return [*found, *((tank.code, tank.name) if tank else ()), f"{ticket.queue_number} {ticket.campaign.label}" if ticket else "",
+                run.lot_code if run else ""]
 
-    texts = {}
-    for key, group in groups.items():
-        found = []
-        if group["batch"] and int(group["batch"]) in batches:
-            batch = batches[int(group["batch"])]
-            found = of(batch.ticket.customer, batch.storage_tank, batch.ticket)
-        elif any(group.get(name) for name in ("run", "ddt_run", "classification_run", "retail_run", "fg_movement")):
-            run_id = next((int(group[name]) for name in ("run", "ddt_run", "classification_run", "retail_run") if group.get(name)), None)
-            if run_id is None and int(group["fg_movement"]) in moved:
-                run_id = moved[int(group["fg_movement"])].run_id
-            run = runs.get(run_id)
-            found = of(run.owner, run.tank, run=run) if run is not None else []
-        elif any(group.get(name) for name in ("movement", "mix", "declass")):
-            movement = movements.get(int(group["movement"] or group["mix"] or group["declass"]))
-            found = of(movement.owner, movement.storage_tank, movement.ticket) if movement is not None else []
-        elif group["settlement"] and int(group["settlement"]) in settlements:
-            ticket = settlements[int(group["settlement"])].ticket
-            found = of(ticket.customer, ticket=ticket)
-        elif group["classification"] and int(group["classification"]) in classified:
-            item = classified[int(group["classification"])]
-            found = of(item.owner, item.tank)
-        texts[key] = [key, *found]
-    return texts
+    def lot(run, code):
+        return of(code, run.owner, tank=run.tank, run=run) if run is not None else []
+
+    def item(key, group):
+        number = int(next(value for name, value in group.items() if value and value.isdigit()))
+        if group["batch"]:
+            batch = batches.get(number)
+            return of(group["mode"], batch.ticket.customer, tank=batch.storage_tank, ticket=batch.ticket) if batch else []
+        if group["run"]:
+            run = runs.get(number)
+            if run is None:
+                return []
+            third = run.owner_id is not None
+            code = ("TL2" if third else "L2") if group["run_step"] else (("TL" if run.labelled else "TL1") if third else (
+                "L" if run.labelled else "L1"))
+            return lot(run, code)
+        if group["ddt"]:
+            note, run = notes.get(number), runs.get(int(group["ddt_run"]))
+            if note is None or run is None:
+                return []
+            code = "T9" if run.owner_id is not None else sources.lot_sale_code(note.customer)
+            return [*lot(run, code), *of("", note.customer)]
+        if group["classification_run"]:
+            run = runs.get(int(group["classification_run"]))
+            return lot(run, "T10" if run is not None and run.owner_id is not None else "O0")
+        if group["classification"]:
+            found = classified.get(number)
+            if found is None:
+                return []
+            pending = found.category_from == "pending"
+            code = ("T10" if pending else "T11") if found.owner_id else ("O0" if pending else "O1")
+            return of(code, found.owner, tank=found.tank)
+        if group["retail_run"]:
+            return lot(runs.get(int(group["retail_run"])), "S0")
+        if group["fg_movement"]:
+            found = moved.get(number)
+            if found is None:
+                return []
+            return [*lot(runs.get(found.run_id), sources.FG_CODES.get(found.kind, "")), *of("", found.counterparty)]
+        if group["movement"] or group["mix"] or group["declass"]:
+            found = movements.get(number)
+            if found is None:
+                return []
+            # the owner of the oil moved, the supplier of a purchase, the owner of the oil a declassification changes
+            side = group["declass_side"] or ""
+            subjects = (found.owner, found.ticket.customer if found.ticket_id else None, bought.get(found.id),
+                        owners.get(int(side.split(":")[1])) if side.split(":")[-1].isdigit() else None)
+            return of("", *subjects, tank=found.storage_tank, ticket=found.ticket)
+        if group["settlement"]:
+            found = settlements.get(number)
+            return of("C4", found.ticket.customer, ticket=found.ticket) if found else []
+        if group["sale"]:
+            found = sales.get(number)
+            if found is None:
+                return []
+            return of(sources.sale_subject(found.sale)[0], found.sale.buyer, found.sale.recipient, tank=found.tank)
+        if group["pomace"]:
+            found = pomace.get(number)
+            if found is None:
+                return []
+            code, suggested = sources.pomace_code(found)
+            return of(code or suggested, found.owner, found.counterparty)
+        if group["pomace_inventory"]:
+            kind = counted.get(number)
+            return of("G6" if kind == PomaceMovement.KIND_LOSS else "G7" if kind else "")
+        if group["intake"]:
+            found = intakes.get(number)
+            return of(sources.intake_code(found), found.supplier) if found else []
+        if group["intake_day"]:
+            supplier = suppliers.get(int(group["intake_day_supplier"]))
+            return of(sources.INTAKE_CODES[countries.counterparty_area(supplier)], supplier) if supplier else []
+        if group["dop_cert"]:
+            found = certified.get(number)
+            return of("C9", tank=found.tank) if found else []
+        return []
+
+    return {key: [key, *item(key, group)] for key, group in groups.items()}
 
 
 def facts_without_line(params, *, policy=None) -> list:
@@ -199,7 +286,7 @@ def facts_without_line(params, *, policy=None) -> list:
         if reason is not None and (not reasons or reason in reasons):
             found.append((key, reason))
     candidates = [key for key, _reason in found]
-    silent = _silent_batches(candidates) | _silent_changes(candidates, policy)
+    silent = _silent_batches(candidates) | _silent_uncertain(found, policy)
     found = [item for item in found if item[0] not in silent]
     if needle:
         texts = _key_texts([key for key, _reason in found])
