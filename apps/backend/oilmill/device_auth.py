@@ -13,7 +13,6 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import authentication, exceptions
-from rest_framework.permissions import BasePermission
 
 from .models import DeviceToken, UserProfile
 
@@ -99,18 +98,3 @@ class DeviceTokenAuthentication(authentication.BaseAuthentication):
 def device_has_scope(request, scope) -> bool:
     token = getattr(request, "auth", None)
     return isinstance(token, DeviceToken) and scope in (token.scopes or [])
-
-
-class DeviceScope(BasePermission):
-    """Device tokens must carry ``scope``; session users fall through to the view's role checks."""
-
-    scope = ""
-
-    def has_permission(self, request, view):
-        if isinstance(getattr(request, "auth", None), DeviceToken):
-            return device_has_scope(request, self.scope)
-        return True
-
-
-def device_scope(scope):
-    return type("DeviceScopeRequired", (DeviceScope,), {"scope": scope})
