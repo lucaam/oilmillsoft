@@ -914,9 +914,12 @@ describe('WeighingsPage', () => {
     fireEvent.click(within(flyout).getByTestId('manual-weighing-tare-mode-manual'))
     fireEvent.change(within(flyout).getByTestId('manual-weighing-tare'), { target: { value: '20' } })
     fireEvent.click(within(flyout).getByTestId('manual-weighing-submit'))
-    const confirmed = within(flyout).getByTestId('manual-weighing-tare-confirmed')
-    await waitFor(() => expect(confirmed).toHaveFocus())
-    expect(confirmed).toHaveAttribute('aria-invalid', 'true')
+    // read afresh at each try: the focus and the error mark land on the checkbox in the same wait
+    await waitFor(() => {
+      const confirmed = within(flyout).getByTestId('manual-weighing-tare-confirmed')
+      expect(confirmed).toHaveFocus()
+      expect(confirmed).toHaveAttribute('aria-invalid', 'true')
+    })
     expect(within(flyout).getByText('Conferma la tara manuale per continuare.')).toBeInTheDocument()
     expect(requests().some((request) => request.url.endsWith('/weighings/manual/'))).toBe(false)
   })
