@@ -8,7 +8,17 @@ from datetime import date, timedelta
 import pytest
 from django.utils import timezone
 
-from oilmill.models import AdminPolicy, Campaign, PomaceMovement, QueueTicket, SianOperation
+from oilmill.models import (
+    AdminPolicy,
+    BulkOilSaleLine,
+    Campaign,
+    OilPurchase,
+    PomaceInventory,
+    PomaceMovement,
+    QueueTicket,
+    SianOperation,
+    TankMovement,
+)
 from oilmill.services import bottling, bulk_oil, delivery_notes, finished_goods, molenda, pomace, stock
 from oilmill.services.sian import certifications, classifications, facts, register, sources
 from oilmill.tests import own_account_helpers as own
@@ -17,7 +27,7 @@ from oilmill.tests import retail_helpers
 from oilmill.tests.bottling_helpers import criteria_lot, ddt, mill_data
 from oilmill.tests.factories import UserFactory
 from oilmill.tests.label_helpers import mill_lot, mill_oil
-from oilmill.tests.sian_helpers import NOW, TODAY, D, complete, deposit, producer, tank
+from oilmill.tests.sian_helpers import NOW, TODAY, D, complete, deposit, login, producer, tank
 from oilmill.tests.stock_helpers import price_list
 
 pytestmark = pytest.mark.django_db
@@ -198,3 +208,63 @@ def test_the_facts_without_a_line_of_each_kind_are_those_whose_fact_registers_a_
             from oilmill.models import Customer
 
             assert key in _searched(Customer.objects.get(pk=spec["customer_id"]).customer_number), key
+
+
+# --- a fact of the period that registers nothing is never counted ----------------------------------------------------
+
+
+def _sale_movement_reversed():
+    _sale()
+    sold = BulkOilSaleLine.objects.get()
+    stock.reverse_all(stock.live(TankMovement.objects.filter(pk=sold.tank_movement_id)), reason="Scarico stornato dalla vendita",
+                      actor=own.office())
+    return sources.sale_key(sold.id)
+
+
+def _inventory_difference_reversed():
+    _pomace()
+    inventory = PomaceInventory.objects.get()
+    difference = PomaceMovement.objects.get(inventory=inventory, kind__in=[PomaceMovement.KIND_LOSS, PomaceMovement.KIND_SURPLUS])
+    pomace._reversal_of(difference, reason="Differenza stornata a mano", actor=None)
+    return sources.pomace_inventory_key(inventory.pk)
+
+
+def _purchase_voided_with_its_load():
+    purchase, _warnings = bulk_oil.record_oil_purchase({"supplier_id": own.supplier().id, "tank_id": own.tank().id, "kg": "500.00",
+                                                        "category": "evo"}, actor=own.office())
+    OilPurchase.objects.filter(pk=purchase.pk).update(voided_at=timezone.now(), void_reason="Acquisto annullato per errore")
+    return sources.movement_key(purchase.load_movement_id)
+
+
+def _transfer_without_its_load():
+    admin, source, customer = _admin(), tank(), producer()
+    deposit(source, customer=customer, kg="100.00", actor=admin)
+    (out, into), _warnings = stock.transfer(from_tank=source, to_tank=tank(), owner=customer, kg=D("10.00"),
+                                            reason="Travaso nella botte vuota", actor=admin)
+    stock.reverse_all([into], reason="Carico stornato dal travaso", actor=admin)
+    return sources.movement_key(out.id)
+
+
+# states no service makes today (a void reverses the movements with it), kept out of the count all the same
+SILENT = {
+    "sale_movement_reversed": _sale_movement_reversed, "inventory_difference_reversed": _inventory_difference_reversed,
+    "purchase_voided_with_its_load": _purchase_voided_with_its_load, "transfer_without_its_load": _transfer_without_its_load,
+}
+
+
+@pytest.mark.parametrize("name", list(SILENT))
+def test_the_count_of_the_facts_is_the_rows_of_all_its_pages_when_a_fact_of_the_period_registers_nothing(client, name):
+    silent = SILENT[name]()
+    SianOperation.objects.all().delete()
+    assert sources.spec_for(silent) is None
+    login(client, "office")
+    rows, counts, page = [], set(), 1
+    while page:
+        response = client.get("/api/v1/sian/facts-without-line/", {"since": SINCE.isoformat(), "page_size": 1, "page": page})
+        assert response.status_code == 200, response.content
+        body = response.json()
+        counts.add(body["count"])
+        rows.extend(row["source_key"] for row in body["results"])
+        page = page + 1 if body["next"] else None
+    assert silent not in rows
+    assert counts == {len(rows)}
