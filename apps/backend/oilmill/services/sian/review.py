@@ -369,7 +369,8 @@ def confirm(ids, *, actor, acknowledge=None, deadline_reason=None):
             for line_id in dropped:
                 active.pop(line_id)
         now = _now()
-        confirmed = sorted(active.values(), key=lambda line: (line.operation_date, line.id))
+        # the numbers of the lines confirmed together follow the register's order (the file's)
+        confirmed = sorted(active.values(), key=ledger.order_key)
         for line in confirmed:
             before = register.audit_data(line)
             warnings = [result["code"] for result in checks.failed(results[line.id], checks.WARN)]

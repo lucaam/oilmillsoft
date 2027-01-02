@@ -140,18 +140,28 @@ def _classified_at_nine(oil):
 
 
 def test_a_classification_before_the_exit_classifies_all_the_oil_and_the_exit_leaves_extra_vergine(oil):
+    # the T6 confirmed first, «in attesa», before the classification was recorded: it keeps its number
+    assert {row["outcome"] for row in _confirm([oil.t0b, line(oil.t6_key)], oil.admin).values()} == {"confirmed"}
+    first_seq = line(oil.t6_key).registration_seq
     item = _classified_at_nine(oil)
     assert (item.classified_at, str(item.kg)) == (datetime(2026, 11, 25, 9, 0, tzinfo=ROME), "1000.00")
-    assert line(oil.t6_key).category == "evo"
-    t10 = line(sources.classification_key(item.id))
-    t6 = line(oil.t6_key)
-    # the T6 confirmed first, with the T10: the file still has the T10 first
-    assert _confirm([oil.t0b], oil.admin)[oil.t0b.id]["outcome"] == "confirmed"
-    outcomes = _confirm([t6, t10], oil.admin)
+    t6, t10 = line(oil.t6_key), line(sources.classification_key(item.id))
+    assert (t6.category, t6.status, t6.registration_seq) == ("evo", "draft", first_seq)
+    outcomes = _confirm([t10, t6], oil.admin)
     assert {outcome["outcome"] for outcome in outcomes.values()} == {"confirmed"}
     assert outcomes[t6.id]["registration_seq"] < outcomes[t10.id]["registration_seq"]
     assert _register(oil) == {"evo": "600.00"}
+    # the file follows the facts: the T10 first, though the T6 has the lower number
     assert _file_codes([oil.t0b, t6, t10], oil.admin) == ["T0B", "T10", "T6"]
+
+
+def test_the_lines_confirmed_together_take_their_numbers_in_the_order_of_the_register(oil):
+    item = _classified_at_nine(oil)
+    _confirm([oil.t0b], oil.admin)
+    t6, t10 = line(oil.t6_key), line(sources.classification_key(item.id))
+    assert t6.id < t10.id
+    outcomes = _confirm([t6, t10], oil.admin)
+    assert outcomes[t10.id]["registration_seq"] < outcomes[t6.id]["registration_seq"]
 
 
 def test_the_t6_confirmed_alone_before_the_t10_of_a_classification_before_it_is_refused(oil):
