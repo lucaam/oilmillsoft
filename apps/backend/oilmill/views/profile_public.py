@@ -255,7 +255,7 @@ def public_link_unlock(request, token):
 
         customer = link.weighing.customer
         if customer is None or not customer.birth_date:
-            return error_response("Dati cliente non disponibili", "unlock_unavailable", status.HTTP_404_NOT_FOUND)
+            return error_response("Dati cliente non disponibili.", "unlock_unavailable", status.HTTP_404_NOT_FOUND)
 
         if customer.birth_date == birth_date:
             # The counters are left alone, as a correct PIN leaves them (services.portal): they
@@ -272,4 +272,4 @@ def public_link_unlock(request, token):
         link.save(update_fields=["unlock_failures", "unlock_locked_until"])
         if locks:  # the office sees it (audit and the staff event portal.locked) and reissues the link
             portal_service.record_lockout(link, actor=request.user, path="birth_date")
-    return error_response("Data di nascita non corrisponde", "birth_date_mismatch", status.HTTP_403_FORBIDDEN)
+    return error_response("Data di nascita non corrisponde.", "birth_date_mismatch", status.HTTP_403_FORBIDDEN)
