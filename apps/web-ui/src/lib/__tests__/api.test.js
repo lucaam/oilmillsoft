@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { getNetworkState, networkStatus, onProbeRequest, resetNetworkForTests, toServerIso } from '../../offline/network'
+import { setBrowserOnline } from '../../test/network'
 import {
   ApiError,
   NetworkError,
@@ -316,7 +317,7 @@ describe('a throttled request (429)', () => {
 
 describe('apiFetch offline (fase-2-ux-offline.md §3.1)', () => {
   it('refuses locally a write that is online only, without sending anything', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
     for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
@@ -326,7 +327,7 @@ describe('apiFetch offline (fase-2-ux-offline.md §3.1)', () => {
   })
 
   it('still reads, and lets the outbox send what is offline capable', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, headers: new Headers(), json: async () => ({}) })
     vi.stubGlobal('fetch', fetchMock)
     await apiFetch('/queue-tickets/')

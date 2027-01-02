@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, NetworkError, OfflineError, describeError } from '../../lib/api'
 import { memoryStore } from '../db'
 import { uuidv4 } from '../ids'
-import { isBrowserOffline, resetNetworkForTests } from '../network'
+import { isBrowserOffline } from '../network'
 import { autoResolve, createSubmit } from '../operations'
 import { project } from '../projections'
 import { OCCURRED_AT_MARGIN_MS, OCCURRED_AT_WINDOW_MS, TTL_MS, classify, createOutbox } from '../outbox'
+import { setBrowserOnline } from '../../test/network'
 
 const START = Date.parse('2026-11-12T10:00:00+01:00')
 
@@ -48,7 +49,7 @@ const operation = (overrides = {}) => ({
 
 describe('MEDIO 1: a done operation hands its version to the ones waiting on it', () => {
   it('assign answers version 4, validate fails on the network, then goes out with "4" even after the assign is gone', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     let validateFails = true
     const { outbox, submit, calls } = harness((request) => {
       if (request.path.endsWith('/assign-customer/')) return ok({ id: 9, version: 4 })
@@ -57,7 +58,7 @@ describe('MEDIO 1: a done operation hands its version to the ones waiting on it'
     })
     const assign = await submit('weighing.assign_customer', { weighingId: 9, version: 3, customerId: 4 }, { user: forklift })
     const validate = await submit('weighing.validate', { weighingId: 9, version: 3 }, { user: forklift })
-    resetNetworkForTests({ browserOnline: true })
+    setBrowserOnline(true)
     outbox.bindUser(forklift.id)
     await outbox.flush()
     expect(calls.map((call) => call.path)).toEqual(['/weighings/9/assign-customer/', '/weighings/9/validate/'])
@@ -70,7 +71,7 @@ describe('MEDIO 1: a done operation hands its version to the ones waiting on it'
   })
 
   it('resolves the id of an offline creation into the validation, which no longer needs the creation to exist', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     let validateFails = true
     const { outbox, submit, calls } = harness((request) => {
       if (request.path === '/weighings/manual/') return ok({ id: 77, version: 1, queue_ticket_id: 10 }, 201)
@@ -79,7 +80,7 @@ describe('MEDIO 1: a done operation hands its version to the ones waiting on it'
     })
     const created = await submit('weighing.create_manual', { fields: { customer_id: 3, gross_kg: '400' } }, { user: forklift })
     const validate = await submit('weighing.validate', { weighingOpId: created.opId }, { user: forklift })
-    resetNetworkForTests({ browserOnline: true })
+    setBrowserOnline(true)
     outbox.bindUser(forklift.id)
     await outbox.flush()
     expect(await outbox.get(validate.opId)).toMatchObject({ dependsOn: [], request: { path: '/weighings/77/validate/', ifMatch: '1' } })
@@ -91,12 +92,12 @@ describe('MEDIO 1: a done operation hands its version to the ones waiting on it'
   })
 
   it("keeps the page's version only for an earlier operation that was discarded", async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const { outbox, submit, calls } = harness(() => ok({ id: 9, version: 8 }))
     const assign = await submit('weighing.assign_customer', { weighingId: 9, version: 3, customerId: 4 }, { user: forklift })
     await submit('weighing.validate', { weighingId: 9, version: 3 }, { user: forklift })
     await outbox.discard(assign.opId)
-    resetNetworkForTests({ browserOnline: true })
+    setBrowserOnline(true)
     outbox.bindUser(forklift.id)
     await outbox.flush()
     expect(calls.map((call) => call.ifMatch)).toEqual(['3'])
@@ -105,7 +106,7 @@ describe('MEDIO 1: a done operation hands its version to the ones waiting on it'
 
 describe('MEDIO 2: the oil correction always carries the batch version', () => {
   it('is ordered after the completion of its partita but chained only to earlier batch PATCHes', async () => {
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     let completionFails = true
     let patchFails = true
     let batchVersion = 10
@@ -122,22 +123,22 @@ describe('MEDIO 2: the oil correction always carries the batch version', () => {
       return ok({ id: 7, version: batchVersion })
     })
     await submit('queue.set_status', { ticketId: 12, status: 'completed', expectStatus: 'milling', oilLiters: '50.0' }, { user: tablet })
-    resetNetworkForTests({ browserOnline: true })
+    setBrowserOnline(true)
     outbox.bindUser(tablet.id)
     await outbox.flush() // the completion was attempted: the liters cannot coalesce into it any more
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const first = await submit('batch.record_oil', { ticketId: 12, batchId: 7, version: 2, oilLiters: '52.4' }, { user: tablet })
     expect((await outbox.get(first.opId)).request.ifMatch).toBe(2) // not a ref to the set-status
 
     completionFails = false
-    resetNetworkForTests({ browserOnline: true })
+    setBrowserOnline(true)
     await outbox.flush({ resetBackoff: true }) // completion done, the PATCH times out (attempted)
-    resetNetworkForTests({ browserOnline: false })
+    setBrowserOnline(false)
     const second = await submit('batch.record_oil', { ticketId: 12, batchId: 7, version: 2, oilLiters: '53.0' }, { user: tablet })
     expect(second.opId).not.toBe(first.opId)
     expect((await outbox.get(second.opId)).request.ifMatch).toBe(`{ref:${first.opId}.version|2}`)
 
-    resetNetworkForTests({ browserOnline: true })
+    setBrowserOnline(true)
     await outbox.flush({ resetBackoff: true })
     expect(calls.map((call) => [call.method, call.path, call.ifMatch])).toEqual([
       ['POST', '/queue-tickets/12/set-status/', null],
@@ -211,7 +212,7 @@ describe('BASSO 7: expiry from the time of the fact', () => {
     vi.useFakeTimers({ now: START, toFake: ['Date'] })
     try {
       const { outbox, submit } = harness(() => { throw refusal(409, { code: 'capacity_full' }) })
-      resetNetworkForTests({ browserOnline: false })
+      setBrowserOnline(false)
       const sixHoursAgo = new Date(START - 6 * 60 * 60 * 1000).toISOString() // typed in later
       const result = await submit('queue.set_status', { ticketId: 1, status: 'milling', occurredAt: sixHoursAgo }, { user: tablet })
       const item = await outbox.get(result.opId)
